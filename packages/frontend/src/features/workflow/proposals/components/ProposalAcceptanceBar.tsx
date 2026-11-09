@@ -85,6 +85,7 @@ export default function ProposalAcceptanceBar({
         }
     };
 
+    const responseKey = (clientResponse ?? '').toLowerCase();
     const noteCount = sectionNotes.length;
     const hasSignificantNotes = noteCount >= 3;
 
@@ -120,35 +121,35 @@ export default function ProposalAcceptanceBar({
                         width: 48, height: 48, borderRadius: "50%", mx: "auto", mb: 2,
                         display: "flex", alignItems: "center", justifyContent: "center",
                         bgcolor: alpha(
-                            clientResponse === "accepted" ? "#4caf50" : colors.accent,
+                            responseKey === "accepted" ? "#4caf50" : colors.accent,
                             isDark ? 0.12 : 0.08,
                         ),
                         border: `1px solid ${alpha(
-                            clientResponse === "accepted" ? "#4caf50" : colors.accent,
+                            responseKey === "accepted" ? "#4caf50" : colors.accent,
                             0.25,
                         )}`,
                     }}>
-                        {clientResponse === "accepted"
+                        {responseKey === "accepted"
                             ? <CheckCircleIcon sx={{ fontSize: 24, color: "#4caf50" }} />
                             : <EditIcon sx={{ fontSize: 20, color: colors.accent }} />}
                     </Box>
                     <Typography sx={{ fontWeight: 600, fontSize: "1.05rem", color: colors.text, mb: 0.5 }}>
-                        {clientResponse === "accepted"
+                        {responseKey === "accepted"
                             ? "You\u2019re all set!"
-                            : clientResponse === "reconsideration"
+                            : responseKey === "reconsideration"
                                 ? "Submitted for review"
                                 : "Changes requested"}
                     </Typography>
                     <Typography sx={{ color: colors.muted, fontSize: "0.84rem", lineHeight: 1.6, maxWidth: 360, mx: "auto" }}>
-                        {clientResponse === "accepted"
+                        {responseKey === "accepted"
                             ? onContinueSetup
                                 ? "Just a couple more steps to finalise everything."
                                 : "We\u2019ll be in touch with next steps soon."
-                            : clientResponse === "reconsideration"
+                            : responseKey === "reconsideration"
                                 ? "We\u2019ll review your feedback and get back to you shortly."
                                 : "We\u2019ve received your feedback and will follow up shortly."}
                     </Typography>
-                    {clientResponse === "accepted" && onContinueSetup && (
+                    {responseKey === "accepted" && onContinueSetup && (
                         <Button
                             variant="contained"
                             size="medium"

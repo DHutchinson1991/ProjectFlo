@@ -16,7 +16,7 @@ description: "Use when configuring deployments, CI/CD pipelines, build scripts, 
 | Backend API | Render | `render.yaml` |
 | Frontend | Vercel | `vercel.json`, Vercel dashboard |
 | Database | Render PostgreSQL 15 | `render.yaml` (database section) |
-| Local DB | Docker | `docker-compose.yml` |
+| Local DB | Prisma Postgres (`prisma dev`) | `tools/dev/ready.js` |
 
 ## CI/CD (GitHub Actions)
 
@@ -59,13 +59,11 @@ Vercel auto-detects Next.js. Build output: `.next/`.
 ## Local development
 
 ```bash
-docker compose up -d          # Start PostgreSQL
-pnpm install                  # Install all deps
-cd packages/backend
-npx prisma migrate dev        # Apply migrations
-npx prisma db seed            # Seed data
-cd ../..
-pnpm dev                      # Start both apps
+npx pnpm@8.15.9 install       # Install all deps
+npx pnpm@8.15.9 agent:ready   # Local Prisma Postgres + schema + Moonrise seed
+npx pnpm@8.15.9 dev           # Start both apps
 ```
+
+Local database is **Prisma Postgres** via a detached `keep-db` supervisor (`tools/dev/keep-db.js`), not `prisma dev --detach` (that dies on Windows). `docker-compose.yml` is leftover and not used. Production remains Render PostgreSQL.
 
 Ports: Frontend = 3001, Backend = 3002, Prisma Studio = 5555.

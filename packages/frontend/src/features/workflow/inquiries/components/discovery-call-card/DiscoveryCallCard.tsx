@@ -33,6 +33,7 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
         handleToggleConfirm,
         handleDeleteMeeting,
         createEvent,
+        actionError,
     } = useDiscoveryCallCard({ inquiry, onRefresh, submission });
 
     // -- Header chip --
@@ -80,6 +81,12 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
                         {headerChip()}
                     </Box>
                 </Box>
+
+                {actionError && (
+                    <Typography sx={{ fontSize: '0.72rem', color: '#f87171', mb: 1.5 }}>
+                        {actionError}
+                    </Typography>
+                )}
 
                 {/* STATE A -- Meeting already exists */}
                 {hasMeetingScheduled && !rescheduleMode && (

@@ -191,9 +191,15 @@ export function useInstanceScheduleData(
         isProject
           ? scheduleApi.instanceLocationSlots.getForProject(id)
           : scheduleApi.instanceLocationSlots.getForInquiry(id),
-        isProject
-          ? scheduleApi.projectFilms.getAll(id)
-          : scheduleApi.inquiryFilms.getAll(id),
+        (async () => {
+          const filmsApi = isProject ? scheduleApi.projectFilms : scheduleApi.inquiryFilms;
+          try {
+            await filmsApi.placeBooked(id);
+          } catch {
+            // The schedule still opens when the couple booked no film.
+          }
+          return filmsApi.getAll(id);
+        })(),
       ]);
 
       setEventDays(normalizeArray(days, normalizeEventDay));

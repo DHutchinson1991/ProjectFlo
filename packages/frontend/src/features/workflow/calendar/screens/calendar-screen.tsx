@@ -64,6 +64,7 @@ export function CalendarScreen() {
                         onEventClick={handleEventClick}
                         tasks={filteredTasks}
                         onTaskClick={handleTaskClick}
+                        onEventUpdate={handleEventDragUpdate}
                         key={`month-${refreshKey}`}
                     />
                 );

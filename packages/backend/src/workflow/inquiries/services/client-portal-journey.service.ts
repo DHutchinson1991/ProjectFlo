@@ -40,7 +40,10 @@ export class ClientPortalJourneyService {
             contractSigningToken: string | null;
             inquiryStatus: string;
             hasInvoices: boolean;
-            allInvoicesPaid: boolean;
+            depositPaid: boolean;
+            hasBalance: boolean;
+            balanceOutstanding: boolean;
+            balanceDueLabel: string | null;
         },
         summaryCtx?: {
             packageName?: string;
@@ -49,6 +52,8 @@ export class ClientPortalJourneyService {
             eventDate?: string;
             crewConfirmed?: number;
             crewTotal?: number;
+            discoveryCallLabel?: string;
+            discoveryCallConfirmed?: boolean;
         },
     ): Promise<JourneyStep[]> {
         const { subtasks, tasks } = await this.fetchInquiryTaskData(inquiryId);
@@ -85,6 +90,8 @@ export class ClientPortalJourneyService {
             eventDate?: string;
             crewConfirmed?: number;
             crewTotal?: number;
+            discoveryCallLabel?: string;
+            discoveryCallConfirmed?: boolean;
         },
     ) {
         const fmt = (n: number) => {
@@ -107,6 +114,14 @@ export class ClientPortalJourneyService {
                     break;
                 case 'estimate_ready':
                     if (ctx.estimateTotal) step.summary = fmt(ctx.estimateTotal);
+                    break;
+                case 'schedule_discovery':
+                    if (ctx.discoveryCallLabel) {
+                        step.summary = ctx.discoveryCallLabel;
+                        step.waitingMessage = ctx.discoveryCallConfirmed
+                            ? `Confirmed · ${ctx.discoveryCallLabel}`
+                            : ctx.discoveryCallLabel;
+                    }
                     break;
                 case 'proposal_sent':
                     if (ctx.packageName) step.summary = `Includes ${ctx.packageName}`;
@@ -161,7 +176,10 @@ export class ClientPortalJourneyService {
             contractSigningToken: string | null;
             inquiryStatus: string;
             hasInvoices: boolean;
-            allInvoicesPaid: boolean;
+            depositPaid: boolean;
+            hasBalance: boolean;
+            balanceOutstanding: boolean;
+            balanceDueLabel: string | null;
         },
         portalToken: string,
     ) {
@@ -234,34 +252,64 @@ export class ClientPortalJourneyService {
         });
 
         const isBooked = sections.inquiryStatus === 'Booked' || sections.inquiryStatus === 'Converted';
+        const paymentsHref = `/portal/${portalToken}/payments`;
 
-        // Payment steps — client pays before booking is confirmed
-        const paymentCompleted = sections.hasInvoices && sections.allInvoicesPaid;
-        const paymentWaiting = sections.hasInvoices && !sections.allInvoicesPaid;
+        const depositWaiting = sections.hasInvoices && !sections.depositPaid;
         steps.push({
             key: 'first_payment',
-            label: paymentCompleted ? 'Payment Received' : paymentWaiting ? 'Payment Due' : 'Payment',
+            label: sections.depositPaid ? 'Deposit Received' : depositWaiting ? 'Deposit Due' : 'Payment',
             icon: 'credit-card',
             side: 'client',
-            status: paymentCompleted ? 'completed' : paymentWaiting ? 'waiting' : 'upcoming',
-            waitingMessage: paymentWaiting ? 'Ready when you are' : undefined,
-            cta: paymentWaiting ? { label: 'Make Payment', href: `/portal/${portalToken}/payments` } : undefined,
+            status: sections.depositPaid ? 'completed' : depositWaiting ? 'waiting' : 'upcoming',
+            waitingMessage: depositWaiting ? 'Ready when you are' : undefined,
+            cta: depositWaiting ? { label: 'Make Payment', href: paymentsHref } : undefined,
         });
+
+        if (sections.hasBalance) {
+            steps.push({
+                key: 'balance_due',
+                label: sections.balanceOutstanding ? 'Balance Due' : 'Balance Received',
+                icon: 'credit-card',
+                side: 'client',
+                status: sections.balanceOutstanding ? 'waiting' : 'completed',
+                waitingMessage: sections.balanceOutstanding
+                    ? (sections.balanceDueLabel ? `Due ${sections.balanceDueLabel}` : 'The remaining balance is still due')
+                    : undefined,
+                summary: sections.balanceDueLabel ?? undefined,
+                cta: sections.balanceOutstanding ? { label: 'Make Payment', href: paymentsHref } : undefined,
+            });
+        }
 
         steps.push({
             key: 'confirm_payment',
             label: 'Confirm Payment',
             icon: 'check-circle',
             side: 'studio',
-            status: paymentCompleted ? 'completed' : 'upcoming',
+            status: sections.depositPaid ? 'completed' : 'upcoming',
         });
 
+        const receiptTask = taskMap.get('Send Receipt');
+        const receiptSent = receiptTask?.status === 'Completed';
         steps.push({
             key: 'send_receipt',
-            label: 'Send Receipt',
+            label: receiptSent ? 'Receipt Sent' : 'Send Receipt',
             icon: 'receipt',
             side: 'studio',
-            status: paymentCompleted ? 'completed' : 'upcoming',
+            status: receiptSent ? 'completed' : 'upcoming',
+            completedAt: receiptSent ? receiptTask?.completed_at?.toISOString() : undefined,
+            cta: receiptSent ? { label: 'View Receipt', href: paymentsHref } : undefined,
+        });
+
+        const confirmationTask = taskMap.get('Send Booking Confirmation');
+        const confirmationSent = confirmationTask?.status === 'Completed';
+        steps.push({
+            key: 'booking_confirmation',
+            label: confirmationSent ? 'Booking Confirmation Sent' : 'Booking Confirmation',
+            icon: 'handshake',
+            side: 'studio',
+            status: confirmationSent ? 'completed' : 'upcoming',
+            completedAt: confirmationSent ? confirmationTask?.completed_at?.toISOString() : undefined,
+            cta: confirmationSent ? { label: 'Read Confirmation', href: paymentsHref } : undefined,
         });
 
         steps.push({
@@ -378,6 +426,8 @@ export class ClientPortalJourneyService {
         for (const step of steps) {
             if (foundActive) {
                 if (step.status === 'completed') continue; // allow out-of-order completions
+                // The balance stays due after the deposit, even when an earlier studio step is still open.
+                if (step.key === 'balance_due' && step.waitingMessage) continue;
                 if (step.status !== 'locked') step.status = 'upcoming';
                 continue;
             }

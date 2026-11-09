@@ -31,6 +31,10 @@ export class UpdateCalendarEventDto {
     inquiry_id?: number;
 
     @IsOptional()
+    @IsInt()
+    crew_id?: number;
+
+    @IsOptional()
     @IsEnum(MeetingType)
     meeting_type?: MeetingType;
 

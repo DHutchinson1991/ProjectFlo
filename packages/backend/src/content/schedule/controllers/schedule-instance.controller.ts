@@ -6,7 +6,9 @@ import {
   CreateProjectEventDayDto, UpdateProjectEventDayDto,
   CreateProjectActivityDto, UpdateProjectActivityDto, CreateProjectFilmDto,
   CreateInstanceActivityMomentDto, UpdateInstanceActivityMomentDto,
+  PlaceWeddingFilmDto, RenameWeddingFilmDto,
 } from '../dto';
+import { WeddingFilmPlacementService } from '../services/wedding-film-placement.service';
 
 @Controller('api/schedule')
 @UseGuards(AuthGuard('jwt'))
@@ -14,6 +16,7 @@ export class ScheduleInstanceController {
   constructor(
     private readonly instanceService: ScheduleInstanceService,
     private readonly resourceService: ScheduleInstanceResourceService,
+    private readonly weddingFilms: WeddingFilmPlacementService,
   ) {}
 
   @Get('inquiries/:inquiryId/event-days')
@@ -69,6 +72,32 @@ export class ScheduleInstanceController {
   @Post('inquiries/:inquiryId/films')
   createInquiryFilm(@Param('inquiryId', ParseIntPipe) inquiryId: number, @Body(new ValidationPipe({ transform: true })) dto: CreateProjectFilmDto) {
     return this.resourceService.createInstanceFilm({ inquiry_id: inquiryId }, dto);
+  }
+
+  @Get('inquiries/:inquiryId/film-templates')
+  listInquiryFilmTemplates(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.weddingFilms.listTemplates({ inquiryId });
+  }
+
+  @Post('inquiries/:inquiryId/films/place-booked')
+  placeBookedInquiryFilms(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.weddingFilms.placeBooked({ inquiryId });
+  }
+
+  @Post('inquiries/:inquiryId/films/from-template')
+  placeInquiryFilmTemplate(
+    @Param('inquiryId', ParseIntPipe) inquiryId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: PlaceWeddingFilmDto,
+  ) {
+    return this.weddingFilms.placeTemplate({ inquiryId }, dto.key, dto.camera_count);
+  }
+
+  @Patch('films/:projectFilmId/title')
+  renameWeddingFilm(
+    @Param('projectFilmId', ParseIntPipe) projectFilmId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: RenameWeddingFilmDto,
+  ) {
+    return this.weddingFilms.rename(projectFilmId, dto.title);
   }
 
   @Get('instance/activities/:activityId/moments')

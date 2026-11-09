@@ -53,6 +53,7 @@ import { EquipmentCard } from '@/features/catalog/packages/components/detail/car
 import { SummaryCard } from '@/features/catalog/packages/components/detail/cards/SummaryCard';
 import { PackageTimelineCard } from '../package-template/PackageScheduleCard';
 import { FilmCreationWizard } from '../film-wizard';
+import type { WeddingFilmTemplate } from './wedding-film-display';
 import { DeliverablesCard } from './DeliverablesCard';
 import { ScheduleCardGrid } from '../shared';
 
@@ -179,6 +180,35 @@ function ScheduleEditorContent({
 
     // ── Film wizard state ──
     const [filmWizardOpen, setFilmWizardOpen] = useState(false);
+    const [filmTemplates, setFilmTemplates] = useState<WeddingFilmTemplate[]>([]);
+
+    const loadFilmTemplates = useCallback(async () => {
+        try {
+            const rows = owner.type === 'project'
+                ? await workflowScheduleApi.projectFilms.templates(owner.id)
+                : await workflowScheduleApi.inquiryFilms.templates(owner.id);
+            setFilmTemplates(rows as WeddingFilmTemplate[]);
+        } catch {
+            setFilmTemplates([]);
+        }
+    }, [owner]);
+
+    useEffect(() => {
+        void loadFilmTemplates();
+    }, [loadFilmTemplates]);
+
+    const placeFilmTemplate = useCallback(async (key: string, cameraCount?: number) => {
+        if (owner.type === 'project') {
+            await workflowScheduleApi.projectFilms.placeTemplate(owner.id, key, cameraCount);
+        } else {
+            await workflowScheduleApi.inquiryFilms.placeTemplate(owner.id, key, cameraCount);
+        }
+        const fresh = owner.type === 'project'
+            ? await workflowScheduleApi.projectFilms.getAll(owner.id)
+            : await workflowScheduleApi.inquiryFilms.getAll(owner.id);
+        setFilms(fresh);
+        await loadFilmTemplates();
+    }, [owner, setFilms, loadFilmTemplates]);
 
     // ── Task auto-gen preview state ──
     const [taskPreview, setTaskPreview] = useState<TaskAutoGenerationPreview | null>(null);
@@ -407,6 +437,8 @@ function ScheduleEditorContent({
                         onAddFilm={() => setFilmWizardOpen(true)}
                         hasActivities={activities.length > 0}
                         cardSx={cardSx}
+                        templates={filmTemplates}
+                        onPlaceTemplate={placeFilmTemplate}
                     />
                 </>
                 }

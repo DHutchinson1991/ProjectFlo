@@ -5,6 +5,8 @@ import { $Enums } from '@prisma/client';
 import { CreateInquiryDto, UpdateInquiryDto } from '../dto/inquiries.dto';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { InquiryPackageService } from './inquiry-package.service';
+import { WeddingSyncService } from '../../projects/wedding-sync.service';
+import { ensureClientForInquiry } from '../../clients/ensure-client';
 
 /**
  * InquiryCrudService
@@ -19,6 +21,7 @@ export class InquiryCrudService {
         private readonly prisma: PrismaService,
         private readonly inquiryTasksService: InquiryTasksService,
         private readonly packageService: InquiryPackageService,
+        private readonly weddingSync: WeddingSyncService,
     ) {}
 
     async create(createInquiryDto: CreateInquiryDto, brandId: number) {
@@ -48,6 +51,12 @@ export class InquiryCrudService {
         });
 
         try {
+            await ensureClientForInquiry(this.prisma, { contactId: contact.id, inquiryId: inquiry.id });
+        } catch (err) {
+            this.logger.warn(`Failed to ensure customer for inquiry ${inquiry.id}: ${err}`);
+        }
+
+        try {
             await this.inquiryTasksService.generateForInquiry(inquiry.id, brandId);
         } catch (err) {
             this.logger.warn(`Failed to auto-generate inquiry tasks for inquiry ${inquiry.id}: ${err}`);
@@ -72,10 +81,22 @@ export class InquiryCrudService {
         const { first_name, last_name, email, phone_number, ...inquiryData } = updateInquiryDto;
 
         const existingInquiry = await this.prisma.inquiries.findFirst({
-            where: { id, archived_at: null, contact: { brand_id: brandId } },
+            where: { id, contact: { brand_id: brandId } },
             include: { contact: true },
         });
         if (!existingInquiry) throw new NotFoundException(`Inquiry with ID ${id} not found`);
+        // Booked inquiries stay editable for the payment schedule only.
+        if (existingInquiry.archived_at) {
+            if (inquiryData.preferred_payment_schedule_template_id === undefined) {
+                throw new NotFoundException(`Inquiry with ID ${id} not found`);
+            }
+            const updatedInquiry = await this.prisma.inquiries.update({
+                where: { id },
+                data: { preferred_payment_schedule_template_id: inquiryData.preferred_payment_schedule_template_id },
+                include: { contact: { select: { first_name: true, last_name: true, email: true, phone_number: true } } },
+            });
+            return { id: updatedInquiry.id, status: updatedInquiry.status, wedding_date: updatedInquiry.wedding_date, notes: updatedInquiry.notes, lead_source: updatedInquiry.lead_source, lead_source_details: updatedInquiry.lead_source_details, selected_package_id: updatedInquiry.selected_package_id, preferred_payment_schedule_template_id: updatedInquiry.preferred_payment_schedule_template_id, first_name: updatedInquiry.contact.first_name, last_name: updatedInquiry.contact.last_name, email: updatedInquiry.contact.email, phone_number: updatedInquiry.contact.phone_number };
+        }
 
         const packageChanging = inquiryData.selected_package_id !== undefined && inquiryData.selected_package_id !== existingInquiry.selected_package_id;
 
@@ -122,23 +143,7 @@ export class InquiryCrudService {
         await this.inquiryTasksService.syncReviewInquiryAutoSubtasks(id);
 
         if (inquiryData.status && inquiryData.status !== existingInquiry.status && inquiryData.status === 'Booked') {
-            if (updatedInquiry.wedding_date) {
-                try {
-                    const existing = await this.prisma.calendar_events.findFirst({ where: { inquiry_id: id, event_type: 'WEDDING_DAY' } });
-                    if (!existing) {
-                        const crew = await this.prisma.crew.findFirst({ where: { contact: { brand_id: existingInquiry.contact.brand_id } }, select: { id: true } });
-                        if (crew) {
-                            await this.prisma.calendar_events.create({
-                                data: { inquiry_id: id, crew_id: crew.id, event_type: 'WEDDING_DAY', title: 'Wedding Day', start_time: updatedInquiry.wedding_date, end_time: updatedInquiry.wedding_date, is_all_day: true },
-                            });
-                        }
-                    }
-                } catch (err) {
-                    this.logger.error(`Failed to create WEDDING_DAY event for inquiry ${id}`, err);
-                }
-            }
-            await this.inquiryTasksService.autoCompleteByName(id, 'Block Wedding Date');
-            await this.inquiryTasksService.autoCompleteByName(id, 'Confirm Booking');
+            await this.weddingSync.syncFromInquiry(id);
         }
 
         return { id: updatedInquiry.id, status: updatedInquiry.status, wedding_date: updatedInquiry.wedding_date, notes: updatedInquiry.notes, lead_source: updatedInquiry.lead_source, lead_source_details: updatedInquiry.lead_source_details, selected_package_id: updatedInquiry.selected_package_id, preferred_payment_schedule_template_id: updatedInquiry.preferred_payment_schedule_template_id, first_name: updatedInquiry.contact.first_name, last_name: updatedInquiry.contact.last_name, email: updatedInquiry.contact.email, phone_number: updatedInquiry.contact.phone_number, ...(warnings.length > 0 && { warnings }) };

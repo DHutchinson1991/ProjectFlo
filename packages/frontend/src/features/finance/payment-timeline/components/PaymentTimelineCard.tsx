@@ -49,7 +49,7 @@ const PaymentTimelineCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, 
     const { currentBrand } = useBrand();
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
     const { invoices } = useInquiryInvoices(inquiry.id);
-    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, voidPayment } = useInvoiceMutations(inquiry.id);
+    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, voidPayment, sendReceipt } = useInvoiceMutations(inquiry.id);
     const { data: templates = [], isLoading: templatesLoading } = usePaymentScheduleTemplates();
 
     const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -139,31 +139,10 @@ const PaymentTimelineCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, 
 
     const handleSendReceipt = async (invoice: Invoice) => {
         try {
-            const payments = [...(invoice.payments ?? [])];
-            if (!payments.length) { window.alert('No payments recorded yet.'); return; }
-            const latestPayment = payments.sort((a, b) => {
-                const aTime = a.payment_date ? new Date(a.payment_date).getTime() : 0;
-                const bTime = b.payment_date ? new Date(b.payment_date).getTime() : 0;
-                return bTime - aTime;
-            })[0];
-
-            let receiptLink = latestPayment.receipt_url || '';
-            if (!receiptLink) {
-                const { portal_token } = await clientPortalApi.generateToken(inquiry.id);
-                receiptLink = `${window.location.origin}/portal/${portal_token}/payments`;
-            }
-            const recipient = invoice.inquiry?.contact?.email ?? '';
-            const amount = formatCurrency(Number(latestPayment.amount), currency);
-            const paymentDate = latestPayment.payment_date
-                ? new Date(latestPayment.payment_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-                : 'recently';
-            const method = latestPayment.payment_method || 'Bank Transfer';
-            const subject = `Receipt for ${invoice.invoice_number}`;
-            const body = `Hi,\n\nThanks for your payment of ${amount} for invoice ${invoice.invoice_number}.\nPayment method: ${method}\nPayment date: ${paymentDate}\n\nView receipt/payment details: ${receiptLink}\n\nThank you.`;
-            window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-            await navigator.clipboard.writeText(body);
+            await sendReceipt.mutateAsync(invoice.id);
+            if (onRefresh) await onRefresh();
         } catch (err) {
-            console.error('Failed to prepare receipt email:', err);
+            console.error('Failed to send receipt:', err);
         }
     };
 

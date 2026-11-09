@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     Box, Typography, Button, IconButton, Menu, MenuItem,
     Checkbox,
@@ -35,6 +35,14 @@ import {
     resolveOnsiteCost,
 } from '../../../utils/package-helpers';
 import { useBrandFinanceSettings } from '@/features/finance/brand-finance-settings/hooks';
+import { useBrand } from '@/features/platform/brand';
+import { crewPresetsApi } from '@/features/workflow/crew/api';
+import type { CrewPreset } from '@/features/workflow/crew/types/crew-presets';
+import { paymentBracketsApi } from '@/features/finance/payment-brackets/api';
+import type { PaymentBracket } from '@/features/finance/payment-brackets/types';
+import { servicePackagesApi } from '../../../api/service-packages.api';
+import { PresetBar } from './PresetBar';
+import { replaceDayCrewWithPreset } from './package-preset-actions';
 
 /** Map on-site hours to a billing band label. */
 function getOnsiteBand(
@@ -81,6 +89,12 @@ export function CrewCard({
     selectedCrewSlotId,
     onSelectCrewSlot,
 }: CrewCardProps) {
+    const { currentBrand } = useBrand();
+    const [crewPresets, setCrewPresets] = useState<CrewPreset[]>([]);
+    const [presetBusy, setPresetBusy] = useState(false);
+    const [auditBySlot, setAuditBySlot] = useState<Map<number, { tier: string; hours: number; crewId: number | null }>>(new Map());
+    const [bracketMenu, setBracketMenu] = useState<{ anchor: HTMLElement; slotId: number; crewId: number; roleId: number } | null>(null);
+    const [roleBrackets, setRoleBrackets] = useState<PaymentBracket[]>([]);
     // ── ScheduleApi adapter (context if available, else direct package API) ──
     const contextApi = useOptionalScheduleApi();
     const crewSlotApi = contextApi?.crewSlots ?? {
@@ -96,6 +110,38 @@ export function CrewCard({
     const [crewAssignAnchor, setCrewAssignAnchor] = useState<null | HTMLElement>(null);
     const [crewAssignSlotId, setCrewAssignSlotId] = useState<number | null>(null);
     const [rowCtxMenu, setRowCtxMenu] = useState<{ top: number; left: number; slotId: number } | null>(null);
+
+    const reloadPresets = async () => {
+        try {
+            setCrewPresets(await crewPresetsApi.getAll());
+        } catch (err) {
+            console.warn('Failed to load crew presets', err);
+        }
+    };
+
+    useEffect(() => { void reloadPresets(); }, []);
+
+    useEffect(() => {
+        if (!packageId || !currentBrand?.id) return;
+        let cancelled = false;
+        servicePackagesApi.auditRates(currentBrand.id, packageId)
+            .then((audit) => {
+                if (cancelled) return;
+                setAuditBySlot(new Map(audit.crewSlots.map((slot) => [slot.slotId, slot])));
+            })
+            .catch(() => { if (!cancelled) setAuditBySlot(new Map()); });
+        return () => { cancelled = true; };
+    }, [packageId, currentBrand?.id, PackageCrewSlots]);
+
+    const dayId = scheduleActiveDayId ?? packageEventDays[0]?.id ?? null;
+
+    const slotMissingRate = (op: PackageCrewSlotRecord) => {
+        const audit = auditBySlot.get(op.id);
+        if (audit) return audit.tier === 'none' && !!audit.crewId && audit.hours > 0;
+        if (!op.crew_id || !op.job_role_id || Number(op.hours) <= 0) return false;
+        const match = op.crew?.job_role_assignments?.find((row) => (row.job_role_id ?? row.job_role?.id) === op.job_role_id);
+        return !match?.payment_bracket;
+    };
 
     // ── Derived values ──
     const dayFilteredOps = scheduleActiveDayId
@@ -293,6 +339,7 @@ export function CrewCard({
     const onsiteRows = flatRows.filter(r => r.isOnsite);
     const offsiteSubtotal = roundMoney(offsiteRows.reduce((s, r) => s + r.cost, 0));
     const onsiteSubtotal = roundMoney(onsiteRows.reduce((s, r) => s + r.cost, 0));
+    const anyMissingRate = crewDayOps.some(slotMissingRate);
 
     const hCellSx = { py: 1.25, px: 1.5, fontSize: '0.6rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px', borderBottom: '1px solid rgba(255,255,255,0.06)' } as const;
     const bCellSx = { py: 1.1, px: 1.5, borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: '0.72rem' } as const;
@@ -384,13 +431,26 @@ export function CrewCard({
                         <Typography variant="caption" sx={{ color: '#475569', fontWeight: 500, fontSize: '0.6rem' }}>
                             —
                         </Typography>
+                    ) : slotMissingRate(op) ? (
+                        <Typography
+                            variant="caption"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                if (!op.crew_id || !op.job_role_id) return;
+                                setBracketMenu({ anchor: event.currentTarget, slotId: op.id, crewId: op.crew_id, roleId: op.job_role_id });
+                                paymentBracketsApi.getByJobRole(op.job_role_id).then(setRoleBrackets).catch(() => setRoleBrackets([]));
+                            }}
+                            sx={{ color: '#f87171', fontWeight: 700, fontSize: '0.65rem', cursor: 'pointer' }}
+                        >
+                            Missing rate
+                        </Typography>
                     ) : (
                         <Typography variant="caption" sx={{
                             color: cost > 0 ? '#f59e0b' : '#475569',
                             fontWeight: 600, fontSize: '0.65rem',
                             fontVariantNumeric: 'tabular-nums',
                         }}>
-                            {cost > 0 ? formatCurrency(cost, currency) : '—'}
+                            {formatCurrency(cost, currency)}
                         </Typography>
                     )}
                 </TableCell>
@@ -406,8 +466,55 @@ export function CrewCard({
                 <Typography sx={{ fontSize: '1rem', fontWeight: 800, color: '#e2e8f0', letterSpacing: '-0.01em' }}>
                     Roles
                 </Typography>
-
             </Box>
+            <PresetBar
+                presets={crewPresets}
+                busy={presetBusy}
+                onApply={async (presetId) => {
+                    if (!packageId || dayId == null) return;
+                    const preset = crewPresets.find((item) => item.id === presetId);
+                    if (!preset) return;
+                    setPresetBusy(true);
+                    try {
+                        setPackageCrewSlots(await replaceDayCrewWithPreset(packageId, dayId, preset));
+                    } catch (err) {
+                        console.warn('Failed to apply crew preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+                onSave={async (name, isDefault) => {
+                    const slots = crewDayOps
+                        .filter((slot) => slot.job_role_id)
+                        .map((slot, index) => ({
+                            job_role_id: slot.job_role_id as number,
+                            crew_id: slot.crew_id ?? null,
+                            equipment_id: slot.equipment?.[0]?.equipment_id ?? null,
+                            order_index: index,
+                        }));
+                    if (slots.length === 0) return;
+                    setPresetBusy(true);
+                    try {
+                        await crewPresetsApi.create({ name, is_default: isDefault, slots });
+                        await reloadPresets();
+                    } catch (err) {
+                        console.warn('Failed to save crew preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+                onMakeDefault={async (presetId) => {
+                    setPresetBusy(true);
+                    try {
+                        await crewPresetsApi.update(presetId, { is_default: true });
+                        await reloadPresets();
+                    } catch (err) {
+                        console.warn('Failed to set default crew preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+            />
             {crewDayOps.length > 0 ? (
                 <>
                     {/* ── Single merged table (Offsite + Onsite) ── */}
@@ -535,11 +642,11 @@ export function CrewCard({
                                 </TableCell>
                                 <TableCell sx={{ py: 1.25, textAlign: 'right', borderBottom: 'none', borderTop: '1px solid rgba(245, 158, 11, 0.25)' }}>
                                     <Typography sx={{
-                                        color: totalCrewCost > 0 ? '#f59e0b' : '#475569',
+                                        color: anyMissingRate ? '#f87171' : totalCrewCost > 0 ? '#f59e0b' : '#475569',
                                         fontWeight: 700, fontSize: '0.95rem',
                                         fontVariantNumeric: 'tabular-nums',
                                     }}>
-                                        {totalCrewCost > 0 ? formatCurrency(totalCrewCost, currency) : '—'}
+                                        {anyMissingRate ? 'Missing rate' : formatCurrency(totalCrewCost, currency)}
                                     </Typography>
                                 </TableCell>
                             </TableRow>
@@ -654,6 +761,38 @@ export function CrewCard({
                     </>
                 );
             })()}
+        </Menu>
+        <Menu
+            anchorEl={bracketMenu?.anchor}
+            open={Boolean(bracketMenu)}
+            onClose={() => setBracketMenu(null)}
+            PaperProps={{ sx: { bgcolor: '#1a1d24', border: '1px solid rgba(255,255,255,0.1)', minWidth: 180 } }}
+        >
+            {roleBrackets.length === 0 && (
+                <MenuItem disabled sx={{ fontSize: '0.72rem' }}>No brackets for this role</MenuItem>
+            )}
+            {roleBrackets.map((bracket) => (
+                <MenuItem
+                    key={bracket.id}
+                    sx={{ fontSize: '0.72rem', color: '#e2e8f0' }}
+                    onClick={async () => {
+                        if (!bracketMenu || !packageId) return;
+                        try {
+                            await paymentBracketsApi.assign({
+                                crew_id: bracketMenu.crewId,
+                                job_role_id: bracketMenu.roleId,
+                                payment_bracket_id: bracket.id,
+                            });
+                            setPackageCrewSlots(await crewSlotsApi.packageDay.getAll(packageId));
+                        } catch (err) {
+                            console.warn('Failed to set payment bracket', err);
+                        }
+                        setBracketMenu(null);
+                    }}
+                >
+                    {bracket.display_name || bracket.name}
+                </MenuItem>
+            ))}
         </Menu>
         </>
     );

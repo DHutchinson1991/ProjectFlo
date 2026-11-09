@@ -174,8 +174,16 @@ const EventFormFields: React.FC<EventFormFieldsProps> = ({
                     <Typography variant="subtitle2" gutterBottom>Event Information</Typography>
                     <Grid container spacing={1}>
                         <Grid item xs={6}>
-                            <Typography variant="body2" color="textSecondary">Status: <strong>{event.status}</strong></Typography>
+                            <Typography variant="body2" color="textSecondary">Status: <strong>{event.status === 'tentative' ? 'Unconfirmed' : event.status}</strong></Typography>
                         </Grid>
+                        {event.meetingUrl && (
+                            <Grid item xs={12}>
+                                <Typography variant="body2" color="textSecondary">
+                                    Meeting link:{' '}
+                                    <a href={event.meetingUrl} target="_blank" rel="noopener noreferrer">{event.meetingUrl}</a>
+                                </Typography>
+                            </Grid>
+                        )}
                         <Grid item xs={6}>
                             <Typography variant="body2" color="textSecondary">Created: <strong>{new Date(event.created_at).toLocaleDateString()}</strong></Typography>
                         </Grid>

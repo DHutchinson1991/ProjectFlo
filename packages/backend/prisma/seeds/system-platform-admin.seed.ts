@@ -57,18 +57,22 @@ async function main(db: PrismaClient): Promise<SeedSummary> {
         logger.processing('Creating global admin user...');
 
         // Create global Admin role (not tied to any specific brand)
-        const globalAdminRole = await prisma.systemRole.upsert({
-            where: { name: "Global Admin" },
-            update: {
-                description: "System-wide administrator with access to all brands and global settings.",
-                brand_id: null, // Global role, not tied to a specific brand
-            },
-            create: {
-                name: "Global Admin",
-                description: "System-wide administrator with access to all brands and global settings.",
-                brand_id: null, // Global role, not tied to a specific brand
-            },
+        const globalAdminDescription = "System-wide administrator with access to all brands and global settings.";
+        const existingGlobalAdmin = await prisma.systemRole.findFirst({
+            where: { name: "Global Admin", brand_id: null },
         });
+        const globalAdminRole = existingGlobalAdmin
+            ? await prisma.systemRole.update({
+                where: { id: existingGlobalAdmin.id },
+                data: { description: globalAdminDescription },
+            })
+            : await prisma.systemRole.create({
+                data: {
+                    name: "Global Admin",
+                    description: globalAdminDescription,
+                    brand_id: null,
+                },
+            });
 
         // Hash admin password — set ADMIN_SEED_PASSWORD in your environment before seeding
         const seedPassword = process.env.ADMIN_SEED_PASSWORD;

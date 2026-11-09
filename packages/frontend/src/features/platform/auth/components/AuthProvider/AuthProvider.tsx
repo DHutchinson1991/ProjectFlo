@@ -16,8 +16,10 @@ import CircularProgress from "@mui/material/CircularProgress";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import { keyframes } from "@mui/material/styles";
 import { authApi } from '@/features/platform/auth/api';
+import { ensureBrandContext } from "@/features/platform/brand/resolve-brand";
 import {
     clearAuthTokens,
+    getApiBaseUrl,
     getAuthToken,
     getRefreshToken,
     refreshAuthStateFromStorage,
@@ -33,6 +35,43 @@ import {
 } from "@/features/platform/auth/types";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const SESSION_ONLY_FLAG = "projectflo_session_only_flag";
+const SESSION_ONLY_COOKIE = "projectflo_session_only";
+const LEGACY_SESSION_ONLY_KEY = "projectflo_session_only";
+
+function hasSessionOnlyCookie(): boolean {
+    if (typeof document === "undefined") return false;
+    return document.cookie.split("; ").some((entry) => entry.startsWith(`${SESSION_ONLY_COOKIE}=`));
+}
+
+function writeSessionOnlyCookie(): void {
+    document.cookie = `${SESSION_ONLY_COOKIE}=1; Path=/; SameSite=Lax`;
+}
+
+function clearSessionOnlyCookie(): void {
+    document.cookie = `${SESSION_ONLY_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+function clearLegacySessionMark(): void {
+    try {
+        sessionStorage.removeItem(LEGACY_SESSION_ONLY_KEY);
+    } catch {
+        // sessionStorage can throw in private browsing.
+    }
+}
+
+/** A same-tab mark from the previous build becomes a cookie shared with new tabs. */
+function promoteLegacySessionMark(): void {
+    try {
+        if (sessionStorage.getItem(LEGACY_SESSION_ONLY_KEY)) {
+            writeSessionOnlyCookie();
+        }
+    } catch {
+        // Ignore unreadable sessionStorage and fall through to the cookie check.
+    }
+    clearLegacySessionMark();
+}
 
 export function useAuth() {
     const context = useContext(AuthContext);
@@ -55,6 +94,27 @@ const pulse = keyframes`
 `;
 
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 4000;
+const REFRESH_INTERVAL_MS = 45 * 60 * 1000;
+
+function toUserProfile(profile: UserProfile): UserProfile {
+    return {
+        id: profile.id,
+        email: profile.email,
+        first_name: profile.first_name,
+        last_name: profile.last_name,
+        phone_number: profile.phone_number,
+        roles: profile.roles ?? [],
+        permissions: profile.permissions ?? [],
+        role: profile.role,
+    };
+}
+
+async function loadProfileWithBrand(): Promise<UserProfile> {
+    const profile = await authApi.getProfile();
+    const userData = toUserProfile(profile);
+    await ensureBrandContext(userData.id);
+    return userData;
+}
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -171,28 +231,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [token, setToken] = useState<string | null>(null);
-    const [refreshToken, setRefreshToken] = useState<string | null>(null);
     const [sessionExpired, setSessionExpired] = useState(false);
-    const refreshIntervalRef = useRef<NodeJS.Timeout | null>(null);
-    const hasInitializedRef = useRef(false);
     const isInitializingRef = useRef(false);
     const router = useRouter();
+    const logoutRef = useRef<() => Promise<void>>(async () => {});
+    const handleSessionExpiredRef = useRef<() => void>(() => {});
 
     const isAuthenticated = !!user;
 
-    const logout = useCallback(() => {
+    const logout = useCallback(async () => {
+        const token = getAuthToken();
+        if (token) {
+            try {
+                await fetch(`${getApiBaseUrl()}/api/auth/logout`, {
+                    method: "POST",
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+            } catch {
+                // The session is already gone.
+            }
+        }
         clearAuthTokens();
         localStorage.removeItem("userProfile");
-        localStorage.removeItem("projectflo_session_only_flag");
-        try { sessionStorage.removeItem("projectflo_session_only"); } catch {}
+        localStorage.removeItem(SESSION_ONLY_FLAG);
+        clearSessionOnlyCookie();
+        clearLegacySessionMark();
         setToken(null);
-        setRefreshToken(null);
         setUser(null);
-
-        if (refreshIntervalRef.current) {
-            clearInterval(refreshIntervalRef.current);
-            refreshIntervalRef.current = null;
-        }
     }, []);
 
     // Graceful session expiry: show overlay then redirect
@@ -221,55 +286,55 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }, 2000);
     }, [logout, router]);
 
-    // Periodic token refresh function
-    const startPeriodicRefresh = useCallback(() => {
-        if (refreshIntervalRef.current) {
-            clearInterval(refreshIntervalRef.current);
-        }
+    logoutRef.current = logout;
+    handleSessionExpiredRef.current = handleSessionExpired;
 
-        refreshIntervalRef.current = setInterval(async () => {
-            if (refreshToken) {
-                try {
-                    const refreshResponse = await authApi.refresh(refreshToken);
-                    setAuthToken(refreshResponse.access_token);
-                    storeRefreshToken(refreshResponse.refresh_token);
-                    setToken(refreshResponse.access_token);
-                    setRefreshToken(refreshResponse.refresh_token);
-                } catch (error) {
-                    console.error('Token refresh failed:', error);
-                    handleSessionExpired();
-                }
+    // Refresh from storage so a new login does not leave this interval holding a null token.
+    useEffect(() => {
+        const intervalId = window.setInterval(async () => {
+            const currentRefreshToken = getRefreshToken();
+            if (!currentRefreshToken) return;
+
+            try {
+                const refreshResponse = await authApi.refresh(currentRefreshToken);
+                setAuthToken(refreshResponse.access_token);
+                storeRefreshToken(refreshResponse.refresh_token);
+                setToken(refreshResponse.access_token);
+            } catch (error) {
+                console.error("Token refresh failed:", error);
+                handleSessionExpiredRef.current();
             }
-        }, 45 * 60 * 1000);
-    }, [refreshToken, handleSessionExpired]);
+        }, REFRESH_INTERVAL_MS);
+
+        return () => window.clearInterval(intervalId);
+    }, []);
 
     useEffect(() => {
-        if (hasInitializedRef.current) {
-            return;
-        }
+        let cancelled = false;
+        isInitializingRef.current = true;
 
-        hasInitializedRef.current = true;
+        setUnauthorizedCallback(() => {
+            if (isInitializingRef.current) {
+                logoutRef.current();
+                return;
+            }
+
+            handleSessionExpiredRef.current();
+        });
 
         const initializeAuth = async () => {
-            isInitializingRef.current = true;
-            setUnauthorizedCallback(() => {
-                if (isInitializingRef.current) {
-                    logout();
-                    return;
-                }
-
-                handleSessionExpired();
-            });
-
-            // If session-only login and this is a new browser session,
-            // the sessionStorage flag will be gone — clear tokens
-            const isSessionOnly = localStorage.getItem("projectflo_session_only_flag");
-            if (isSessionOnly && !sessionStorage.getItem("projectflo_session_only")) {
+            // Remember-me off lasts for this browser session, including new tabs.
+            // The session cookie is gone after the browser closes.
+            promoteLegacySessionMark();
+            const isSessionOnly = localStorage.getItem(SESSION_ONLY_FLAG);
+            if (isSessionOnly && !hasSessionOnlyCookie()) {
                 clearAuthTokens();
                 localStorage.removeItem("userProfile");
-                localStorage.removeItem("projectflo_session_only_flag");
-                setIsLoading(false);
-                isInitializingRef.current = false;
+                localStorage.removeItem(SESSION_ONLY_FLAG);
+                if (!cancelled) {
+                    setIsLoading(false);
+                    isInitializingRef.current = false;
+                }
                 return;
             }
 
@@ -279,7 +344,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
             if (storedToken && storedRefreshToken) {
                 setToken(storedToken);
-                setRefreshToken(storedRefreshToken);
 
                 try {
                     const profile = await withTimeout(
@@ -287,80 +351,69 @@ export function AuthProvider({ children }: AuthProviderProps) {
                         AUTH_BOOTSTRAP_TIMEOUT_MS,
                         "Authentication check timed out. Please sign in again.",
                     );
-                    const freshUser = {
-                        id: profile.id,
-                        email: profile.email,
-                        first_name: profile.first_name,
-                        last_name: profile.last_name,
-                        roles: profile.roles,
-                        role: profile.role,
-                    };
+                    if (cancelled) return;
 
-                    setUser(freshUser);
+                    const freshUser = toUserProfile(profile);
+                    await ensureBrandContext(freshUser.id);
+                    if (cancelled) return;
+
                     localStorage.setItem("userProfile", JSON.stringify(freshUser));
-                    startPeriodicRefresh();
+                    setUser(freshUser);
                 } catch {
                     // Don't show expired overlay on initial load — just clear and redirect
-                    logout();
+                    if (!cancelled) logoutRef.current();
                 }
             }
 
-            isInitializingRef.current = false;
-            setIsLoading(false);
-        };
-
-        initializeAuth();
-
-        return () => {
-            isInitializingRef.current = false;
-            if (refreshIntervalRef.current) {
-                clearInterval(refreshIntervalRef.current);
+            if (!cancelled) {
+                isInitializingRef.current = false;
+                setIsLoading(false);
             }
         };
-    }, [logout, startPeriodicRefresh, handleSessionExpired]);
+
+        void initializeAuth();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     const login = async (credentials: LoginCredentials) => {
         const response = await authApi.login(credentials);
 
-        setAuthToken(response.access_token);
+        const issuedAccessToken = response.access_token;
+        setAuthToken(issuedAccessToken);
         storeRefreshToken(response.refresh_token);
+        setToken(issuedAccessToken);
 
-        if (!credentials.rememberMe) {
-            sessionStorage.setItem("projectflo_session_only", "true");
-            localStorage.setItem("projectflo_session_only_flag", "true");
-        } else {
-            sessionStorage.removeItem("projectflo_session_only");
-            localStorage.removeItem("projectflo_session_only_flag");
+        try {
+            const userData = await loadProfileWithBrand();
+
+            if (!credentials.rememberMe) {
+                localStorage.setItem(SESSION_ONLY_FLAG, "true");
+                writeSessionOnlyCookie();
+            } else {
+                localStorage.removeItem(SESSION_ONLY_FLAG);
+                clearSessionOnlyCookie();
+            }
+            clearLegacySessionMark();
+
+            localStorage.setItem("userProfile", JSON.stringify(userData));
+            setUser(userData);
+            setSessionExpired(false);
+        } catch (error) {
+            if (getAuthToken() === issuedAccessToken) {
+                clearAuthTokens();
+                setToken(null);
+            }
+            throw error instanceof Error ? error : new Error("Sign in failed.");
         }
-
-        const userData = {
-            id: response.user.id,
-            email: response.user.email,
-            first_name: response.user.first_name,
-            last_name: response.user.last_name,
-            roles: response.user.roles,
-            role: response.user.role,
-        };
-
-        localStorage.setItem("userProfile", JSON.stringify(userData));
-        setToken(response.access_token);
-        setRefreshToken(response.refresh_token);
-        setUser(userData);
-        setSessionExpired(false);
-        startPeriodicRefresh();
     };
 
     const refreshAuth = async () => {
         try {
             const profile = await authApi.getProfile();
-            const userData = {
-                id: profile.id,
-                email: profile.email,
-                first_name: profile.first_name,
-                last_name: profile.last_name,
-                roles: profile.roles,
-                role: profile.role,
-            };
+            const userData = toUserProfile(profile);
 
             setUser(userData);
             localStorage.setItem("userProfile", JSON.stringify(userData));

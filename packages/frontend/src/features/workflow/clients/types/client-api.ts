@@ -6,6 +6,15 @@
 
 import type { ContactApiResponse } from '@/shared/types/user-api';
 
+export interface ClientInvoiceApiResponse {
+    id: number;
+    invoice_number: string;
+    status: string;
+    amount: string;
+    due_date: string;
+    currency: string | null;
+}
+
 export interface ClientProjectApiResponse {
     id: number;
     name: string;
@@ -31,8 +40,15 @@ export interface ClientListApiResponse {
     id: number;
     contact: ContactApiResponse;
     contact_id: number;
+    partner_name?: string | null;
+    couple_name?: string | null;
+    inquiry_id?: number | null;
+    inquiry_status?: string | null;
+    latest_project_id?: number | null;
     latest_project_name: string | null;
+    latest_project_status?: string | null;
     latest_wedding_date: string | null;
+    project_count?: number;
 }
 
 // Enhanced client response for individual client details (getById) with inquiry data
@@ -52,6 +68,7 @@ export interface ClientDetailApiResponse {
         archived_at: string | null;
         created_at: string;
         updated_at: string;
+        invoices?: ClientInvoiceApiResponse[];
     }>;
     inquiry: {
         id: number;

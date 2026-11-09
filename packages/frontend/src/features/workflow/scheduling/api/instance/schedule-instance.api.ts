@@ -39,6 +39,12 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.post(`/api/schedule/projects/films/${projectFilmId}/scenes/bulk`, schedules),
             initializeFromPackage: (projectId: number, packageId: number): Promise<any> =>
                 client.post(`/api/schedule/projects/${projectId}/initialize-from-package/${packageId}`, {}),
+            templates: (projectId: number): Promise<any[]> =>
+                client.get(`/api/schedule/projects/${projectId}/film-templates`),
+            placeBooked: (projectId: number): Promise<any[]> =>
+                client.post(`/api/schedule/projects/${projectId}/films/place-booked`, {}),
+            placeTemplate: (projectId: number, key: string, cameraCount?: number): Promise<any[]> =>
+                client.post(`/api/schedule/projects/${projectId}/films/from-template`, { key, camera_count: cameraCount }),
         },
 
         inquiryEventDays: {
@@ -76,7 +82,16 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.post(`/api/schedule/projects/films/${filmId}/scenes`, data),
             bulkUpsertSceneSchedules: (filmId: number, schedules: unknown[]): Promise<any[]> =>
                 client.post(`/api/schedule/projects/films/${filmId}/scenes/bulk`, schedules),
+            templates: (inquiryId: number): Promise<any[]> =>
+                client.get(`/api/schedule/inquiries/${inquiryId}/film-templates`),
+            placeBooked: (inquiryId: number): Promise<any[]> =>
+                client.post(`/api/schedule/inquiries/${inquiryId}/films/place-booked`, {}),
+            placeTemplate: (inquiryId: number, key: string, cameraCount?: number): Promise<any[]> =>
+                client.post(`/api/schedule/inquiries/${inquiryId}/films/from-template`, { key, camera_count: cameraCount }),
         },
+
+        renameFilm: (projectFilmId: number, title: string): Promise<any> =>
+            client.patch(`/api/schedule/films/${projectFilmId}/title`, { title }),
 
         instanceMoments: {
             getByActivity: (activityId: number): Promise<any[]> =>

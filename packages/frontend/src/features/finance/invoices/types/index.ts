@@ -110,6 +110,16 @@ export interface Invoice {
     updated_at?: string;
 }
 
+export interface CloseoutMessage {
+    sentAt: string;
+    message: string;
+}
+
+export interface BookingCloseout {
+    receipt: (CloseoutMessage & { invoiceId: number }) | null;
+    confirmation: CloseoutMessage | null;
+}
+
 export interface CreateInvoiceData {
     invoice_number: string;
     title?: string;

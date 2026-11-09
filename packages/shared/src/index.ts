@@ -1,12 +1,15 @@
 export {
   roundMoney,
+  allocatePercentAmounts,
   computeLineTotal,
   computeItemsTotal,
   computeTaxBreakdown,
   computeEquipmentBreakdown,
   computeTaskCostBreakdown,
   computeCrewCost,
+  computeOfferCrewCost,
   computePackagePricing,
+  buildOfferEstimateLines,
 } from './pricing';
 export type {
   Numeric,
@@ -17,6 +20,7 @@ export type {
   TaskCostBreakdown,
   PricingCrewSlotForDayRate,
   PackagePricingSummary,
+  OfferEstimateLine,
 } from './pricing';
 
 export {
@@ -29,6 +33,7 @@ export {
   resolveHourlyRate,
   resolveDayRate,
   usesDayRate,
+  countSlotsMissingRate,
   NON_DELIVERY_PHASES,
   PLANNING_CATEGORIES,
   POST_PRODUCTION_CATEGORIES,
@@ -61,6 +66,7 @@ export {
   findNearestChairSeatMeta,
   resolveChairSeatCoordinates,
   computeSeatCentersForChairRow,
+  listCeremonyChairSeats,
   CeremonySeatLayoutMode,
 } from './ceremony-seat-layout';
 export type {

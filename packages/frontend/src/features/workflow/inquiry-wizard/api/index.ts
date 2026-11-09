@@ -79,6 +79,11 @@ export function createPublicInquiryWizardApi(client: ApiClient) {
             client.get<InquiryWizardTemplate>(`/api/inquiry-wizard/share/${encodeURIComponent(token)}`, { skipBrandContext: true, skipAuth: true }),
         submit: (token: string, data: Record<string, unknown>): Promise<InquiryWizardSubmission> =>
             client.post<InquiryWizardSubmission>(`/api/inquiry-wizard/share/${encodeURIComponent(token)}/submit`, data, { skipBrandContext: true, skipAuth: true }),
+        getDiscoveryCallSlots: (token: string, date: string) =>
+            client.get<{ date: string; duration_minutes?: number; slots: { time: string; available: boolean }[] }>(
+                `/api/inquiry-wizard/share/${encodeURIComponent(token)}/discovery-call-slots?date=${encodeURIComponent(date)}`,
+                { skipBrandContext: true, skipAuth: true },
+            ),
         updateSubmission: (submissionId: number, responses: Record<string, unknown>): Promise<InquiryWizardSubmission> =>
             client.patch<InquiryWizardSubmission>(`/api/inquiry-wizard/share/submission/${submissionId}/responses`, { responses }, { skipBrandContext: true, skipAuth: true }),
     };

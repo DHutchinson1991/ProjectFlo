@@ -14,7 +14,7 @@ import {
 import CelebrationIcon from '@mui/icons-material/Celebration';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { useBrand } from '@/features/platform/brand';
-import { humanize } from '../../lib';
+import { readCommandCenterFacts } from '../../mappers/command-center-facts';
 import { useEventDetailsData } from '../../hooks/useEventDetailsData';
 import VenueSection from './VenueSection';
 import EventNotesSection from './EventNotesSection';
@@ -22,6 +22,12 @@ import { haversineKm, formatDistance } from '@/shared/utils/geography';
 import type { EventDetailsCardProps } from './types';
 
 const VenueMap = dynamic(() => import('@/shared/ui/VenueMap'), { ssr: false });
+
+function numberOrNull(value: unknown): number | null {
+    if (value == null || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
 
 const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     inquiry,
@@ -42,38 +48,59 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const responses = (submission?.responses ?? {}) as Record<string, any>;
+    const facts = readCommandCenterFacts({
+        status: inquiry.status,
+        eventDate: inquiry.event_date,
+        eventType: inquiry.event_type,
+        guestCount: inquiry.guest_count,
+        venueName: inquiry.venue_details,
+        venueAddress: inquiry.venue_address,
+        contact: inquiry.contact,
+        selectedPackageId: inquiry.selected_package_id,
+        sourcePackageId: inquiry.source_package_id,
+        responses,
+    });
+
+    const venueNameFromWizard = facts.venueName || '';
+    const venueAddressFromWizard = facts.venueAddress || '';
 
     const [formData, setFormData] = useState({
         wedding_date: inquiry.event_date
             ? new Date(inquiry.event_date).toISOString().split('T')[0]
             : (responses.wedding_date || ''),
-        venue_details: inquiry.venue_details || responses.venue_details || '',
-        venue_address: inquiry.venue_address || '',
-        venue_lat: inquiry.venue_lat ?? null as number | null,
-        venue_lng: inquiry.venue_lng ?? null as number | null,
+        venue_details: inquiry.venue_details || venueNameFromWizard,
+        venue_address: inquiry.venue_address || venueAddressFromWizard,
+        venue_lat: inquiry.venue_lat ?? numberOrNull(responses.venue_lat),
+        venue_lng: inquiry.venue_lng ?? numberOrNull(responses.venue_lng),
     });
 
     useEffect(() => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const r = (submission?.responses ?? {}) as Record<string, any>;
+        const r = (submission?.responses ?? {}) as Record<string, unknown>;
+        const next = readCommandCenterFacts({
+            eventDate: inquiry.event_date,
+            venueName: inquiry.venue_details,
+            venueAddress: inquiry.venue_address,
+            responses: r,
+        });
         setFormData({
-            wedding_date: inquiry.event_date
-                ? new Date(inquiry.event_date).toISOString().split('T')[0]
-                : (r.wedding_date || ''),
-            venue_details: inquiry.venue_details || r.venue_details || '',
-            venue_address: inquiry.venue_address || '',
-            venue_lat: inquiry.venue_lat ?? null,
-            venue_lng: inquiry.venue_lng ?? null,
+            wedding_date: next.eventDate || '',
+            venue_details: next.venueName || '',
+            venue_address: next.venueAddress || '',
+            venue_lat: inquiry.venue_lat ?? numberOrNull(r.venue_lat),
+            venue_lng: inquiry.venue_lng ?? numberOrNull(r.venue_lng),
         });
     }, [inquiry, submission]);
 
-    const partnerName = responses.partner_name;
-    const specialRequests = responses.special_requests;
-    const birthdayPerson = responses.birthday_person_name;
-    const birthdayRelation = responses.birthday_relation;
-    const isBirthdayPerson = responses.is_birthday_person;
-    const eventType = responses.event_type;
-    const approxDate = responses.wedding_date_approx;
+    const partnerName = facts.partnerName || '';
+    const coupleNames = facts.coupleNames || '';
+    const discoverySummary = facts.discoverySummary || '';
+    const specialRequests = facts.specialRequests;
+    const birthdayPerson = facts.birthdayLine;
+    const birthdayRelation = '';
+    const isBirthdayPerson = facts.birthdayLine ? 'yes' : '';
+    const eventType = facts.eventTypeLabel || '';
+    const guestCount = facts.guestCount || '';
+    const approxDate = facts.approximateDate;
 
     // Display coordinates
     const displayLat = formData.venue_lat ?? ceremonySlot?.lat ?? geocodedVenueCoords?.lat ?? null;
@@ -115,11 +142,11 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     }, [dateObj]);
 
     /* ---- short venue label ---- */
-    const slotAddress = ceremonySlot?.address || '';
+    const slotAddress = ceremonySlot?.address || formData.venue_address || '';
     const slotName = ceremonySlot?.name || '';
     const venueName = ceremonySlot?.venueName || '';
 
-    const venueShortName = slotsLoading ? '' : (venueName || slotName || slotAddress.split(',')[0]?.trim() || '');
+    const venueShortName = venueName || slotName || formData.venue_details || (slotsLoading ? '' : (slotAddress.split(',')[0]?.trim() || ''));
     const venueLabel = ceremonySlot
         ? `Location ${ceremonySlot.slotIndex} of ${ceremonySlot.totalSlots}`
         : 'Venue';
@@ -166,7 +193,7 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                         {eventType && (
                             <Chip
                                 size="small"
-                                label={humanize(eventType)}
+                                label={eventType}
                                 sx={{
                                     height: 20, fontSize: '0.65rem', fontWeight: 700,
                                     bgcolor: 'rgba(236,72,153,0.12)',
@@ -175,6 +202,18 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                                 }}
                             />
                         )}
+                        {guestCount ? (
+                            <Chip
+                                size="small"
+                                label={guestCount}
+                                sx={{
+                                    height: 20, fontSize: '0.65rem', fontWeight: 700,
+                                    bgcolor: 'rgba(244,114,182,0.12)',
+                                    color: '#f9a8d4',
+                                    border: '1px solid rgba(244,114,182,0.2)',
+                                }}
+                            />
+                        ) : null}
                     </Box>
                 </Box>
 
@@ -244,7 +283,7 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                                 <Typography sx={{ fontSize: '0.72rem', color: '#64748b', mt: 0.25 }}>
                                     Event Date
                                 </Typography>
-                                {!dateObj && approxDate && (
+                                {approxDate && (
                                     <Typography sx={{ fontSize: '0.72rem', color: '#f59e0b', mt: 0.25 }}>
                                         Approx: {approxDate}
                                     </Typography>
@@ -309,8 +348,10 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                 {/* Partner / birthday / notes summary */}
                 <EventNotesSection
                     partnerName={partnerName}
-                    specialRequests={specialRequests}
-                    birthdayPerson={birthdayPerson}
+                    coupleNames={coupleNames}
+                    discoverySummary={discoverySummary}
+                    specialRequests={specialRequests ?? undefined}
+                    birthdayPerson={birthdayPerson ?? undefined}
                     birthdayRelation={birthdayRelation}
                     isBirthdayPerson={isBirthdayPerson}
                 />

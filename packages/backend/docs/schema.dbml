@@ -159,8 +159,38 @@ Table user_accounts {
   password_hash String [not null]
   system_role_id Int
   archived_at DateTime
+  invite_pending Boolean [not null, default: false]
+  email_alerts Boolean [not null, default: true]
+  weekly_digest Boolean [not null, default: false]
+  digest_sent_on DateTime
   contact contacts [not null]
   system_role system_roles
+  auth_tokens auth_tokens [not null]
+  auth_sessions auth_sessions [not null]
+}
+
+Table auth_tokens {
+  id Int [pk, increment]
+  kind auth_token_kind [not null]
+  token_hash String [unique, not null]
+  user_account_id Int [not null]
+  expires_at DateTime [not null]
+  used_at DateTime
+  created_at DateTime [default: `now()`, not null]
+  user_account user_accounts [not null]
+}
+
+Table auth_sessions {
+  id Int [pk, increment]
+  user_account_id Int [not null]
+  refresh_token_hash String [not null]
+  user_agent String
+  ip String
+  created_at DateTime [default: `now()`, not null]
+  last_used_at DateTime [default: `now()`, not null]
+  expires_at DateTime [not null]
+  revoked_at DateTime
+  user_account user_accounts [not null]
 }
 
 Table coverage {
@@ -314,12 +344,16 @@ Table film_change_logs {
 
 Table system_roles {
   id Int [pk, increment]
-  name String [unique, not null]
+  name String [not null]
   description String
   brand_id Int
   user_accounts user_accounts [not null]
   role_permissions role_permissions [not null]
   brand brands
+
+  indexes {
+    (brand_id, name) [unique]
+  }
 }
 
 Table permissions {
@@ -723,7 +757,7 @@ Table equipment_preset_slots {
 
 Table calendar_events {
   id Int [pk, increment]
-  crew_id Int [not null]
+  crew_id Int
   project_id Int
   title String [not null]
   start_time DateTime [not null]
@@ -739,7 +773,7 @@ Table calendar_events {
   meeting_url String
   outcome_notes String
   is_confirmed Boolean [not null, default: false]
-  crew crew [not null]
+  crew crew
   inquiry inquiries
   project projects
   event_attendees event_attendees [not null]
@@ -2528,6 +2562,8 @@ Table service_packages {
   event_category String
   currency String [not null, default: 'USD']
   is_active Boolean [not null, default: true]
+  offer_order Int [not null, default: 0, note: 'Couple-facing order of active packages. Inactive packages are not in this order.']
+  deliverables_seeded Boolean [not null, default: false, note: 'True after film names have been copied into deliverable rows once.']
   planning_status PlanningStatus [not null, default: 'CREATED']
   planning_error String
   planning_cancel_requested_at DateTime [note: 'Set when the user requests cancel; planners poll this between coarse steps (survives missing in-memory AbortController).']
@@ -2544,6 +2580,7 @@ Table service_packages {
   projects_from_package projects [not null]
   workflow_template_id Int
   package_films package_films [not null]
+  package_deliverables package_deliverables [not null]
   package_event_days package_event_days [not null]
   package_crew_slots package_crew_slots [not null]
   package_activities package_activities [not null]
@@ -2999,10 +3036,24 @@ Table package_films {
   film films [not null]
   scene_schedules package_film_scene_schedules [not null]
   project_films project_films [not null]
+  package_deliverables package_deliverables [not null]
 
   indexes {
     (package_id, film_id) [unique]
   }
+}
+
+Table package_deliverables {
+  id Int [pk, increment]
+  package_id Int [not null]
+  name String [not null]
+  price Decimal [not null, default: 0]
+  order_index Int [not null, default: 0]
+  package_film_id Int
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  package service_packages [not null]
+  package_film package_films
 }
 
 Table package_film_scene_schedules {
@@ -3090,6 +3141,8 @@ Table project_films {
   inquiry_id Int
   film_id Int [not null]
   package_film_id Int
+  title String
+  camera_count Int
   order_index Int [not null, default: 0]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
@@ -3256,6 +3309,7 @@ Table project_film_scene_beats {
   order_index Int [not null]
   shot_count Int
   duration_seconds Int [not null, default: 10]
+  captured Boolean [not null, default: false]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   project projects
@@ -4433,6 +4487,11 @@ Table package_activity_moment_actions {
   }
 }
 
+Enum auth_token_kind {
+  invite
+  reset
+}
+
 Enum InquiryWizardStage {
   INTAKE
   DISCOVERY_CALL
@@ -5026,6 +5085,10 @@ Ref: user_accounts.contact_id - contacts.id [delete: Cascade]
 
 Ref: user_accounts.system_role_id > system_roles.id [delete: Restrict]
 
+Ref: auth_tokens.user_account_id > user_accounts.id [delete: Cascade]
+
+Ref: auth_sessions.user_account_id > user_accounts.id [delete: Cascade]
+
 Ref: coverage.crew_id > crew.id
 
 Ref: coverage.job_role_id > job_roles.id
@@ -5128,7 +5191,7 @@ Ref: equipment_preset_slots.crew_id > crew.id [delete: Set Null]
 
 Ref: equipment_preset_slots.job_role_id > job_roles.id [delete: Set Null]
 
-Ref: calendar_events.crew_id > crew.id [delete: Cascade]
+Ref: calendar_events.crew_id > crew.id [delete: Set Null]
 
 Ref: calendar_events.inquiry_id > inquiries.id [delete: Cascade]
 
@@ -5599,6 +5662,10 @@ Ref: package_event_day_locations.location_id > locations_library.id [delete: Cas
 Ref: package_films.package_id > service_packages.id [delete: Cascade]
 
 Ref: package_films.film_id > films.id [delete: Cascade]
+
+Ref: package_deliverables.package_id > service_packages.id [delete: Cascade]
+
+Ref: package_deliverables.package_film_id > package_films.id [delete: Set Null]
 
 Ref: package_film_scene_schedules.package_film_id > package_films.id [delete: Cascade]
 

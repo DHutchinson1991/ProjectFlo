@@ -5,9 +5,9 @@ export interface BackendCalendarEvent {
     start_time: string;
     end_time: string;
     is_all_day?: boolean;
-    event_type: 'PROJECT_ASSIGNMENT' | 'ABSENCE' | 'HOLIDAY' | 'EXTERNAL_SYNC' | 'PERSONAL' | 'DISCOVERY_CALL' | 'PROPOSAL_REVIEW';
+    event_type: 'PROJECT_ASSIGNMENT' | 'ABSENCE' | 'HOLIDAY' | 'EXTERNAL_SYNC' | 'PERSONAL' | 'DISCOVERY_CALL' | 'PROPOSAL_REVIEW' | 'WEDDING_DAY';
     meeting_type?: 'ONLINE' | 'PHONE_CALL' | 'IN_PERSON' | 'VIDEO_CALL';
-    crew_id: number;
+    crew_id?: number | null;
     project_id?: number;
     inquiry_id?: number;
     location?: string;
@@ -18,7 +18,7 @@ export interface BackendCalendarEvent {
         id: number;
         contact: { first_name: string; last_name: string; email: string };
     };
-    project?: { id: number; name: string };
+    project?: { id: number; name?: string; project_name?: string | null };
     inquiry?: {
         id: number;
         contact: { first_name: string; last_name: string; email: string; company_name?: string };

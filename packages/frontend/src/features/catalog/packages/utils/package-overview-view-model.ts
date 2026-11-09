@@ -10,8 +10,9 @@ import type {
     PackageLocationSlotRecord,
     UnmannedEquipmentRecord,
 } from '../types';
-import { computeTaxBreakdown } from '@/shared/utils/pricing';
-import { computeCrewCost, computeEquipmentCost } from './selectors';
+import { computeOfferCrewCost, computePackagePricing, computeTaskCostBreakdown, countSlotsMissingRate } from '@/shared/utils/pricing';
+import type { PricingTaskRow } from '@/shared/utils/pricing';
+import { computeEquipmentCost } from './selectors';
 
 export interface PackageOverviewDisplayPrice {
     amount: number;
@@ -31,6 +32,7 @@ export interface PackageOverviewAssetOverview {
     audio: number;
     lights: number;
     coverageHours: number | null;
+    missingRateCount: number;
     crewSlots: number;
     equipmentItems: number;
     unmannedCount: number;
@@ -42,45 +44,24 @@ export interface PackageOverviewAssetOverview {
     locationNames: string[];
 }
 
-/** Mirrors inquiry-wizard package cards: content price first, then backend/enriched totals, then computed cost. */
+/** The one pre-tax package total. Tax is a caption, not part of the amount. */
 export function resolvePackageDisplayPrice(
-    packagePrice: number,
-    crewCost: number,
-    equipmentCost: number,
+    subtotal: number,
     taxRate: number,
-    backendTotal?: number | null,
-    backendTaxTotal?: number | null,
 ): PackageOverviewDisplayPrice {
-    if (packagePrice > 0) {
+    const amount = Number(subtotal) || 0;
+    if (amount > 0) {
         return {
-            amount: packagePrice,
+            amount,
             label: 'Package price',
-            caption: 'From content line items',
-        };
-    }
-
-    const backendAmount = Number(backendTaxTotal ?? backendTotal ?? 0);
-    if (backendAmount > 0) {
-        return {
-            amount: backendAmount,
-            label: 'Estimated total',
-            caption: backendTaxTotal ? 'Incl. tax' : 'From package pricing',
-        };
-    }
-
-    const tax = computeTaxBreakdown(crewCost + equipmentCost, taxRate);
-    if (tax.total > 0) {
-        return {
-            amount: tax.total,
-            label: 'Estimated total',
-            caption: 'Crew, equipment & tax',
+            caption: taxRate > 0 ? `Pre-tax · tax ${taxRate}% is added on the invoice` : 'Pre-tax',
         };
     }
 
     return {
         amount: 0,
         label: 'Package price',
-        caption: 'Set pricing in Content',
+        caption: taxRate > 0 ? `Pre-tax · tax ${taxRate}% is added on the invoice` : 'Pre-tax',
     };
 }
 
@@ -156,7 +137,9 @@ export interface PackageOverviewViewModel {
         taskHours: number;
         crewCost: number;
         equipmentCost: number;
-        /** Client-facing package price from contents line items. */
+        taskCost: number;
+        deliverablesCost: number;
+        /** Pre-tax package total: crew + equipment + tasks + deliverables. */
         packagePrice: number;
     };
     dayArcs: PackageOverviewDayArc[];
@@ -196,6 +179,8 @@ interface BuildPackageOverviewViewModelArgs {
     unmannedEquipment: UnmannedEquipmentRecord[];
     films: FilmData[];
     taskPreview: TaskAutoGenerationPreview | null;
+    deliverablesCost?: number;
+    deliverableNames?: string[];
 }
 
 interface ActivityMoment {
@@ -221,6 +206,8 @@ export function buildPackageOverviewViewModel({
     unmannedEquipment,
     films,
     taskPreview,
+    deliverablesCost = 0,
+    deliverableNames = [],
 }: BuildPackageOverviewViewModelArgs): PackageOverviewViewModel {
     const daysById = new Map(packageEventDays.map((day) => [day.id, day]));
     const activitiesByDay = new Map<number, PackageActivityRecord[]>();
@@ -290,7 +277,11 @@ export function buildPackageOverviewViewModel({
     const serviceCount = contentItems.filter((item) => item.type === 'service').length;
     const taskHours = taskPreview?.summary.total_estimated_hours ?? 0;
 
-    const packagePrice = contentItems.reduce((sum, item) => sum + safeNumber(item.price), 0);
+    const taskRows = (taskPreview?.tasks ?? null) as PricingTaskRow[] | null;
+    const taskCost = taskRows ? computeTaskCostBreakdown(taskRows).totalCost : 0;
+    const crewCost = computeOfferCrewCost(packageCrewSlots, taskRows);
+    const equipmentCost = computeEquipmentCost(formData.contents, packageCrewSlots, allEquipment);
+    const packagePrice = computePackagePricing(equipmentCost, crewCost, 0, taskCost, deliverablesCost).subtotal;
 
     const totals = {
         days: packageEventDays.length,
@@ -303,8 +294,10 @@ export function buildPackageOverviewViewModel({
         equipmentItems,
         contentItems: contentItems.length,
         taskHours,
-        crewCost: computeCrewCost(packageCrewSlots, taskPreview),
-        equipmentCost: computeEquipmentCost(formData.contents, packageCrewSlots, allEquipment),
+        crewCost,
+        equipmentCost,
+        taskCost,
+        deliverablesCost,
         packagePrice,
     };
 
@@ -328,12 +321,14 @@ export function buildPackageOverviewViewModel({
         narrative,
         contentItems,
         films,
+        deliverableNames,
     );
     const assetOverview = buildAssetOverview(
         formData,
         totals,
         narrative.captureLabel,
         productionFootprint,
+        packageCrewSlots,
     );
     return {
         packageName: formData.name?.trim() || 'Untitled package',
@@ -372,6 +367,7 @@ function buildClientSummary(
     narrative: PackageOverviewNarrative,
     contentItems: ServicePackageItem[],
     films: FilmData[],
+    deliverableNames: string[],
 ): PackageOverviewClientSummary {
     const filmsById = new Map(films.map((film) => [film.id, film]));
     const serviceLines = contentItems
@@ -392,7 +388,7 @@ function buildClientSummary(
     return {
         headline,
         whatWeFilm: serviceLines.slice(0, 5),
-        filmsDelivered: filmLines.slice(0, 5),
+        filmsDelivered: deliverableNames.length > 0 ? deliverableNames.slice(0, 5) : filmLines.slice(0, 5),
         highlights: narrative.sellingPoints.slice(0, 3),
     };
 }
@@ -402,14 +398,25 @@ function buildAssetOverview(
     totals: PackageOverviewViewModel['totals'],
     captureLabel: string,
     productionFootprint: PackageOverviewViewModel['productionFootprint'],
+    packageCrewSlots: PackageCrewSlotRecord[],
 ): PackageOverviewAssetOverview {
-    const eq = formData.contents?.equipment_counts;
-    const eqExtended = eq as { cameras?: number; audio?: number; lights?: number } | undefined;
+    const lights = (formData.contents?.equipment_counts as { lights?: number } | undefined)?.lights ?? 0;
+    let cameras = 0;
+    let audio = 0;
+    let coverageHours = 0;
+    for (const slot of packageCrewSlots) {
+        coverageHours += Number(slot.hours || 0);
+        for (const link of slot.equipment ?? []) {
+            if (link.equipment?.category === 'CAMERA') cameras += 1;
+            else if (link.equipment?.category === 'AUDIO') audio += 1;
+        }
+    }
     return {
-        cameras: eqExtended?.cameras ?? 0,
-        audio: eqExtended?.audio ?? 0,
-        lights: eqExtended?.lights ?? 0,
-        coverageHours: formData.contents?.coverage_hours ?? null,
+        cameras,
+        audio,
+        lights,
+        coverageHours: coverageHours > 0 ? coverageHours : null,
+        missingRateCount: countSlotsMissingRate(packageCrewSlots),
         crewSlots: totals.crewSlots,
         equipmentItems: totals.equipmentItems,
         unmannedCount: productionFootprint.unmannedCount,

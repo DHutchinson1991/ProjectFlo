@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
     Box,
     Typography,
@@ -13,6 +13,7 @@ import {
     CheckCircleOutline,
     RadioButtonUnchecked,
 } from '@mui/icons-material';
+import { activeTasksApi } from '@/features/workflow/tasks/api';
 import type { Project, ProjectTask } from '../../types/project.types';
 import type { ProjectPhaseConfig } from '../../constants/project-phases';
 
@@ -21,14 +22,30 @@ interface ProjectPhaseTabProps {
     phaseConfig: ProjectPhaseConfig;
     tasks: ProjectTask[];
     onRefresh: () => Promise<void>;
+    onError?: (message: string) => void;
 }
 
 /**
  * Generic phase tab — renders tasks for a specific production phase.
  * Shared by all phase tabs (Planning, Creative, Pre-Prod, Production, Post-Prod, Delivery).
  */
-export function ProjectPhaseTab({ phaseConfig, tasks }: ProjectPhaseTabProps) {
+export function ProjectPhaseTab({ phaseConfig, tasks, onRefresh, onError }: ProjectPhaseTabProps) {
+    const [pendingKey, setPendingKey] = useState<string | null>(null);
     const completed = tasks.filter((t) => t.status === 'Completed').length;
+
+    async function toggleTask(task: ProjectTask) {
+        const key = `${task.task_source ?? 'project'}-${task.id}`;
+        if (task.is_task_group || pendingKey != null) return;
+        setPendingKey(key);
+        try {
+            await activeTasksApi.toggle(task.id, task.task_source === 'inquiry' ? 'inquiry' : 'project');
+            await onRefresh();
+        } catch {
+            onError?.('Could not update that task');
+        } finally {
+            setPendingKey(null);
+        }
+    }
     const total = tasks.length;
     const progress = total > 0 ? (completed / total) * 100 : 0;
 
@@ -128,7 +145,13 @@ export function ProjectPhaseTab({ phaseConfig, tasks }: ProjectPhaseTabProps) {
                             </Box>
                             <Stack spacing={0.5}>
                                 {children.map((task) => (
-                                    <TaskRow key={task.id} task={task} phaseColor={phaseConfig.color} />
+                                    <TaskRow
+                                        key={task.id}
+                                        task={task}
+                                        phaseColor={phaseConfig.color}
+                                        pending={pendingKey === `${task.task_source ?? 'project'}-${task.id}`}
+                                        onToggle={() => toggleTask(task)}
+                                    />
                                 ))}
                             </Stack>
                         </Box>
@@ -137,14 +160,30 @@ export function ProjectPhaseTab({ phaseConfig, tasks }: ProjectPhaseTabProps) {
 
                 {/* Standalone tasks (not part of a group) */}
                 {standaloneTasks.map((task) => (
-                    <TaskRow key={task.id} task={task} phaseColor={phaseConfig.color} />
+                    <TaskRow
+                        key={`${task.task_source ?? 'task'}-${task.phase}-${task.id}`}
+                        task={task}
+                        phaseColor={phaseConfig.color}
+                        pending={pendingKey === `${task.task_source ?? 'project'}-${task.id}`}
+                        onToggle={() => toggleTask(task)}
+                    />
                 ))}
             </Stack>
         </Box>
     );
 }
 
-function TaskRow({ task, phaseColor }: { task: ProjectTask; phaseColor: string }) {
+function TaskRow({
+    task,
+    phaseColor,
+    pending,
+    onToggle,
+}: {
+    task: ProjectTask;
+    phaseColor: string;
+    pending: boolean;
+    onToggle: () => void;
+}) {
     const isCompleted = task.status === 'Completed';
     const assignee = task.assigned_to?.contact;
     const subtasksDone = task.subtasks?.filter((s) => s.status === 'Completed').length ?? 0;
@@ -152,13 +191,23 @@ function TaskRow({ task, phaseColor }: { task: ProjectTask; phaseColor: string }
 
     return (
         <Box
+            component="button"
+            type="button"
+            disabled={pending || task.is_task_group}
+            onClick={onToggle}
             sx={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 1.5,
+                width: '100%',
                 px: 1.5,
                 py: 1,
                 borderRadius: 1.5,
+                border: 0,
+                background: 'transparent',
+                textAlign: 'left',
+                cursor: task.is_task_group ? 'default' : 'pointer',
+                opacity: pending ? 0.6 : 1,
                 '&:hover': { backgroundColor: 'rgba(148, 163, 184, 0.04)' },
             }}
         >

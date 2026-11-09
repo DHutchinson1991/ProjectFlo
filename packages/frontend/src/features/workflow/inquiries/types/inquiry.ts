@@ -36,6 +36,7 @@ export interface Inquiry {
     budget_range?: string | null;
     message?: string | null;
     notes?: string | null;
+    guest_count?: string | null;
     venue_details?: string | null;
     venue_address?: string | null;
     venue_lat?: number | null;
@@ -49,6 +50,7 @@ export interface Inquiry {
         currency: string;
     } | null;
     preferred_payment_schedule_template_id?: number | null;
+    project_id?: number | null;
     preferred_payment_schedule_template?: {
         id: number;
         name: string;

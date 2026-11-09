@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, LinearProgress } from '@mui/material';
+import { Button, LinearProgress, Tooltip } from '@mui/material';
 import { CheckCircle, Close } from '@mui/icons-material';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
@@ -13,6 +13,7 @@ import { WelcomeEmailDialog, type WelcomeEmailDraft } from '../welcome-email-dia
 import { buildWelcomeDraft } from '../qualify-card/build-welcome-draft';
 import type { DiscoveryCallData } from '../qualify-card/types';
 import type { HeaderActionsProps } from './types';
+import { ContractStatus } from '@/features/finance/contracts/types';
 
 export default function HeaderActions({ inquiry, inquiryTasks, submission, onRefresh, onSnackbar }: HeaderActionsProps) {
     const router = useRouter();
@@ -35,6 +36,16 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
     const isQualified = qualifySubtask?.status === 'Completed';
     const isWelcomeSent = welcomeSubtask?.status === 'Completed';
     const canQualify = !!qualifySubtask && !!discoveryCallSubtask && discoveryCallSubtask.status === 'Completed' && !(isQualified && isWelcomeSent) && !!inquiry.contact?.email;
+    const hasPackage = Boolean(inquiry.selected_package_id || inquiry.source_package_id);
+    const hasAcceptedProposal = (inquiry.proposals ?? []).some((proposal) => proposal.status === 'Accepted');
+    const hasSignedContract = (inquiry.contracts ?? []).some((contract) => contract.status === ContractStatus.SIGNED);
+    const convertBlockedReason = !hasPackage
+        ? 'Select a package before converting'
+        : !hasAcceptedProposal
+            ? 'Wait until the client accepts a proposal'
+            : !hasSignedContract
+                ? 'Wait until the contract is signed'
+                : null;
 
     const missingDataQuestions = useMemo(() => {
         const lines: string[] = [];
@@ -108,7 +119,9 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
             onSnackbar('Inquiry qualified & welcome sent');
             const subject = encodeURIComponent(welcomeDraft.subject);
             const body = encodeURIComponent(welcomeDraft.body);
-            window.location.href = `mailto:${encodeURIComponent(welcomeDraft.recipientEmail)}?subject=${subject}&body=${body}`;
+            const mailto = `mailto:${encodeURIComponent(welcomeDraft.recipientEmail)}?subject=${subject}&body=${body}`;
+            const opened = window.open(mailto, '_blank');
+            if (!opened) window.location.href = mailto;
         } catch {
             setWelcomeError('Unable to send welcome response');
             onSnackbar('Failed to qualify inquiry');
@@ -132,8 +145,17 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                 onSnackbar('Inquiry cancelled');
                 await onRefresh();
             }
-        } catch {
-            onSnackbar(status === InquiryStatus.WON ? 'Failed to convert inquiry' : 'Failed to cancel inquiry');
+        } catch (err) {
+            const raw = err instanceof Error ? err.message : '';
+            let message = status === InquiryStatus.WON ? 'Failed to convert inquiry' : 'Failed to cancel inquiry';
+            try {
+                const parsed = JSON.parse(raw) as { message?: string | string[] };
+                if (typeof parsed.message === 'string' && parsed.message) message = parsed.message;
+                else if (Array.isArray(parsed.message) && parsed.message[0]) message = parsed.message[0];
+            } catch {
+                if (raw) message = raw;
+            }
+            onSnackbar(message);
         } finally {
             setUpdatingOutcome(null);
         }
@@ -177,15 +199,17 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                 </Button>
             )}
 
-            {isQualified && isWelcomeSent && (
+            {(isQualified && isWelcomeSent || !convertBlockedReason) && (
                 <>
-                    <Button
-                        id="qualify-respond-section"
-                        variant="contained"
-                        size="small"
-                        startIcon={updatingOutcome === 'convert' ? <LinearProgress sx={{ width: 14 }} /> : <CheckCircle sx={{ fontSize: 14 }} />}
-                        disabled={updatingOutcome !== null}
-                        onClick={() => handleSetOutcome(InquiryStatus.WON)}
+                    <Tooltip title={convertBlockedReason ?? 'Convert this booked inquiry into a project'}>
+                        <span>
+                            <Button
+                                id="qualify-respond-section"
+                                variant="contained"
+                                size="small"
+                                startIcon={updatingOutcome === 'convert' ? <LinearProgress sx={{ width: 14 }} /> : <CheckCircle sx={{ fontSize: 14 }} />}
+                                disabled={updatingOutcome !== null || Boolean(convertBlockedReason)}
+                                onClick={() => handleSetOutcome(InquiryStatus.WON)}
                         sx={{
                             background: 'linear-gradient(135deg, #10b981, #14b8a6)',
                             color: '#ecfeff',
@@ -203,7 +227,9 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                         }}
                     >
                         Convert
-                    </Button>
+                            </Button>
+                        </span>
+                    </Tooltip>
                     <Button
                         variant="outlined"
                         size="small"

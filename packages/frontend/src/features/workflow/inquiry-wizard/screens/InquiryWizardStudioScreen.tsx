@@ -8,6 +8,7 @@ import { CheckCircle as CheckCircleIcon } from "@mui/icons-material";
 import { useBrand } from "@/features/platform/brand";
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { C, REQUIRED } from '../constants/wizard-config';
+import { discoveryCallSelectionReady, submitFailureMessage } from '../selectors/discovery-call-selection';
 import { shimmer, scaleIn, subtleFloat } from '../constants/animations';
 import { computeScreens } from '../selectors/wizard-navigation';
 import type { AnyRecord, ScreenId, Direction } from '../types';
@@ -95,9 +96,14 @@ export default function InquiryWizardStudioScreen() {
             if (currentScreenId === "event_type" && !responses.event_type) valid = false;
             if (currentScreenId === "date" && !responses.wedding_date) valid = false;
             if (currentScreenId === "fork" && !responses.package_path) valid = false;
-            if (currentScreenId === "contact" && (!responses.contact_email || !responses.contact_phone)) valid = false;
+            if (currentScreenId === "contact" && (!responses.contact_first_name || !responses.contact_email || !responses.contact_phone)) valid = false;
             if (currentScreenId === "your_name" && !responses.contact_first_name) valid = false;
             if (!valid) { setValidationShake(true); setTimeout(() => setValidationShake(false), 600); return; }
+        }
+        if (currentScreenId === "call_details" && !discoveryCallSelectionReady(responses, callSlots, callSlotsLoading)) {
+            setValidationShake(true);
+            setTimeout(() => setValidationShake(false), 600);
+            return;
         }
         if (currentScreenId === "builder" && (responses.builder_step || 1) === 1) {
             if (!canAdvanceBuilderStep1(responses)) {
@@ -113,7 +119,7 @@ export default function InquiryWizardStudioScreen() {
             saveBuilderPackage(responses);
         }
         goNext();
-    }, [currentScreenId, responses, goNext, handleChange, currentBrand, builderPackageId, saveBuilderPackage]);
+    }, [currentScreenId, responses, callSlots, callSlotsLoading, goNext, handleChange, currentBrand, builderPackageId, saveBuilderPackage]);
 
     const handleSubmit = async () => {
         if (!template || !responses.contact_first_name || !responses.contact_email || !responses.contact_phone) { goTo("contact"); return; }
@@ -136,7 +142,11 @@ export default function InquiryWizardStudioScreen() {
             await inquiryWizardSubmissionsApi.create(payload);
             setSubmitted(true);
             setTimeout(() => { window.location.href = linkedInquiryId ? `/inquiries/${linkedInquiryId}` : "/inquiries"; }, 2800);
-        } catch { setError("Failed to submit. Please try again."); } finally { setSubmitting(false); }
+        } catch (error) {
+            const failure = submitFailureMessage(error);
+            setError(failure.message);
+            if (failure.slotTaken) goTo("call_details");
+        } finally { setSubmitting(false); }
     };
 
     const ctx = {
@@ -147,7 +157,7 @@ export default function InquiryWizardStudioScreen() {
         priceEstimate, priceLoading, welcomeSettings, callSlots, callSlotsLoading, callSlotsDuration, fetchCallSlots,
     };
 
-    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== "welcome" && currentScreenId !== "summary";
+    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== "welcome" && currentScreenId !== "summary" && currentScreenId !== "call_details";
 
     const renderScreen = () => {
         switch (currentScreenId) {

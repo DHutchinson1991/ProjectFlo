@@ -40,42 +40,37 @@ export interface BrandCountSnapshot {
     venues: number;
 }
 
+async function count(prisma: PrismaClient, fn: () => Promise<number>): Promise<number> {
+    return fn();
+}
+
 export async function getGlobalCounts(prisma: PrismaClient): Promise<GlobalCountSnapshot> {
     logger.sectionHeader('Final Database Metrics');
-    // Core entities
-    const [brands, crew, films, tasks, coverage, projects, inquiries, venues, equipment,
-        refactorFilms, refactorFilmTracks, refactorFilmSubjects, refactorFilmScenes, refactorFilmMoments, refactorRecordingSetups, refactorCameraAssignments,
-        refactorSubjectTemplates, refactorSceneTemplates, refactorSceneMusic, refactorMomentMusic] = await Promise.all([
-        prisma.brands.count(),
-        prisma.crew.count(),
-        prisma.filmLibrary.count(),
-        prisma.task_library.count(),
-        prisma.coverage.count(),
-        prisma.projects.count(),
-        prisma.inquiries.count(),
-        prisma.locationsLibrary.count(),
-        prisma.equipment.count(),
-        prisma.film.count(),
-        prisma.filmTimelineTrack.count(),
-        prisma.packageDaySubject.count(),
-        prisma.filmScene.count(),
-        prisma.sceneMoment.count(),
-        prisma.momentRecordingSetup.count(),
-        prisma.cameraSubjectAssignment.count(),
-        prisma.subjectTemplate.count(),
-        prisma.sceneTemplate.count(),
-        prisma.sceneMusic.count(),
-        prisma.momentMusic.count()
-    ]);
-
-    // Calendar entities
-    const [events, tags, attendees, reminders, settings] = await Promise.all([
-        prisma.calendar_events.count(),
-        prisma.tags.count(),
-        prisma.event_attendees.count(),
-        prisma.event_reminders.count(),
-        prisma.calendar_settings.count()
-    ]);
+    const brands = await count(prisma, () => prisma.brands.count());
+    const crew = await count(prisma, () => prisma.crew.count());
+    const films = await count(prisma, () => prisma.filmLibrary.count());
+    const tasks = await count(prisma, () => prisma.task_library.count());
+    const coverage = await count(prisma, () => prisma.coverage.count());
+    const projects = await count(prisma, () => prisma.projects.count());
+    const inquiries = await count(prisma, () => prisma.inquiries.count());
+    const venues = await count(prisma, () => prisma.locationsLibrary.count());
+    const equipment = await count(prisma, () => prisma.equipment.count());
+    const refactorFilms = await count(prisma, () => prisma.film.count());
+    const refactorFilmTracks = await count(prisma, () => prisma.filmTimelineTrack.count());
+    const refactorFilmSubjects = await count(prisma, () => prisma.packageDaySubject.count());
+    const refactorFilmScenes = await count(prisma, () => prisma.filmScene.count());
+    const refactorFilmMoments = await count(prisma, () => prisma.sceneMoment.count());
+    const refactorRecordingSetups = await count(prisma, () => prisma.momentRecordingSetup.count());
+    const refactorCameraAssignments = await count(prisma, () => prisma.cameraSubjectAssignment.count());
+    const refactorSubjectTemplates = await count(prisma, () => prisma.subjectTemplate.count());
+    const refactorSceneTemplates = await count(prisma, () => prisma.sceneTemplate.count());
+    const refactorSceneMusic = await count(prisma, () => prisma.sceneMusic.count());
+    const refactorMomentMusic = await count(prisma, () => prisma.momentMusic.count());
+    const events = await count(prisma, () => prisma.calendar_events.count());
+    const tags = await count(prisma, () => prisma.tags.count());
+    const attendees = await count(prisma, () => prisma.event_attendees.count());
+    const reminders = await count(prisma, () => prisma.event_reminders.count());
+    const settings = await count(prisma, () => prisma.calendar_settings.count());
 
     return {
         brands,
@@ -107,15 +102,13 @@ export async function getGlobalCounts(prisma: PrismaClient): Promise<GlobalCount
 }
 
 export async function getBrandCounts(prisma: PrismaClient, brandId: number): Promise<BrandCountSnapshot> {
-    const [crew, films, tasks, equipment, projects, inquiries, venues] = await Promise.all([
-        prisma.brandMember.count({ where: { brand_id: brandId } }),
-        prisma.filmLibrary.count({ where: { brand_id: brandId } }),
-        prisma.task_library.count({ where: { brand_id: brandId } }),
-        prisma.equipment.count({ where: { brand_id: brandId } }),
-        prisma.projects.count({ where: { brand_id: brandId } }),
-        prisma.inquiries.count({ where: { contact: { brand_id: brandId } } }),
-        prisma.locationsLibrary.count({ where: { brand_id: brandId } }),
-    ]);
+    const crew = await prisma.brandMember.count({ where: { brand_id: brandId } });
+    const films = await prisma.filmLibrary.count({ where: { brand_id: brandId } });
+    const tasks = await prisma.task_library.count({ where: { brand_id: brandId } });
+    const equipment = await prisma.equipment.count({ where: { brand_id: brandId } });
+    const projects = await prisma.projects.count({ where: { brand_id: brandId } });
+    const inquiries = await prisma.inquiries.count({ where: { contact: { brand_id: brandId } } });
+    const venues = await prisma.locationsLibrary.count({ where: { brand_id: brandId } });
     return { crew, films, tasks, equipment, projects, inquiries, venues };
 }
 

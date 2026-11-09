@@ -80,7 +80,7 @@ export function createInstanceFilmsApi(client: ApiClient) {
       ) => client.post<unknown>(`/api/instance-films/scenes/${sceneId}/beats`, data),
       update: (
         beatId: number,
-        data: { name?: string; duration_seconds?: number; order_index?: number; shot_count?: number | null },
+        data: { name?: string; duration_seconds?: number; order_index?: number; shot_count?: number | null; captured?: boolean },
       ) => client.patch<unknown>(`/api/instance-films/beats/${beatId}`, data),
       delete: (beatId: number) =>
         client.delete<void>(`/api/instance-films/beats/${beatId}`),

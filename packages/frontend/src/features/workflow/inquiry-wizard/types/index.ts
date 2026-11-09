@@ -1,4 +1,5 @@
 import type { Brand } from '@/features/platform/brand/types';
+import type { PaymentScheduleTemplate } from '@/features/finance/payment-schedules/types';
 import type { ServicePackage } from '@/features/catalog/packages/types/service-package.types';
 import { WelcomeSettings } from '@/features/platform/brand/types';
 import { EventType } from '@/features/catalog/package-templates/types';
@@ -122,6 +123,10 @@ export interface PublicPackageData {
 
 export interface PublicPackageSetData {
     id: number;
+    name?: string;
+    emoji?: string | null;
+    event_category?: string | null;
+    event_type_id?: number | null;
     category?: { id: number; name: string; event_type_id?: number | null } | null;
     slots?: { id: number; slot_label?: string; service_package_id?: number | null; order_index: number }[];
 }
@@ -137,6 +142,8 @@ export interface PublicWizardTemplate {
     brand: PublicBrand | null;
     packages: PublicPackageData[];
     package_sets: PublicPackageSetData[];
+    payment_schedules?: PaymentScheduleTemplate[];
+    welcome_settings?: WelcomeSettings | null;
 }
 
 export interface InquiryWizardSubmissionPayload {
@@ -281,4 +288,7 @@ export interface NACtx {
     callSlotsLoading: boolean;
     callSlotsDuration: number;
     fetchCallSlots: (date: string) => void;
+
+    /** Public wizard supplies these so payment terms work without a studio login. */
+    paymentSchedules?: PaymentScheduleTemplate[];
 }

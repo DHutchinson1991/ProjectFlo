@@ -122,7 +122,7 @@ export default function PackageReviewScreen() {
 
     // ─── Derive active packages & grouping ───────────────────────────
 
-    const { activePackageIds, packageSetInfoMap } = useMemo(() => {
+    const { packageSetInfoMap } = useMemo(() => {
         const ids = new Set<number>();
         const infoMap = new Map<number, PackageSetInfo>();
 
@@ -142,28 +142,18 @@ export default function PackageReviewScreen() {
     }, [packageSets]);
 
     const activePackages = useMemo(
-        () => availablePackages.filter((pkg) => activePackageIds.has(pkg.id)),
-        [availablePackages, activePackageIds],
+        () => availablePackages
+            .filter((pkg) => pkg.is_active !== false)
+            .slice()
+            .sort((a, b) => Number(a.offer_order ?? 0) - Number(b.offer_order ?? 0) || a.id - b.id),
+        [availablePackages],
     );
 
-    const groupedBySet = useMemo(() => {
-        const groups: { setName: string; setEmoji: string; packages: typeof activePackages }[] = [];
-        const groupMap = new Map<string, typeof activePackages>();
-
-        for (const pkg of activePackages) {
-            const info = packageSetInfoMap.get(pkg.id);
-            const key = info ? `${info.setEmoji} ${info.setName}` : '📦 Other';
-            if (!groupMap.has(key)) groupMap.set(key, []);
-            groupMap.get(key)!.push(pkg);
-        }
-
-        for (const [label, pkgs] of groupMap) {
-            const emoji = label.split(' ')[0];
-            const name = label.slice(emoji.length + 1);
-            groups.push({ setName: name, setEmoji: emoji, packages: pkgs });
-        }
-        return groups;
-    }, [activePackages, packageSetInfoMap]);
+    const groupedBySet = useMemo(() => (
+        activePackages.length > 0
+            ? [{ setName: 'Packages', setEmoji: '📦', packages: activePackages }]
+            : []
+    ), [activePackages]);
 
     // ─── Derived data ────────────────────────────────────────────────
 

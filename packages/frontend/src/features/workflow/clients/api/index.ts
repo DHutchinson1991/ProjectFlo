@@ -1,6 +1,7 @@
 import { apiClient } from '@/shared/api/client';
 import type { ApiClient } from '@/shared/api/client';
-import type { Client, ClientListItem, CreateClientData, UpdateClientData } from '../types';
+import type { Client, ClientInvoice, ClientListItem, CreateClientData, UpdateClientData } from '../types';
+import type { ClientDetailApiResponse } from '../types/client-api';
 import type { Contact, NewContactData, UpdateContactDto } from '@/shared/types/users';
 import type { ContactApiResponse } from '@/shared/types/user-api';
 import { mapContactResponse } from '@/shared/types/user-mappers';
@@ -10,8 +11,22 @@ export function createClientsApi(client: ApiClient) {
     getAll: () =>
       client.get<ClientListItem[]>('/api/clients'),
 
-    getById: (id: number) =>
-      client.get<Client>(`/api/clients/${id}`),
+    getById: async (id: number): Promise<Client> => {
+      const raw = await client.get<ClientDetailApiResponse>(`/api/clients/${id}`);
+      const invoices: ClientInvoice[] = raw.projects.flatMap((project) =>
+        (project.invoices ?? []).map((invoice) => ({
+          id: invoice.id,
+          invoice_number: invoice.invoice_number,
+          status: invoice.status,
+          amount: String(invoice.amount),
+          due_date: invoice.due_date,
+          currency: invoice.currency,
+          project_id: project.id,
+          project_name: project.project_name,
+        })),
+      );
+      return { ...(raw as unknown as Client), invoices };
+    },
 
     create: (data: CreateClientData) =>
       client.post<ClientListItem>('/api/clients', data),

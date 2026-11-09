@@ -24,7 +24,10 @@ const QuotesCard: React.FC<QuotesCardProps> = ({ inquiry, onRefresh, isActive, a
     const { currentBrand } = useBrand();
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
 
-    const { quotes } = useInquiryQuotes(inquiry.id);
+    const { quotes: fetchedQuotes, isFetched, isError } = useInquiryQuotes(inquiry.id);
+    const quotes = isFetched && !isError
+        ? fetchedQuotes
+        : (fetchedQuotes.length > 0 ? fetchedQuotes : (Array.isArray(inquiry.quotes) ? inquiry.quotes : []));
     const { updateQuote, deleteQuote } = useQuoteMutations(inquiry.id);
 
     // Accordion state
@@ -166,7 +169,11 @@ const QuotesCard: React.FC<QuotesCardProps> = ({ inquiry, onRefresh, isActive, a
                                 <AttachMoney sx={{ fontSize: 22, color: '#ef4444' }} />
                             </Box>
                             <Typography sx={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: 500 }}>No quotes yet</Typography>
-                            <Typography sx={{ color: '#475569', fontSize: '0.72rem', mt: 0.5 }}>Generate a detailed quote from your estimate</Typography>
+                            <Typography sx={{ color: '#475569', fontSize: '0.72rem', mt: 0.5 }}>
+                                {(inquiry.estimates?.length ?? 0) > 0
+                                    ? 'Generate a detailed quote from your estimate before sending a proposal'
+                                    : 'Create an estimate first — quotes are generated from it'}
+                            </Typography>
                         </Box>
                     ) : (
                         <Stack spacing={1.5}>

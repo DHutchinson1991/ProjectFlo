@@ -68,6 +68,9 @@ export function useWizardState() {
   /** Committed day-design path: library/generate → blueprint; create → manual scaffold. */
   const [dayDesignSource, setDayDesignSource] = useState<DayDesignSource>(null);
   const [manualDayPlan, setManualDayPlan] = useState<ManualDayPlan | null>(null);
+  const [selectedCrewPresetId, setSelectedCrewPresetId] = useState<number | null>(null);
+  const [selectedEquipmentPresetId, setSelectedEquipmentPresetId] = useState<number | null>(null);
+  const [selectedWorkflowTemplateId, setSelectedWorkflowTemplateId] = useState<number | null>(null);
 
   const resetState = () => {
     setActiveStep(0);
@@ -97,6 +100,9 @@ export function useWizardState() {
     setSelectedBlueprintActivityIds(new Set());
     setDayDesignSource(null);
     setManualDayPlan(null);
+    setSelectedCrewPresetId(null);
+    setSelectedEquipmentPresetId(null);
+    setSelectedWorkflowTemplateId(null);
     setBlueprintDayMappings({});
     setBlueprintDayCount(0);
     setIsDayDesignRunning(false);
@@ -184,6 +190,9 @@ export function useWizardState() {
     dayDesignPhase, setDayDesignPhase,
     dayDesignSource, setDayDesignSource,
     manualDayPlan, setManualDayPlan,
+    selectedCrewPresetId, setSelectedCrewPresetId,
+    selectedEquipmentPresetId, setSelectedEquipmentPresetId,
+    selectedWorkflowTemplateId, setSelectedWorkflowTemplateId,
     steps: WIZARD_STEPS,
     canAdvance,
     canCreate,

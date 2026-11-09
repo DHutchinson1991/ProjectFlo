@@ -1,17 +1,12 @@
 ﻿"use client";
 
-import React from "react";
-import { Box, Typography } from "@mui/material";
+import { Box } from "@mui/material";
+import StudioHome from "@/features/platform/studio-home/StudioHome";
 
 export default function DashboardPage() {
     return (
         <Box>
-            <Typography variant="h4" component="h1" gutterBottom>
-                Dashboard
-            </Typography>
-            <Typography variant="body1" color="text.secondary">
-                Welcome to ProjectFlo Studio - Your production management hub
-            </Typography>
+            <StudioHome />
         </Box>
     );
 }

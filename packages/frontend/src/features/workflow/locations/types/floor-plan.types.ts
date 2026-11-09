@@ -282,6 +282,7 @@ export interface SpaceSlotSubjectPosition {
     bound_offset_y: number;
     facing_target_type: FacingTargetType;
     facing_target_id: number | null;
+    seated?: boolean;
     order_index: number;
     created_at: string;
     updated_at: string;

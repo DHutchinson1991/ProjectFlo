@@ -1,0 +1,111 @@
+"use client";
+
+import React, { type ReactNode } from "react";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+
+export function AuthScreenShell({
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <Box
+      sx={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "flex-start",
+        justifyContent: "center",
+        pt: "15vh",
+        bgcolor: "#121212",
+        color: "#ffffff",
+        position: "relative",
+        overflow: "hidden",
+        px: 2,
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          top: "40%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          width: "600px",
+          height: "600px",
+          background:
+            "radial-gradient(circle, rgba(33,150,243,0.08) 0%, rgba(33,203,243,0.04) 40%, transparent 70%)",
+          pointerEvents: "none",
+        },
+      }}
+    >
+      <Box sx={{ width: "100%", maxWidth: 420, position: "relative", zIndex: 1 }}>
+        <Box sx={{ textAlign: "center", mb: 5 }}>
+          <Typography
+            variant="h4"
+            sx={{
+              fontWeight: 700,
+              fontSize: "2rem",
+              letterSpacing: "-0.02em",
+            }}
+          >
+            <Box
+              component="span"
+              sx={{
+                background: "linear-gradient(135deg, #2196F3 0%, #21CBF3 100%)",
+                backgroundClip: "text",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                fontWeight: 800,
+              }}
+            >
+              ProjectFlo
+            </Box>
+          </Typography>
+          <Typography
+            sx={{
+              color: "rgba(255,255,255,0.45)",
+              fontSize: "0.875rem",
+              mt: 1,
+              letterSpacing: "0.04em",
+            }}
+          >
+            Creative production, simplified
+          </Typography>
+        </Box>
+
+        <Box
+          sx={{
+            p: { xs: 3, sm: 4 },
+            borderRadius: "16px",
+            bgcolor: "rgba(30, 30, 30, 0.7)",
+            backdropFilter: "blur(20px)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+          }}
+        >
+          <Typography variant="h6" sx={{ fontWeight: 600, fontSize: "1.25rem", mb: 0.5, color: "#ffffff" }}>
+            {title}
+          </Typography>
+          {subtitle && (
+            <Typography sx={{ color: "rgba(255,255,255,0.45)", fontSize: "0.85rem", mb: 3 }}>
+              {subtitle}
+            </Typography>
+          )}
+          {children}
+        </Box>
+
+        <Box sx={{ textAlign: "center", mt: 3 }}>
+          {footer ?? (
+            <Typography sx={{ color: "rgba(255,255,255,0.25)", fontSize: "0.75rem" }}>
+              ProjectFlo — Creative Production Platform
+            </Typography>
+          )}
+        </Box>
+      </Box>
+    </Box>
+  );
+}

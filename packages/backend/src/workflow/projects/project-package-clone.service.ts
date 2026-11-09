@@ -5,6 +5,9 @@ import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { GeocodingService } from '../locations/geocoding.service';
 import { ProjectFilmCloneService } from './project-film-clone.service';
 import { buildPackageContentsSnapshot } from './package-contents-snapshot.util';
+import { addMinutesToClock, resolveInstanceDayDate } from './event-day-date';
+import { readVenueFromSubmissions } from '../clients/couple-name';
+import { applyVenueToDay } from './apply-venue-to-day';
 
 /**
  * Owner target for cloning — exactly one of projectId or inquiryId must be set.
@@ -19,6 +22,10 @@ export interface CloneTarget {
 export interface CloneOptions {
   /** Override guest count for group subjects with role_name "Guests". */
   guestCount?: number;
+  /** Wedding / event date. The wedding day lands here; other days offset from it. */
+  eventDate?: Date | null;
+  venueName?: string | null;
+  venueAddress?: string | null;
 }
 
 /**
@@ -163,26 +170,53 @@ export class ProjectPackageCloneService {
     const packageEventDays = await prisma.packageEventDay.findMany({
       where: { package_id: packageId },
       orderBy: { order_index: 'asc' },
-      include: { event_day: true },
+      include: {
+        event_day: {
+          include: {
+            activity_presets: {
+              where: { is_active: true },
+              orderBy: { order_index: 'asc' },
+              include: { moments: { orderBy: { order_index: 'asc' } } },
+            },
+          },
+        },
+      },
     });
+
+    for (const ped of packageEventDays) {
+      await this.ensurePackageDayPresets(prisma, ped);
+    }
+
+    const dayRefs = packageEventDays.map((ped) => ({
+      name: ped.event_day?.name ?? `Day ${ped.order_index + 1}`,
+      orderIndex: ped.order_index,
+    }));
 
     // Map: PackageEventDay.id → ProjectEventDay.id
     const eventDayMap = new Map<number, number>();
     // Also: EventDay.id → ProjectEventDay.id (for crew slots/subjects that reference template IDs)
     const templateToProjectDayMap = new Map<number, number>();
+    let primaryDayId: number | null = null;
 
     for (const ped of packageEventDays) {
+      const name = ped.event_day?.name ?? `Day ${ped.order_index + 1}`;
       const projectEventDay = await prisma.projectEventDay.create({
         data: {
           ...ownerFields,
           event_day_template_id: ped.event_day_template_id,
-          name: ped.event_day?.name ?? `Day ${ped.order_index + 1}`,
-          date: new Date(), // Placeholder — user sets real date later
+          name,
+          date: resolveInstanceDayDate({
+            dayName: name,
+            orderIndex: ped.order_index,
+            days: dayRefs,
+            eventDate: options?.eventDate ?? null,
+          }),
           order_index: ped.order_index,
         },
       });
       eventDayMap.set(ped.id, projectEventDay.id);
       templateToProjectDayMap.set(ped.event_day_template_id, projectEventDay.id);
+      if (/wedding/i.test(name) || primaryDayId == null) primaryDayId = projectEventDay.id;
     }
 
     this.logger.debug(`  Event days cloned: ${eventDayMap.size}`);
@@ -190,11 +224,19 @@ export class ProjectPackageCloneService {
     // ── 2. Clone PackageActivity → ProjectActivity ────────────────
     const packageActivities = await prisma.packageActivity.findMany({
       where: { package_id: packageId },
-      orderBy: [{ package_event_day_id: 'asc' }, { order_index: 'asc' }],
+      orderBy: [{ package_event_day_id: 'asc' }, { start_time: 'asc' }, { order_index: 'asc' }],
     });
 
     // Map: PackageActivity.id → ProjectActivity.id
     const activityMap = new Map<number, number>();
+
+    const activityOrder = new Map<number, number>();
+    const orderByDay = new Map<number, number>();
+    for (const pa of packageActivities) {
+      const next = orderByDay.get(pa.package_event_day_id) ?? 0;
+      activityOrder.set(pa.id, next);
+      orderByDay.set(pa.package_event_day_id, next + 1);
+    }
 
     for (const pa of packageActivities) {
       const projDayId = eventDayMap.get(pa.package_event_day_id);
@@ -213,7 +255,7 @@ export class ProjectPackageCloneService {
           start_time: pa.start_time,
           end_time: pa.end_time,
           duration_minutes: pa.duration_minutes,
-          order_index: pa.order_index,
+          order_index: activityOrder.get(pa.id) ?? pa.order_index,
           is_locked: false,
         },
       });
@@ -325,6 +367,10 @@ export class ProjectPackageCloneService {
         },
       });
       locationSlotMap.set(pls.id, projectLocationSlot.id);
+    }
+
+    if (options?.venueName && primaryDayId) {
+      await applyVenueToDay(prisma, primaryDayId, options.venueName, options.venueAddress ?? null, ownerFields);
     }
 
     this.logger.debug(`  Location slots cloned: ${locationSlotMap.size}`);
@@ -665,16 +711,17 @@ export class ProjectPackageCloneService {
   async syncProjectScheduleFromPackage(projectId: number) {
     const project = await this.prisma.projects.findUnique({
       where: { id: projectId },
-      select: { id: true, source_package_id: true },
+      select: { id: true, source_package_id: true, inquiry_id: true, wedding_date: true, guest_count: true },
     });
     if (!project) throw new NotFoundException(`Project ${projectId} not found`);
     if (!project.source_package_id) {
       throw new NotFoundException(`Project ${projectId} has no source package`);
     }
+    const context = await this.scheduleContext(project.inquiry_id, project.wedding_date, project.guest_count);
 
     return this.prisma.$transaction(async (tx) => {
       await this._deleteInstanceData(tx, { project_id: projectId });
-      const result = await this._clone(tx, { projectId, packageId: project.source_package_id! });
+      const result = await this._clone(tx, { projectId, packageId: project.source_package_id! }, context);
       await this._reassignProjectTasksFromCrew(tx, projectId);
       return result;
     });
@@ -685,9 +732,15 @@ export class ProjectPackageCloneService {
    * its source_package_id.
    */
   async syncInquiryScheduleFromPackage(inquiryId: number) {
+    const booked = await this.prisma.projects.findFirst({
+      where: { inquiry_id: inquiryId, archived_at: null },
+      select: { id: true },
+    });
+    if (booked) return this.syncProjectScheduleFromPackage(booked.id);
+
     const inquiry = await this.prisma.inquiries.findUnique({
       where: { id: inquiryId },
-      select: { id: true, source_package_id: true, selected_package_id: true },
+      select: { id: true, source_package_id: true, selected_package_id: true, wedding_date: true, guest_count: true },
     });
     if (!inquiry) throw new NotFoundException(`Inquiry ${inquiryId} not found`);
     const packageId = inquiry.source_package_id ?? inquiry.selected_package_id;
@@ -719,12 +772,160 @@ export class ProjectPackageCloneService {
       });
     }
 
+    const context = await this.scheduleContext(inquiryId, inquiry.wedding_date, inquiry.guest_count);
+
     return this.prisma.$transaction(async (tx) => {
       await this._deleteInstanceData(tx, { inquiry_id: inquiryId });
-      const result = await this._clone(tx, { inquiryId, packageId });
+      const result = await this._clone(tx, { inquiryId, packageId }, context);
       await this._reassignInquiryTasksFromCrew(tx, inquiryId);
       return result;
     });
+  }
+
+  async contextForInquiry(inquiryId: number): Promise<CloneOptions> {
+    const inquiry = await this.prisma.inquiries.findUnique({
+      where: { id: inquiryId },
+      select: { wedding_date: true, guest_count: true },
+    });
+    return this.scheduleContext(inquiryId, inquiry?.wedding_date ?? null, inquiry?.guest_count ?? null);
+  }
+
+  private async scheduleContext(
+    inquiryId: number | null,
+    eventDate: Date | null,
+    guestCountRaw: string | null,
+  ): Promise<CloneOptions> {
+    const guestCount = parseGuestCountMidpoint(guestCountRaw) ?? undefined;
+    if (!inquiryId) return { eventDate, guestCount };
+    const submissions = await this.prisma.inquiry_wizard_submissions.findMany({
+      where: { inquiry_id: inquiryId },
+      orderBy: { submitted_at: 'asc' },
+      select: { responses: true },
+    });
+    const venue = readVenueFromSubmissions(submissions);
+    return { eventDate, guestCount, venueName: venue.name, venueAddress: venue.address };
+  }
+
+  /**
+   * A package day with fewer than two activities is a stub. Copy the active
+   * event-day presets that are missing so the wedding day has its timeline.
+   * Days that already have a real activity list are left alone.
+   */
+  private async ensurePackageDayPresets(
+    prisma: Prisma.TransactionClient | PrismaService,
+    ped: {
+      id: number;
+      package_id: number;
+      event_day: {
+        activity_presets: Array<{
+          name: string;
+          description: string | null;
+          location_label: string | null;
+          color: string | null;
+          icon: string | null;
+          default_start_time: string | null;
+          default_duration_minutes: number | null;
+          order_index: number;
+          moments: Array<{ name: string; description: string | null; duration_seconds: number; order_index: number }>;
+        }>;
+      } | null;
+    },
+  ) {
+    const presets = ped.event_day?.activity_presets ?? [];
+    if (presets.length < 2) return;
+
+    const existing = await prisma.packageActivity.findMany({
+      where: { package_event_day_id: ped.id },
+      select: { id: true, name: true, end_time: true },
+    });
+    if (existing.length >= 2) {
+      await this.fillMissingPackageMoments(prisma, ped.id, presets);
+      return;
+    }
+
+    const names = new Set(existing.map((activity) => activity.name.trim().toLowerCase()));
+    for (const preset of presets) {
+      const key = preset.name.trim().toLowerCase();
+      if (names.has(key)) continue;
+      const duration = preset.default_duration_minutes ?? 60;
+      const activity = await prisma.packageActivity.create({
+        data: {
+          package_id: ped.package_id,
+          package_event_day_id: ped.id,
+          name: preset.name,
+          description: preset.description,
+          location_label: preset.location_label,
+          color: preset.color,
+          icon: preset.icon,
+          start_time: preset.default_start_time,
+          end_time: addMinutesToClock(preset.default_start_time, duration),
+          duration_minutes: duration,
+          order_index: preset.order_index,
+        },
+      });
+      if (preset.moments.length > 0) {
+        await prisma.packageActivityMoment.createMany({
+          data: preset.moments.map((moment, index) => ({
+            package_activity_id: activity.id,
+            name: moment.name,
+            description: moment.description,
+            duration_seconds: moment.duration_seconds,
+            order_index: index,
+          })),
+        });
+      }
+      names.add(key);
+    }
+
+    const presetOrder = new Map(presets.map((preset) => [preset.name.trim().toLowerCase(), preset]));
+    const activities = await prisma.packageActivity.findMany({
+      where: { package_event_day_id: ped.id },
+      select: { id: true, name: true, end_time: true, start_time: true },
+    });
+    for (const activity of activities) {
+      const preset = presetOrder.get(activity.name.trim().toLowerCase());
+      if (!preset) continue;
+      const duration = preset.default_duration_minutes ?? 60;
+      await prisma.packageActivity.update({
+        where: { id: activity.id },
+        data: {
+          order_index: preset.order_index,
+          start_time: activity.start_time || preset.default_start_time,
+          end_time: activity.end_time || addMinutesToClock(preset.default_start_time, duration),
+          duration_minutes: duration,
+          location_label: preset.location_label,
+          color: preset.color,
+          icon: preset.icon,
+        },
+      });
+    }
+  }
+
+  /** Activities copied without their preset moments still receive those moments. */
+  private async fillMissingPackageMoments(
+    prisma: Prisma.TransactionClient | PrismaService,
+    packageEventDayId: number,
+    presets: Array<{ name: string; moments: Array<{ name: string; description: string | null; duration_seconds: number; order_index: number }> }>,
+  ) {
+    const presetByName = new Map(presets.map((preset) => [preset.name.trim().toLowerCase(), preset]));
+    const activities = await prisma.packageActivity.findMany({
+      where: { package_event_day_id: packageEventDayId },
+      select: { id: true, name: true, _count: { select: { moments: true } } },
+    });
+    for (const activity of activities) {
+      if (activity._count.moments > 0) continue;
+      const preset = presetByName.get(activity.name.trim().toLowerCase());
+      if (!preset || preset.moments.length === 0) continue;
+      await prisma.packageActivityMoment.createMany({
+        data: preset.moments.map((moment, index) => ({
+          package_activity_id: activity.id,
+          name: moment.name,
+          description: moment.description,
+          duration_seconds: moment.duration_seconds,
+          order_index: moment.order_index ?? index,
+        })),
+      });
+    }
   }
 
   /**

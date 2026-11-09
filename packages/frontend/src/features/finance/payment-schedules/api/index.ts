@@ -20,8 +20,16 @@ function requireCurrentBrandId(): number {
 
 export function createPaymentSchedulesApi(client: ApiClient) {
     return {
-        getAll: () =>
-            client.get<PaymentScheduleTemplate[]>(`/api/brands/${requireCurrentBrandId()}/payment-schedules`),
+        getAll: async () => {
+            const response = await client.get<unknown>(`/api/brands/${requireCurrentBrandId()}/payment-schedules`);
+            if (Array.isArray(response)) return response as PaymentScheduleTemplate[];
+            if (response && typeof response === 'object') {
+                const obj = response as Record<string, unknown>;
+                if (Array.isArray(obj.data)) return obj.data as PaymentScheduleTemplate[];
+                if (Array.isArray(obj.items)) return obj.items as PaymentScheduleTemplate[];
+            }
+            throw new Error('Failed to load payment schedule templates');
+        },
         getDefault: () =>
             client.get<PaymentScheduleTemplate | null>(`/api/brands/${requireCurrentBrandId()}/payment-schedules/default`),
         getById: (templateId: number) =>

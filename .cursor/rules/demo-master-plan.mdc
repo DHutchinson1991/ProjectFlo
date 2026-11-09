@@ -1,0 +1,32 @@
+---
+description: Demo priority for ProjectFlo — primary booking spine, then studio depth, then production tools
+alwaysApply: true
+---
+
+# Demo master plan
+
+A usable demo is one Moonrise wedding followed from the public form to a booked project. The inquiry deal bar is the spine: Package, Estimate, Quote, Proposal, Accepted, Contract.
+
+When the user is working toward the demo, finish the current primary step before starting the next tier. Do not lead the demo from `/dashboard` (it is a welcome line). Films and `/calendar` are routes, not sidebar items.
+
+## Primary — 100% first
+
+1. Studio login — Moonrise session and brand on every request (`/login`).
+2. Public inquiry — wizard creates a real inquiry (`/inquiry-wizard`).
+3. Inquiry command center — couple, date, venue, guests, status (`/inquiries/[id]`).
+4. Package on the deal — a seeded Moonrise package is selected.
+5. Estimate — line items come from that package.
+6. Quote — totals match the estimate.
+7. Proposal accepted — public page is client-ready and Accept sticks (`/proposals/[token]`).
+8. Contract signed — status is Signed (`/sign/[token]`).
+9. Booked project — same client, date, and package (`/projects/[id]`).
+
+Walk: public wizard as the couple, sign in as Moonrise, open the inquiry, attach a seeded package, estimate, quote, proposal, accept on the public page, sign the contract, open the project.
+
+## Next — after that walk holds
+
+Discovery call booked, couple in Customers, wedding-day schedule on inquiry and project, deposit on the payment schedule or an invoice, date on the calendar, crew/venue/camera the wedding can reference, active tasks after booking, Moonrise settings the proposal uses (brand, proposal copy, contract template, meeting link, payment details).
+
+## Later — after the demo is reliable
+
+Package designer, film designer, content builder, instance films, floor plans, equipment maintenance and rentals, project phase boards, dashboard, AI and shot tools, subject and music libraries, roles, users, payments portal.

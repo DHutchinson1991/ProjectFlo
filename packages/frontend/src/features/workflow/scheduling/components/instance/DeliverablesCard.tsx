@@ -1,9 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
     Box, Typography, Button, IconButton,
-    Chip, Stack, SxProps, Theme,
+    Chip, Stack, SxProps, Theme, Dialog, DialogTitle, DialogContent, TextField,
 } from '@mui/material';
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary';
 import AddIcon from '@mui/icons-material/Add';
@@ -11,6 +11,8 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import ContentCutIcon from '@mui/icons-material/ContentCut';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import { ScheduleCardShell } from '@/features/catalog/packages/components/detail/cards';
+import { WeddingShotList } from './WeddingShotList';
+import { weddingFilmDisplayTitle, type WeddingFilmTemplate } from './wedding-film-display';
 
 // ─── Props ──────────────────────────────────────────────────────────
 export interface InstanceDeliverablesCardProps {
@@ -23,6 +25,8 @@ export interface InstanceDeliverablesCardProps {
     /** Disable Add Film when no activities exist yet */
     hasActivities: boolean;
     cardSx: SxProps<Theme>;
+    templates?: WeddingFilmTemplate[];
+    onPlaceTemplate?: (key: string, cameraCount?: number) => Promise<void>;
 }
 
 // ─── Component ──────────────────────────────────────────────────────
@@ -34,8 +38,33 @@ export function DeliverablesCard({
     onAddService,
     hasActivities,
     cardSx,
+    templates,
+    onPlaceTemplate,
 }: InstanceDeliverablesCardProps) {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [openShots, setOpenShots] = useState<number | null>(null);
+    const [cameraCount, setCameraCount] = useState(1);
+    const [placing, setPlacing] = useState<string | null>(null);
+    const ceremony = templates?.find((template) => template.name === 'Ceremony Film');
+
+    const openMenu = () => {
+        setCameraCount(ceremony?.cameraCount && ceremony.cameraCount > 0 ? ceremony.cameraCount : 1);
+        setMenuOpen(true);
+    };
+
+    const place = async (key: string, cameras?: number) => {
+        if (!onPlaceTemplate) return;
+        setPlacing(key);
+        try {
+            await onPlaceTemplate(key, cameras);
+            setMenuOpen(false);
+        } finally {
+            setPlacing(null);
+        }
+    };
+
     return (
+        <>
         <ScheduleCardShell
             title="Deliverables"
             icon={<VideoLibraryIcon />}
@@ -51,6 +80,7 @@ export function DeliverablesCard({
             {/* Film list */}
             <Box sx={{ px: 2.5, py: packageFilms.length > 0 ? 1.5 : 0 }}>
                 {packageFilms.length > 0 ? (
+                    <>
                     <Stack spacing={0.5}>
                         {packageFilms.map((pf: any) => {
                             const film = pf.film;
@@ -88,7 +118,11 @@ export function DeliverablesCard({
                                     {/* Film name */}
                                     <Box sx={{ flex: 1, minWidth: 0 }}>
                                         <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: '#e2e8f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {film?.name || `Film #${pf.film_id}`}
+                                            {weddingFilmDisplayTitle({
+                                                name: film?.name,
+                                                title: pf.title,
+                                                camera_count: pf.camera_count,
+                                            })}
                                         </Typography>
                                         {sceneCount > 0 && (
                                             <Box sx={{ display: 'flex', gap: 0.5, mt: 0.25 }}>
@@ -102,6 +136,16 @@ export function DeliverablesCard({
                                         )}
                                     </Box>
 
+                                    <Button
+                                        size="small"
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            setOpenShots((current) => (current === pf.id ? null : pf.id));
+                                        }}
+                                        sx={{ fontSize: '0.58rem', color: '#94a3b8', textTransform: 'none', minWidth: 0, px: 0.75 }}
+                                    >
+                                        Shots
+                                    </Button>
                                     {/* Delete */}
                                     <Box className="dlv-del" sx={{ opacity: 0, transition: 'opacity 0.15s', flexShrink: 0 }}>
                                         <IconButton
@@ -116,6 +160,12 @@ export function DeliverablesCard({
                             );
                         })}
                     </Stack>
+                    {openShots != null && (
+                        <Box sx={{ mt: 1, px: 0.5 }} onClick={(event) => event.stopPropagation()}>
+                            <WeddingShotList projectFilmId={openShots} />
+                        </Box>
+                    )}
+                    </>
                 ) : (
                     <Box sx={{ py: 2, textAlign: 'center' }}>
                         <VideoLibraryIcon sx={{ fontSize: 32, color: '#475569', mb: 0.5, opacity: 0.3 }} />
@@ -129,7 +179,7 @@ export function DeliverablesCard({
                 <Button
                     size="small"
                     startIcon={<AddIcon sx={{ fontSize: 13 }} />}
-                    onClick={onAddFilm}
+                    onClick={() => (templates && onPlaceTemplate ? openMenu() : onAddFilm())}
                     disabled={!hasActivities}
                     sx={{ fontSize: '0.6rem', color: '#648CFF', textTransform: 'none', fontWeight: 600, py: 0.25, '&:hover': { bgcolor: 'rgba(100, 140, 255, 0.06)' } }}
                 >
@@ -147,5 +197,42 @@ export function DeliverablesCard({
                 )}
             </Box>
         </ScheduleCardShell>
+        <Dialog open={menuOpen} onClose={() => setMenuOpen(false)} fullWidth maxWidth="xs">
+            <DialogTitle sx={{ fontSize: '1rem' }}>Add a film</DialogTitle>
+            <DialogContent>
+                <Stack spacing={0.75} sx={{ pt: 0.5 }}>
+                    {(templates || []).map((template) => {
+                        const isCeremony = template.name === 'Ceremony Film';
+                        return (
+                            <Box key={template.key} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Button
+                                    disabled={template.placed || placing != null}
+                                    onClick={() => { void place(template.key, isCeremony ? cameraCount : undefined); }}
+                                    sx={{ flex: 1, justifyContent: 'flex-start', textTransform: 'none' }}
+                                >
+                                    {template.placed ? `${template.name} added` : template.name}
+                                    {isCeremony && cameraCount > 1 ? ` · ${cameraCount} cameras` : ''}
+                                </Button>
+                                {isCeremony && (
+                                    <TextField
+                                        type="number"
+                                        size="small"
+                                        label="Cameras"
+                                        value={cameraCount}
+                                        onChange={(event) => setCameraCount(Math.max(1, Math.min(6, Number(event.target.value) || 1)))}
+                                        inputProps={{ min: 1, max: 6, 'aria-label': 'Ceremony cameras' }}
+                                        sx={{ width: 88 }}
+                                    />
+                                )}
+                            </Box>
+                        );
+                    })}
+                    <Button onClick={() => { setMenuOpen(false); onAddFilm(); }} sx={{ textTransform: 'none', color: '#94a3b8' }}>
+                        Other film
+                    </Button>
+                </Stack>
+            </DialogContent>
+        </Dialog>
+        </>
     );
 }

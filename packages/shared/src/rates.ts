@@ -83,6 +83,18 @@ export function usesDayRate(op: RateResolvable): boolean {
   );
 }
 
+/** Assigned slots with hours whose role has neither an hourly rate nor a day rate. */
+export function countSlotsMissingRate(
+  slots: ReadonlyArray<RateResolvable & { hours?: unknown; crew_id?: number | null }>,
+): number {
+  let count = 0;
+  for (const slot of slots) {
+    if (!slot.crew_id || Number(slot.hours || 0) <= 0) continue;
+    if (resolveHourlyRate(slot) <= 0 && resolveDayRate(slot) <= 0) count += 1;
+  }
+  return count;
+}
+
 // ── Internal ────────────────────────────────────────────────────────
 
 /** Find the payment bracket for the operator's assigned job role. */

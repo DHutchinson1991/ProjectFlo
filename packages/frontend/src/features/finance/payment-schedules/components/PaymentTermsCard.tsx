@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import {
     Box, Typography, Stack, Chip, MenuItem, Select, FormControl,
-    InputLabel, CircularProgress, Alert, Tooltip,
+    InputLabel, CircularProgress, Alert, Tooltip, Button,
 } from '@mui/material';
 import { useTheme, alpha } from '@mui/material/styles';
 import {
@@ -17,7 +17,9 @@ import type { Estimate } from '@/features/finance/estimates/types';
 import type { Quote } from '@/features/finance/quotes/types';
 import type { WorkflowCardProps } from '@/features/workflow/inquiries/lib/types';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
+import { InquiryStatus } from '@/features/workflow/inquiries/types';
 import { roundMoney } from '@/shared/utils/pricing';
+import { allocatePercentAmounts } from '@projectflo/shared';
 import { formatCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
 
 const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
@@ -39,10 +41,27 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
         alpha(theme.palette.info.main, 0.7),
     ];
 
-    const { data: templates = [], isLoading: loading, error: fetchError } = usePaymentScheduleTemplates();
+    const {
+        data,
+        isLoading: loading,
+        isFetching,
+        isError,
+        error: fetchError,
+        refetch,
+    } = usePaymentScheduleTemplates();
+    const templates = Array.isArray(data) ? data : [];
+    const isLocked = inquiry.status === InquiryStatus.WON;
 
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState<string | null>(fetchError ? 'Failed to load payment schedule templates.' : null);
+    const [error, setError] = useState<string | null>(null);
+
+    React.useEffect(() => {
+        if (isError) {
+            setError(fetchError instanceof Error ? fetchError.message : 'Failed to load payment schedule templates.');
+            return;
+        }
+        setError((current) => (current?.startsWith('Failed to load') ? null : current));
+    }, [isError, fetchError]);
     const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
     const [selectedId, setSelectedId] = useState<number | null>(
@@ -63,7 +82,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
     const activeTemplate = templates.find((t) => t.id === selectedId) ?? null;
 
     const handleChange = useCallback(async (newId: number) => {
-        if (newId === selectedId) return;
+        if (isLocked || newId === selectedId) return;
         setSelectedId(newId);
         setSaving(true);
         setError(null);
@@ -119,7 +138,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
         } finally {
             setSaving(false);
         }
-    }, [selectedId, templates, inquiry.event_date, inquiry.id, inquiry.estimates, inquiry.quotes, onRefresh]);
+    }, [isLocked, selectedId, templates, inquiry.event_date, inquiry.id, inquiry.estimates, inquiry.quotes, onRefresh]);
 
     return (
         <WorkflowCard isActive={isActive} activeColor={activeColor}>
@@ -149,9 +168,24 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                     </Alert>
                 )}
 
-                {loading ? (
+                {loading || (isFetching && templates.length === 0 && !isError) ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
                         <CircularProgress size={28} />
+                    </Box>
+                ) : isError && templates.length === 0 ? (
+                    <Box sx={{
+                        border: '1px dashed rgba(255,255,255,0.12)',
+                        borderRadius: 2,
+                        p: 2.5,
+                        textAlign: 'center',
+                    }}>
+                        <Warning sx={{ color: 'warning.main', mb: 1 }} />
+                        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>
+                            Could not load payment schedule templates.
+                        </Typography>
+                        <Button size="small" onClick={() => refetch()} sx={{ textTransform: 'none' }}>
+                            Retry
+                        </Button>
                     </Box>
                 ) : templates.length === 0 ? (
                     <Box sx={{
@@ -168,7 +202,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                 ) : (
                     <>
                         {/* Template selector — auto-saves on change */}
-                        <FormControl fullWidth size="small" sx={{ mb: 2 }} disabled={saving}>
+                        <FormControl fullWidth size="small" sx={{ mb: 2 }} disabled={saving || isLocked}>
                             <InputLabel id="payment-terms-label">Schedule Template</InputLabel>
                             <Select
                                 labelId="payment-terms-label"
@@ -190,7 +224,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                         </FormControl>
 
                         {/* Selected template preview — segmented bar visual with pricing */}
-                        {activeTemplate && activeTemplate.rules.length > 0 && (() => {
+                        {activeTemplate && (activeTemplate.rules?.length ?? 0) > 0 && (() => {
                             // Compute total from all estimate amounts on this inquiry
                             const allEstimates: Estimate[] = inquiry.estimates ?? [];
                             const grandTotal = allEstimates.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
@@ -198,11 +232,17 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                             const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
 
                             const sorted = activeTemplate.rules.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+                            const percentOnly = sorted.every((rule) => rule.amount_type === 'PERCENT');
+                            const allocated = hasPricing && percentOnly
+                                ? allocatePercentAmounts(grandTotal, sorted.map((rule) => Number(rule.amount_value)))
+                                : null;
                             const rows = sorted.map((rule, i) => {
                                 const pct = rule.amount_type === 'PERCENT' ? Number(rule.amount_value) : 0;
-                                const amount = hasPricing
-                                    ? (rule.amount_type === 'PERCENT' ? roundMoney((pct / 100) * grandTotal) : Number(rule.amount_value))
-                                    : 0;
+                                const amount = !hasPricing
+                                    ? 0
+                                    : allocated
+                                        ? allocated[i]
+                                        : (rule.amount_type === 'PERCENT' ? roundMoney((pct / 100) * grandTotal) : Number(rule.amount_value));
                                 const trigger =
                                     rule.trigger_type === 'AFTER_BOOKING' ? `${rule.trigger_days ?? 0}d after booking` :
                                     rule.trigger_type === 'BEFORE_EVENT'  ? `${rule.trigger_days ?? 0}d before event`  :
@@ -247,7 +287,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                                                 {hasPricing ? (
                                                     <>
                                                         <Typography sx={{ fontSize: '0.62rem', color: 'text.disabled', fontFamily: 'monospace', fontWeight: 700 }}>
-                                                            {formatCurrency(r.amount, currency, 0)}
+                                                            {formatCurrency(r.amount, currency)}
                                                         </Typography>
                                                         <Typography sx={{ fontSize: '0.58rem', color: 'text.secondary' }}>({r.displayPct})</Typography>
                                                     </>

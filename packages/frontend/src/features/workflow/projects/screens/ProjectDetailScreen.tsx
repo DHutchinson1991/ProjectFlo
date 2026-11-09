@@ -61,13 +61,27 @@ export default function ProjectDetailScreen() {
     /* ---- Task grouping by phase ---- */
     const tasksByPhase = useMemo(() => {
         const map = new Map<string, ProjectTask[]>();
-        for (const task of project?.inquiry_tasks ?? []) {
+        const inquiryTasks = (project?.inquiry_tasks ?? []).map((task) => ({
+            ...task,
+            task_source: 'inquiry' as const,
+        }));
+        const projectTasks = (project?.project_tasks ?? []).map((task) => ({
+            ...task,
+            task_source: 'project' as const,
+            inquiry_id: task.inquiry_id ?? project?.inquiry_id ?? 0,
+            parent_inquiry_task_id: task.parent_inquiry_task_id ?? null,
+            is_task_group: false,
+            is_active: task.is_active ?? true,
+            subtasks: task.subtasks ?? [],
+            completed_at: task.completed_at ?? null,
+        }));
+        for (const task of [...inquiryTasks, ...projectTasks]) {
             const phase = task.phase;
             if (!map.has(phase)) map.set(phase, []);
             map.get(phase)!.push(task);
         }
         return map;
-    }, [project?.inquiry_tasks]);
+    }, [project?.inquiry_tasks, project?.project_tasks, project?.inquiry_id]);
 
     /* ---- Loading / error guards ---- */
     if (isLoading) {
@@ -185,6 +199,7 @@ export default function ProjectDetailScreen() {
                         phaseConfig={phase}
                         tasks={tasksByPhase.get(phase.id) ?? []}
                         onRefresh={handleRefresh}
+                        onError={(message) => handleSnackbar(message, 'error')}
                     />
                 ) : null,
             )}

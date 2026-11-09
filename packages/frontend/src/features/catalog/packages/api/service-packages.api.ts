@@ -1,8 +1,17 @@
 import { apiClient } from '@/shared/api/client';
 import type { ApiClient } from '@/shared/api/client';
 
-import type { ServicePackage } from '../types/service-package.types';
 import type { PackageSpaceSlot } from '@/features/workflow/locations/types/floor-plan.types';
+import type { ServicePackage } from '../types/service-package.types';
+
+export interface PackageDeliverableRecord {
+    id: number;
+    package_id: number;
+    name: string;
+    price: number;
+    order_index: number;
+    package_film_id: number | null;
+}
 import type {
     CreatePackageFromBuilderData,
     CreatePackageFromTemplateData,
@@ -36,12 +45,29 @@ export function createServicePackagesApi(client: ApiClient) {
         update: (id: number, data: UpdateServicePackageData) =>
             client.patch<ServicePackage>(`/api/packages/${id}`, data),
         delete: (id: number) => client.delete<void>(`/api/packages/${id}`),
+        duplicate: (id: number) => client.post<ServicePackage>(`/api/packages/${id}/duplicate`, {}),
+        reorder: (orderedIds: number[]) =>
+            client.patch<{ ok: boolean }>('/api/packages/reorder', { ordered_ids: orderedIds }),
+        deliverables: {
+            list: (packageId: number) =>
+                client.get<PackageDeliverableRecord[]>(`/api/packages/${packageId}/deliverables`),
+            create: (packageId: number, data: { name: string; price?: number }) =>
+                client.post<PackageDeliverableRecord>(`/api/packages/${packageId}/deliverables`, data),
+            update: (packageId: number, deliverableId: number, data: { name?: string; price?: number; order_index?: number }) =>
+                client.patch<PackageDeliverableRecord>(`/api/packages/${packageId}/deliverables/${deliverableId}`, data),
+            remove: (packageId: number, deliverableId: number) =>
+                client.delete<{ ok: boolean }>(`/api/packages/${packageId}/deliverables/${deliverableId}`),
+        },
         createFromBuilder: (data: CreatePackageFromBuilderData) =>
             client.post<ServicePackage>('/api/packages/from-builder', data),
         createFromTemplate: (eventTypeId: number, data: CreatePackageFromTemplateData) =>
             client.post<ServicePackage>(`/api/packages/from-template/${eventTypeId}`, data),
         estimatePrice: (brandId: number, packageId: number) =>
             client.get<ServicePackagePriceEstimate>(`/api/pricing/${brandId}/package/${packageId}`),
+        auditRates: (brandId: number, packageId: number) =>
+            client.get<{
+                crewSlots: Array<{ slotId: number; tier: string; hours: number; crewId: number | null; jobRoleId: number | null; rate: number }>;
+            }>(`/api/pricing/${brandId}/package/${packageId}/audit-rates`),
         estimateInquiryPrice: (brandId: number, inquiryId: number) =>
             client.get<ServicePackagePriceEstimate>(`/api/pricing/${brandId}/inquiry/${inquiryId}`),
         aiRuns: {

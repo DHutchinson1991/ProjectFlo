@@ -32,6 +32,10 @@ export function projectToInquiryAdapter(project: Project) {
         created_at: new Date(project.created_at),
         updated_at: new Date(project.updated_at),
         event_date: project.wedding_date ? new Date(project.wedding_date) : null,
+        preferred_payment_schedule_template_id:
+            project.quotes?.find((quote) => quote.schedule_template_id)?.schedule_template_id
+            ?? project.estimates?.find((estimate) => estimate.schedule_template_id)?.schedule_template_id
+            ?? null,
         estimates: project.estimates ?? [],
         quotes: project.quotes ?? [],
         proposals: project.proposals ?? [],

@@ -1,8 +1,10 @@
 ﻿import { Injectable, NotFoundException } from '@nestjs/common';
+import { PlanningStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { PricingService } from '../pricing/pricing.service';
 import { CreatePackageDto } from './dto/create-package.dto';
 import { UpdatePackageDto } from './dto/update-package.dto';
+import { ensurePackageDeliverables, toDeliverableRow } from './services/package-deliverable-rows';
 
 @Injectable()
 export class PackagesService {
@@ -24,6 +26,7 @@ export class PackagesService {
   async findAll(brandId: number, userId?: number) {
     const packages = await this.prisma.service_packages.findMany({
       where: { brand_id: brandId },
+      orderBy: [{ offer_order: 'asc' }, { id: 'asc' }],
       include: {
         package_template: true,
         workflow_template: { select: { id: true, name: true, is_default: true } },
@@ -139,6 +142,8 @@ export class PackagesService {
             ...pkg,
             _totalCrewCost: p.summary.crewCost,
             _totalEquipmentCost: p.summary.equipmentCost,
+            _taskCost: p.summary.taskCost,
+            _deliverablesCost: p.summary.deliverablesCost,
             _totalCost: p.summary.subtotal,
             _tax: p.tax,
             _crewHours: p.crew.totalHours,
@@ -147,17 +152,14 @@ export class PackagesService {
           };
         }
         // Pricing failed for this package — return 0 costs
-        return { ...pkg, _totalCrewCost: 0, _totalEquipmentCost: 0, _totalCost: 0, _tax: null, _crewHours: 0, _taskHours: 0, _taskCount: 0 };
+        return { ...pkg, ...emptyPrice(), _crewHours: 0, _taskHours: 0, _taskCount: 0 };
       });
     }
 
     // No userId — return without pricing (backwards-compatible)
     return baseMapped.map(pkg => ({
       ...pkg,
-      _totalCrewCost: 0,
-      _totalEquipmentCost: 0,
-      _totalCost: 0,
-      _tax: null,
+      ...emptyPrice(),
     }));
   }
 
@@ -297,16 +299,29 @@ export class PackagesService {
   }
 
   async update(id: number, brandId: number, updateDto: UpdatePackageDto) {
-    // Ensure exists
-    await this.findOne(id, brandId);
-    
+    const existing = await this.findOne(id, brandId);
+    const becomingActive = updateDto.is_active === true && existing.is_active === false;
+    const offerOrder = becomingActive
+      ? await this.nextOfferOrder(brandId)
+      : undefined;
+
     return this.prisma.service_packages.update({
       where: { id },
       data: {
          ...updateDto,
-         contents: updateDto.contents || undefined 
+         contents: updateDto.contents || undefined,
+         ...(offerOrder !== undefined ? { offer_order: offerOrder } : {}),
       },
     });
+  }
+
+  /** Place a newly activated package after the current offer. */
+  private async nextOfferOrder(brandId: number): Promise<number> {
+    const highest = await this.prisma.service_packages.aggregate({
+      where: { brand_id: brandId, is_active: true },
+      _max: { offer_order: true },
+    });
+    return (highest._max.offer_order ?? -1) + 1;
   }
 
   async remove(id: number, brandId: number) {
@@ -318,4 +333,241 @@ export class PackagesService {
       data: { is_active: false },
     });
   }
+
+  async reorder(brandId: number, orderedIds: number[]) {
+    await this.prisma.$transaction(
+      orderedIds.map((id, index) =>
+        this.prisma.service_packages.updateMany({
+          where: { id, brand_id: brandId },
+          data: { offer_order: index },
+        }),
+      ),
+    );
+    return { ok: true };
+  }
+
+  async duplicate(id: number, brandId: number) {
+    const source = await this.prisma.service_packages.findFirst({
+      where: { id, brand_id: brandId },
+      include: {
+        package_event_days: { orderBy: { order_index: 'asc' } },
+        package_films: { orderBy: { order_index: 'asc' } },
+        package_activities: { orderBy: { order_index: 'asc' } },
+        package_crew_slots: {
+          include: { equipment: true, activity_assignments: true },
+          orderBy: { order_index: 'asc' },
+        },
+        package_task_overrides: { orderBy: { order_index: 'asc' } },
+        package_deliverables: { orderBy: { order_index: 'asc' } },
+      },
+    });
+    if (!source) throw new NotFoundException('Package not found');
+
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.service_packages.create({
+        data: {
+          brand_id: brandId,
+          name: `Copy of ${source.name}`,
+          description: source.description,
+          event_category: source.event_category,
+          currency: source.currency,
+          is_active: false,
+          planning_status: PlanningStatus.CREATED,
+          workflow_template_id: source.workflow_template_id,
+          contents: (source.contents ?? {}) as Prisma.InputJsonValue,
+          source_day_blueprint_id: source.source_day_blueprint_id,
+          source_day_blueprint_version_id: source.source_day_blueprint_version_id,
+          created_from_package_template_id: source.created_from_package_template_id,
+          deliverables_seeded: true,
+          offer_order: 0,
+        },
+      });
+
+      const dayMap = new Map<number, number>();
+      for (const day of source.package_event_days) {
+        const copy = await tx.packageEventDay.create({
+          data: {
+            package_id: created.id,
+            event_day_template_id: day.event_day_template_id,
+            order_index: day.order_index,
+          },
+        });
+        dayMap.set(day.id, copy.id);
+      }
+
+      const filmMap = new Map<number, number>();
+      for (const film of source.package_films) {
+        const copy = await tx.packageFilm.create({
+          data: {
+            package_id: created.id,
+            film_id: film.film_id,
+            order_index: film.order_index,
+            notes: film.notes,
+          },
+        });
+        filmMap.set(film.id, copy.id);
+      }
+
+      const slotMap = new Map<number, number>();
+      for (const slot of source.package_crew_slots) {
+        const dayId = dayMap.get(slot.package_event_day_id);
+        if (!dayId) continue;
+        const copy = await tx.packageCrewSlot.create({
+          data: {
+            package_id: created.id,
+            package_event_day_id: dayId,
+            crew_id: slot.crew_id,
+            job_role_id: slot.job_role_id,
+            hours: slot.hours,
+            label: slot.label,
+            order_index: slot.order_index,
+          },
+        });
+        slotMap.set(slot.id, copy.id);
+        if (slot.equipment.length > 0) {
+          await tx.packageCrewSlotEquipment.createMany({
+            data: slot.equipment.map((eq) => ({
+              package_crew_slot_id: copy.id,
+              equipment_id: eq.equipment_id,
+              is_primary: eq.is_primary,
+            })),
+          });
+        }
+      }
+
+      const activityMap = new Map<number, number>();
+      for (const activity of source.package_activities) {
+        const dayId = dayMap.get(activity.package_event_day_id);
+        if (!dayId) continue;
+        const copy = await tx.packageActivity.create({
+          data: {
+            package_id: created.id,
+            package_event_day_id: dayId,
+            source_day_blueprint_activity_id: activity.source_day_blueprint_activity_id,
+            name: activity.name,
+            description: activity.description,
+            location_label: activity.location_label,
+            color: activity.color,
+            icon: activity.icon,
+            start_time: activity.start_time,
+            end_time: activity.end_time,
+            duration_minutes: activity.duration_minutes,
+            order_index: activity.order_index,
+          },
+        });
+        activityMap.set(activity.id, copy.id);
+      }
+
+      const activityLinks = source.package_crew_slots.flatMap((slot) => {
+        const slotId = slotMap.get(slot.id);
+        if (!slotId) return [];
+        return slot.activity_assignments.flatMap((link) => {
+          const activityId = activityMap.get(link.package_activity_id);
+          if (!activityId) return [];
+          return [{ package_crew_slot_id: slotId, package_activity_id: activityId }];
+        });
+      });
+      if (activityLinks.length > 0) {
+        await tx.packageCrewSlotActivity.createMany({ data: activityLinks });
+      }
+
+      if (source.package_task_overrides.length > 0) {
+        await tx.packageTaskOverride.createMany({
+          data: source.package_task_overrides.map((row) => ({
+            package_id: created.id,
+            task_generation_rule_id: row.task_generation_rule_id,
+            task_library_id: row.task_library_id,
+            action: row.action,
+            override_name: row.override_name,
+            override_hours: row.override_hours,
+            override_assignee_role: row.override_assignee_role,
+            phase: row.phase,
+            order_index: row.order_index,
+            is_active: row.is_active,
+          })),
+        });
+      }
+
+      if (source.package_deliverables.length > 0) {
+        await tx.packageDeliverable.createMany({
+          data: source.package_deliverables.map((row) => ({
+            package_id: created.id,
+            name: row.name,
+            price: row.price,
+            order_index: row.order_index,
+            package_film_id: row.package_film_id ? filmMap.get(row.package_film_id) ?? null : null,
+          })),
+        });
+      }
+
+      return created;
+    });
+  }
+
+  async listDeliverables(id: number, brandId: number) {
+    await this.findOne(id, brandId);
+    return ensurePackageDeliverables(this.prisma, id);
+  }
+
+  async createDeliverable(id: number, brandId: number, input: { name: string; price?: number }) {
+    await this.findOne(id, brandId);
+    await ensurePackageDeliverables(this.prisma, id);
+    const last = await this.prisma.packageDeliverable.findFirst({
+      where: { package_id: id },
+      orderBy: { order_index: 'desc' },
+      select: { order_index: true },
+    });
+    const created = await this.prisma.packageDeliverable.create({
+      data: {
+        package_id: id,
+        name: input.name.trim(),
+        price: input.price ?? 0,
+        order_index: (last?.order_index ?? -1) + 1,
+      },
+    });
+    return toDeliverableRow(created);
+  }
+
+  async updateDeliverable(
+    id: number,
+    deliverableId: number,
+    brandId: number,
+    input: { name?: string; price?: number; order_index?: number },
+  ) {
+    await this.findOne(id, brandId);
+    const existing = await this.prisma.packageDeliverable.findFirst({
+      where: { id: deliverableId, package_id: id },
+    });
+    if (!existing) throw new NotFoundException('Deliverable not found');
+    const updated = await this.prisma.packageDeliverable.update({
+      where: { id: deliverableId },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.price !== undefined ? { price: input.price } : {}),
+        ...(input.order_index !== undefined ? { order_index: input.order_index } : {}),
+      },
+    });
+    return toDeliverableRow(updated);
+  }
+
+  async removeDeliverable(id: number, deliverableId: number, brandId: number) {
+    await this.findOne(id, brandId);
+    const existing = await this.prisma.packageDeliverable.findFirst({
+      where: { id: deliverableId, package_id: id },
+    });
+    if (!existing) throw new NotFoundException('Deliverable not found');
+    await this.prisma.packageDeliverable.delete({ where: { id: deliverableId } });
+    return { ok: true };
+  }
+}
+
+function emptyPrice() {
+  return {
+    _totalCrewCost: 0,
+    _totalEquipmentCost: 0,
+    _taskCost: 0,
+    _deliverablesCost: 0,
+    _totalCost: 0,
+    _tax: null,
+  };
 }

@@ -6,6 +6,7 @@ import {
   CreateInstanceCrewSlotDto,
   UpdateInstanceCrewSlotDto,
 } from '../dto';
+import { resolveReadableScheduleOwner } from '../resolve-schedule-owner';
 
 @Injectable()
 export class ScheduleInstanceCrewSlotsService {
@@ -44,8 +45,9 @@ export class ScheduleInstanceCrewSlotsService {
   }
 
   async getInstanceDayCrewSlots(owner: InstanceOwner, eventDayId?: number) {
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     const rows = await this.prisma.projectCrewSlot.findMany({
-      where: { ...owner, ...(eventDayId ? { project_event_day_id: eventDayId } : {}) },
+      where: { ...readable, ...(eventDayId ? { project_event_day_id: eventDayId } : {}) },
       include: this.instanceCrewSlotInclude,
       orderBy: [{ project_event_day_id: 'asc' }, { order_index: 'asc' }],
     });

@@ -159,7 +159,7 @@ export class BrandSettingsService {
     return {
       headline: map[WELCOME_SETTING_KEYS[0]] ?? "",
       subtitle: map[WELCOME_SETTING_KEYS[1]] ?? "",
-      cta_text: map[WELCOME_SETTING_KEYS[2]] ?? "Plan My Day",
+      cta_text: map[WELCOME_SETTING_KEYS[2]] ?? "",
       trust_badges: map[WELCOME_SETTING_KEYS[3]]
         ? JSON.parse(map[WELCOME_SETTING_KEYS[3]])
         : [
@@ -172,7 +172,7 @@ export class BrandSettingsService {
       social_proof_start: startNumber,
       social_links: map[WELCOME_SETTING_KEYS[7]] ? JSON.parse(map[WELCOME_SETTING_KEYS[7]]) : [],
       testimonials: map[WELCOME_SETTING_KEYS[8]] ? JSON.parse(map[WELCOME_SETTING_KEYS[8]]) : [],
-      time_estimate: map[WELCOME_SETTING_KEYS[9]] ?? "~2 min",
+      time_estimate: map[WELCOME_SETTING_KEYS[9]] ?? "",
     };
   }
 

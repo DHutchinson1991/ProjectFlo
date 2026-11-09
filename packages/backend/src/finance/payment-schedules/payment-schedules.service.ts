@@ -2,6 +2,8 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { Decimal } from '@prisma/client/runtime/library';
 import { roundMoney } from '../shared/pricing.utils';
+import { allocatePercentAmounts } from '@projectflo/shared';
+
 import { CreatePaymentScheduleTemplateDto } from './dto/create-payment-schedule-template.dto';
 import { UpdatePaymentScheduleTemplateDto } from './dto/update-payment-schedule-template.dto';
 import { ApplyScheduleToEstimateDto } from './dto/apply-schedule-to-estimate.dto';
@@ -128,12 +130,34 @@ export class PaymentSchedulesService {
   // ── Shared milestone resolution ─────────────────────────────────────────────
 
   private resolveDueDate(triggerType: string, days: number, bookingDate: Date, eventDate: Date): Date {
+    const booking = this.utcNoon(bookingDate);
+    const event = this.utcNoon(eventDate);
+    let due = booking;
     switch (triggerType) {
-      case 'AFTER_BOOKING': { const d = new Date(bookingDate); d.setDate(d.getDate() + days); return d; }
-      case 'BEFORE_EVENT': { const d = new Date(eventDate); d.setDate(d.getDate() - days); return d; }
-      case 'AFTER_EVENT': { const d = new Date(eventDate); d.setDate(d.getDate() + days); return d; }
-      default: return new Date(bookingDate);
+      case 'AFTER_BOOKING':
+        due = this.addUtcDays(booking, days);
+        break;
+      case 'BEFORE_EVENT':
+        due = this.addUtcDays(event, -days);
+        break;
+      case 'AFTER_EVENT':
+        due = this.addUtcDays(event, days);
+        break;
+      default:
+        due = booking;
     }
+    // A milestone cannot fall due before the couple has booked.
+    return due.getTime() < booking.getTime() ? booking : due;
+  }
+
+  private utcNoon(value: Date): Date {
+    return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate(), 12, 0, 0));
+  }
+
+  private addUtcDays(value: Date, days: number): Date {
+    const next = new Date(value);
+    next.setUTCDate(next.getUTCDate() + days);
+    return next;
   }
 
   private resolveRuleMilestones(
@@ -147,9 +171,15 @@ export class PaymentSchedulesService {
       .reduce((s, r) => s + Number(r.amount_value), 0);
     if (pctSum > 100) throw new BadRequestException('Template rules percentages exceed 100%');
 
+    const percentAmounts = allocatePercentAmounts(
+      total,
+      rules.map((rule) => (rule.amount_type === 'PERCENT' ? Number(rule.amount_value) : 0)),
+    );
+    const percentOnly = rules.length > 0 && rules.every((rule) => rule.amount_type === 'PERCENT');
+
     return rules.map((rule, i) => {
       const amount = rule.amount_type === 'PERCENT'
-        ? roundMoney((Number(rule.amount_value) / 100) * total)
+        ? (percentOnly ? percentAmounts[i] : roundMoney((Number(rule.amount_value) / 100) * total))
         : Number(rule.amount_value);
 
       return {
@@ -175,12 +205,16 @@ export class PaymentSchedulesService {
       template.rules, new Date(dto.booking_date), new Date(dto.event_date), dto.total_amount,
     ).map(m => ({ ...m, estimate_id: estimateId }));
 
+    const deposit = milestones[0]?.amount ?? null;
     await this.prisma.$transaction(async (tx) => {
       await tx.estimate_payment_milestones.deleteMany({ where: { estimate_id: estimateId } });
       await tx.estimate_payment_milestones.createMany({ data: milestones });
       await tx.estimates.update({
         where: { id: estimateId },
-        data: { schedule_template_id: dto.template_id },
+        data: {
+          schedule_template_id: dto.template_id,
+          deposit_required: deposit,
+        },
       });
     });
 
@@ -207,9 +241,7 @@ export class PaymentSchedulesService {
     if (!estimate?.inquiry?.contact?.brand_id) return;
 
     // Also sync milestones to the primary quote if one exists
-    const quote = await this.prisma.quotes.findFirst({
-      where: { inquiry_id: estimate.inquiry_id, is_primary: true },
-    });
+    const quote = await this.quoteForInquiry(estimate.inquiry_id);
     if (quote) {
       const freshMilestones = await this.getMilestonesForEstimate(estimateId);
       await this.prisma.$transaction(async (tx) => {
@@ -227,6 +259,10 @@ export class PaymentSchedulesService {
             })),
           });
         }
+        await tx.quotes.update({
+          where: { id: quote.id },
+          data: { deposit_required: freshMilestones[0]?.amount ?? null },
+        });
       });
       this.logger.log(`Synced ${freshMilestones.length} milestones from estimate to quote ${quote.id}`);
     }
@@ -239,6 +275,26 @@ export class PaymentSchedulesService {
     } catch (err) {
       this.logger.error(`Failed to regenerate invoices after estimate milestone change: ${err instanceof Error ? err.message : err}`);
     }
+  }
+
+  /** Primary quote, otherwise the accepted quote, otherwise the latest quote. */
+  private async quoteForInquiry(inquiryId: number) {
+    const primary = await this.prisma.quotes.findFirst({
+      where: { inquiry_id: inquiryId, is_primary: true },
+    });
+    if (primary) return primary;
+    const accepted = await this.prisma.quotes.findFirst({
+      where: { inquiry_id: inquiryId, status: 'Accepted' },
+      orderBy: { id: 'desc' },
+    });
+    if (accepted) {
+      await this.prisma.quotes.update({ where: { id: accepted.id }, data: { is_primary: true } });
+      return accepted;
+    }
+    return this.prisma.quotes.findFirst({
+      where: { inquiry_id: inquiryId },
+      orderBy: { id: 'desc' },
+    });
   }
 
   async getMilestonesForEstimate(estimateId: number) {

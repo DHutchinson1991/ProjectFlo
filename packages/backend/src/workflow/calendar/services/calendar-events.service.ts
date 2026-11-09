@@ -1,5 +1,6 @@
 ﻿import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
+import { BrandsService } from '../../../platform/brands/brands.service';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { Prisma } from '@prisma/client';
 import {
@@ -13,6 +14,7 @@ export class CalendarEventsService {
     constructor(
         private prisma: PrismaService,
         private inquiryTasksService: InquiryTasksService,
+        private brandsService: BrandsService,
     ) { }
 
     private readonly eventInclude = {
@@ -73,6 +75,18 @@ export class CalendarEventsService {
             createData.inquiry = { connect: { id: createEventDto.inquiry_id } };
         }
 
+        if (createEventDto.event_type === 'DISCOVERY_CALL' && !createEventDto.meeting_url) {
+            const crew = await this.prisma.crew.findUnique({
+                where: { id: createEventDto.crew_id },
+                select: { contact: { select: { brand_id: true } } },
+            });
+            const brandId = crew?.contact.brand_id;
+            if (brandId) {
+                const settings = await this.brandsService.getMeetingSettings(brandId);
+                if (settings.google_meet_link) createData.meeting_url = settings.google_meet_link;
+            }
+        }
+
         const event = await this.prisma.calendar_events.create({
             data: createData,
             include: this.eventInclude,
@@ -94,7 +108,7 @@ export class CalendarEventsService {
         return event;
     }
 
-    async findAllEvents(query: CalendarQueryDto) {
+    async findAllEvents(query: CalendarQueryDto, brandId?: number) {
         const where: Prisma.calendar_eventsWhereInput = {};
 
         if (query.start_date && query.end_date) {
@@ -112,6 +126,15 @@ export class CalendarEventsService {
         if (query.crew_id) where.crew_id = query.crew_id;
         if (query.event_type) where.event_type = query.event_type;
         if (query.project_id) where.project_id = query.project_id;
+        if (brandId) {
+            where.AND = [{
+                OR: [
+                    { project: { brand_id: brandId } },
+                    { inquiry: { contact: { brand_id: brandId } } },
+                    { crew: { contact: { brand_id: brandId } } },
+                ],
+            }];
+        }
 
         return this.prisma.calendar_events.findMany({
             where,
@@ -149,6 +172,9 @@ export class CalendarEventsService {
                 ? { connect: { id: updateEventDto.inquiry_id } }
                 : { disconnect: true };
         }
+        if (updateEventDto.crew_id !== undefined) {
+            updateData.crew = { connect: { id: updateEventDto.crew_id } };
+        }
         if (updateEventDto.meeting_type !== undefined) updateData.meeting_type = updateEventDto.meeting_type;
         if (updateEventDto.location !== undefined) updateData.location = updateEventDto.location;
         if (updateEventDto.meeting_url !== undefined) updateData.meeting_url = updateEventDto.meeting_url;
@@ -167,24 +193,33 @@ export class CalendarEventsService {
         return this.prisma.calendar_events.delete({ where: { id } });
     }
 
-    async getEventsForDateRange(startDate: string, endDate: string, crewId?: number) {
+    async getEventsForDateRange(startDate: string, endDate: string, crewId?: number, brandId?: number) {
         const query: CalendarQueryDto = { start_date: startDate, end_date: endDate };
         if (crewId) query.crew_id = crewId;
-        return this.findAllEvents(query);
+        return this.findAllEvents(query, brandId);
     }
 
-    async getTodaysEvents(crewId?: number) {
+    async getTodaysEvents(crewId?: number, brandId?: number) {
         const today = new Date();
         const startOfDay = new Date(today.setHours(0, 0, 0, 0)).toISOString();
         const endOfDay = new Date(today.setHours(23, 59, 59, 999)).toISOString();
-        return this.getEventsForDateRange(startOfDay, endOfDay, crewId);
+        return this.getEventsForDateRange(startOfDay, endOfDay, crewId, brandId);
     }
 
-    async getUpcomingEvents(crewId?: number, limit: number = 10) {
+    async getUpcomingEvents(crewId?: number, limit: number = 10, brandId?: number) {
         const where: Prisma.calendar_eventsWhereInput = {
             start_time: { gte: new Date() },
         };
         if (crewId) where.crew_id = crewId;
+        if (brandId) {
+            where.AND = [{
+                OR: [
+                    { project: { brand_id: brandId } },
+                    { inquiry: { contact: { brand_id: brandId } } },
+                    { crew: { contact: { brand_id: brandId } } },
+                ],
+            }];
+        }
 
         return this.prisma.calendar_events.findMany({
             where,

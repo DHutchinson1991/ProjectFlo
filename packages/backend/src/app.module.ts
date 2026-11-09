@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from "@nestjs/schedule";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
 // Platform Domain
@@ -23,6 +24,7 @@ import { AiModule } from './ai/ai.module';
       envFilePath: [".env.local", ".env"],
     }),
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     // Platform bucket (auth, users, brands, prisma, logging, activity-logs)
     PlatformModule,
     // Content bucket

@@ -6,6 +6,7 @@ import { alpha } from '@mui/material/styles';
 import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { C, REQUIRED } from '../constants/wizard-config';
+import { discoveryCallSelectionReady, submitFailureMessage } from '../selectors/discovery-call-selection';
 import { shimmer, scaleIn, subtleFloat } from '../constants/animations';
 import { computePublicScreens } from '../selectors/wizard-navigation';
 import type { AnyRecord, ScreenId, Direction, InquiryWizardSubmissionPayload } from '../types';
@@ -34,15 +35,16 @@ export default function PublicInquiryWizardScreen() {
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [portalToken, setPortalToken] = useState<string | null>(null);
+    const [meetLink, setMeetLink] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [validationShake, setValidationShake] = useState(false);
     const [callSlots, setCallSlots] = useState<{ time: string; available: boolean }[]>([]);
-    const [callSlotsLoading] = useState(false);
-    const [callSlotsDuration] = useState(20);
+    const [callSlotsLoading, setCallSlotsLoading] = useState(false);
+    const [callSlotsDuration, setCallSlotsDuration] = useState(20);
     const screensRef = useRef<ScreenId[]>([]);
     const currentRef = useRef<ScreenId>('event_type');
 
-    const { template, allPackages, packageSets, eventTypes, maxVideographers, maxCamerasPerOp, welcomeSettings, brand, brandName, brandInitial, currencyCode, loading, error: dataError } = usePublicWizardData(token);
+    const { template, allPackages, packageSets, eventTypes, maxVideographers, maxCamerasPerOp, welcomeSettings, brand, paymentSchedules, brandName, brandInitial, currencyCode, loading, error: dataError } = usePublicWizardData(token);
     const { builderPackageId, priceEstimate, priceLoading } = useBuilderPackage(currentScreenId, eventTypes);
 
     const currency = brand?.currency ?? DEFAULT_CURRENCY;
@@ -74,8 +76,22 @@ export default function PublicInquiryWizardScreen() {
         return { ...p, [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] };
     }), []);
 
-    // Discovery call slots are not available on the unauthenticated surface
-    const fetchCallSlots = useCallback(async (_date: string) => { setCallSlots([]); }, []);
+    const fetchCallSlots = useCallback(async (date: string) => {
+        if (!token || !date) {
+            setCallSlots([]);
+            return;
+        }
+        setCallSlotsLoading(true);
+        try {
+            const res = await publicInquiryWizardApi.getDiscoveryCallSlots(token, date);
+            setCallSlots(res.slots || []);
+            if (res.duration_minutes) setCallSlotsDuration(res.duration_minutes);
+        } catch {
+            setCallSlots([]);
+        } finally {
+            setCallSlotsLoading(false);
+        }
+    }, [token]);
 
     const handleContinue = useCallback(() => {
         if (REQUIRED.has(currentScreenId)) {
@@ -83,9 +99,14 @@ export default function PublicInquiryWizardScreen() {
             if (currentScreenId === 'event_type' && !responses.event_type) valid = false;
             if (currentScreenId === 'date' && !responses.wedding_date) valid = false;
             if (currentScreenId === 'fork' && !responses.package_path) valid = false;
-            if (currentScreenId === 'contact' && (!responses.contact_email || !responses.contact_phone)) valid = false;
+            if (currentScreenId === 'contact' && (!responses.contact_first_name || !responses.contact_email || !responses.contact_phone)) valid = false;
             if (currentScreenId === 'your_name' && !responses.contact_first_name) valid = false;
             if (!valid) { setValidationShake(true); setTimeout(() => setValidationShake(false), 600); return; }
+        }
+        if (currentScreenId === 'call_details' && !discoveryCallSelectionReady(responses, callSlots, callSlotsLoading)) {
+            setValidationShake(true);
+            setTimeout(() => setValidationShake(false), 600);
+            return;
         }
         if (currentScreenId === 'builder' && (responses.builder_step || 1) === 1) {
             if (!canAdvanceBuilderStep1(responses)) {
@@ -98,34 +119,48 @@ export default function PublicInquiryWizardScreen() {
             handleChange('builder_step', (responses.builder_step || 1) + 1); return;
         }
         goNext();
-    }, [currentScreenId, responses, goNext, handleChange]);
+    }, [currentScreenId, responses, callSlots, callSlotsLoading, goNext, handleChange]);
 
     const handleSubmit = async () => {
         if (!template || !responses.contact_first_name || !responses.contact_email || !responses.contact_phone) { goTo('contact'); return; }
         try {
             setSubmitting(true); setError(null);
             const selectedPkgId = responses.selected_package ? Number(responses.selected_package) : null;
+            const scheduleRaw = responses.payment_schedule_template_id;
+            const scheduleId = scheduleRaw != null && scheduleRaw !== '' && Number.isFinite(Number(scheduleRaw))
+                ? Number(scheduleRaw)
+                : undefined;
             const payload: InquiryWizardSubmissionPayload = {
                 template_id: template.id,
                 responses: { ...responses, selected_package: selectedPkgId ? String(selectedPkgId) : undefined },
                 selected_package_id: selectedPkgId,
+                preferred_payment_schedule_template_id: scheduleId,
                 contact: { first_name: responses.contact_first_name as string, last_name: responses.contact_last_name as string | undefined, email: responses.contact_email as string, phone_number: responses.contact_phone as string | undefined },
                 create_inquiry: true,
-                inquiry: { wedding_date: responses.wedding_date as string | undefined, guest_count: responses.guest_count as string | undefined, notes: responses.special_requests as string | undefined, lead_source: responses.lead_source as string | undefined, lead_source_details: responses.lead_source_details as string | undefined, selected_package_id: selectedPkgId, event_type_id: selectedEventTypeId ?? undefined },
+                inquiry: { wedding_date: responses.wedding_date as string | undefined, guest_count: responses.guest_count as string | undefined, notes: responses.special_requests as string | undefined, lead_source: responses.lead_source as string | undefined, lead_source_details: responses.lead_source_details as string | undefined, selected_package_id: selectedPkgId, preferred_payment_schedule_template_id: scheduleId, event_type_id: selectedEventTypeId ?? undefined },
             };
             if (responses.package_path === 'build' && builderPackageId) {
                 payload.selected_package_id = builderPackageId;
                 if (payload.inquiry) payload.inquiry.selected_package_id = builderPackageId;
                 payload.responses.selected_package = String(builderPackageId);
             }
-            const result = await publicInquiryWizardApi.submit(token, payload as unknown as Record<string, unknown>);
+            const result = await publicInquiryWizardApi.submit(token, payload as unknown as Record<string, unknown>) as {
+                inquiry?: { portal_token?: string };
+                discovery_call?: { meeting_url?: string | null };
+            };
+            const bookedLink = result.discovery_call?.meeting_url?.trim() || null;
+            setMeetLink(bookedLink);
             setSubmitted(true);
-            const pToken = (result as unknown as { inquiry?: { portal_token?: string } })?.inquiry?.portal_token;
-            if (pToken) {
-                setPortalToken(pToken);
-                window.location.href = `/portal/portal/${pToken}`;
+            const pToken = result.inquiry?.portal_token;
+            if (pToken) setPortalToken(pToken);
+            if (pToken && !bookedLink) {
+                window.location.href = `/portal/${pToken}`;
             }
-        } catch { setError('Failed to submit. Please try again.'); } finally { setSubmitting(false); }
+        } catch (error) {
+            const failure = submitFailureMessage(error);
+            setError(failure.message);
+            if (failure.slotTaken) goTo('call_details');
+        } finally { setSubmitting(false); }
     };
 
     const ctx = {
@@ -137,9 +172,10 @@ export default function PublicInquiryWizardScreen() {
         eventTypes, maxVideographers, maxCamerasPerOp,
         priceEstimate, priceLoading, welcomeSettings,
         callSlots, callSlotsLoading, callSlotsDuration, fetchCallSlots,
+        paymentSchedules,
     };
 
-    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== 'event_type' && currentScreenId !== 'summary';
+    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== 'event_type' && currentScreenId !== 'summary' && currentScreenId !== 'call_details';
 
     const renderScreen = () => {
         switch (currentScreenId) {
@@ -197,10 +233,28 @@ export default function PublicInquiryWizardScreen() {
                 <Typography sx={{ color: C.muted, fontSize: '0.95rem', lineHeight: 1.7 }}>
                     Your inquiry has been submitted. We&apos;ll be in touch soon.
                 </Typography>
+                {meetLink && (
+                    <Box sx={{ mt: 3 }}>
+                        <Typography sx={{ color: alpha(C.muted, 0.8), fontSize: '0.8rem', mb: 1 }}>
+                            Your discovery call link
+                        </Typography>
+                        <Typography
+                            component="a"
+                            href={meetLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            sx={{ color: C.accent, fontSize: '0.95rem', wordBreak: 'break-all' }}
+                        >
+                            {meetLink}
+                        </Typography>
+                    </Box>
+                )}
                 {portalToken ? (
                     <Box sx={{ mt: 3 }}>
-                        <Typography sx={{ color: alpha(C.muted, 0.7), fontSize: '0.8rem', mb: 2 }}>Redirecting to your portal&hellip;</Typography>
-                        <Button href={`/portal/portal/${portalToken}`}
+                        {!meetLink && (
+                            <Typography sx={{ color: alpha(C.muted, 0.7), fontSize: '0.8rem', mb: 2 }}>Redirecting to your portal&hellip;</Typography>
+                        )}
+                        <Button href={`/portal/${portalToken}`}
                             sx={{ background: `linear-gradient(135deg, ${C.gradient1}, ${C.gradient2})`, color: '#fff', fontWeight: 600, fontSize: '0.85rem', px: 4, py: 1.25, borderRadius: '12px', textTransform: 'none', boxShadow: `0 4px 20px ${alpha(C.accent, 0.3)}`, '&:hover': { transform: 'translateY(-1px)' } }}>
                             View Your Portal
                         </Button>

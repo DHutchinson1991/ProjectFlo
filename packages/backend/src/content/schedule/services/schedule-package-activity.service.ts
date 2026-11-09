@@ -84,7 +84,7 @@ export class SchedulePackageActivityService {
     // Activity moments are now generated on demand by the AI planning flow.
 
     await this._autoAssignOnSiteSlots(packageId, dto.package_event_day_id, activity.id);
-    // Subject-to-activity assignment is now handled by the AI planner (ActivityPlannerService)
+    await this._autoAssignSubjectsToActivity(packageId, ped.event_day_template_id, activity.id);
     await this._autoAssignLocationSlotsToActivity(packageId, ped.event_day_template_id, activity.id);
 
     return this.prisma.packageActivity.findUnique({

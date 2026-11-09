@@ -428,6 +428,10 @@ export default function ProposalView({
     }, []);
 
     const shared = { colors, isDark, cardSx } as const;
+    const termsSection = content?.sections?.find((section) => section.type === "terms")?.data;
+    const termsCopy = (typeof termsSection?.customTerms === "string" && termsSection.customTerms)
+        || (typeof termsSection?.termsText === "string" && termsSection.termsText)
+        || "";
 
     const noteMap = new Map(sectionNotes?.map((n) => [n.section_type, n]));
 
@@ -645,10 +649,10 @@ export default function ProposalView({
                     </Box>
 
                     {/* Terms fine print */}
-                    {isSectionVisible(content, "terms") && !!(estimate?.terms || content?.sections?.find((s) => s.type === "terms")?.data?.customTerms) && (
+                    {isSectionVisible(content, "terms") && !!(estimate?.terms || termsCopy) && (
                         <Box sx={{ opacity: 0.5, mt: { xs: 4, md: 6 } }}>
                             <Typography sx={{ color: colors.muted, fontSize: "0.68rem", lineHeight: 1.7, display: "block" }}>
-                                {(content?.sections?.find((s) => s.type === "terms")?.data?.customTerms as string) || estimate?.terms}
+                                {termsCopy || estimate?.terms}
                             </Typography>
                         </Box>
                     )}

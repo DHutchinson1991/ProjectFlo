@@ -1,4 +1,4 @@
-import { apiClient } from '@/shared/api/client';
+import { apiClient, unwrapList } from '@/shared/api/client';
 import type { ApiClient } from '@/shared/api/client';
 import type {
     Contract,
@@ -12,8 +12,8 @@ export const createContractsApi = (client: ApiClient) => ({
     getById: (inquiryId: number, contractId: number): Promise<Contract> =>
         client.get(`/api/inquiries/${inquiryId}/contracts/${contractId}`),
 
-    getAllByInquiry: (inquiryId: number): Promise<Contract[]> =>
-        client.get(`/api/inquiries/${inquiryId}/contracts`),
+    getAllByInquiry: async (inquiryId: number): Promise<Contract[]> =>
+        unwrapList<Contract>(await client.get(`/api/inquiries/${inquiryId}/contracts`)),
 
     create: (inquiryId: number, data: CreateContractData): Promise<Contract> =>
         client.post(`/api/inquiries/${inquiryId}/contracts`, data),

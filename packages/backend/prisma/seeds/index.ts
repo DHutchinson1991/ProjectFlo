@@ -14,6 +14,8 @@ import { createMoonriseTaskLibrary, backfillPipelineSkills, seedTaskCrewAssignme
 import { seedMoonriseLocationsLibrary } from './moonrise-catalog-locations-library.seed';
 import { seedEquipment } from './moonrise-catalog-equipment-library.seed';
 import { seedWeddingBlueprintTemplates } from './moonrise-wedding-blueprint-templates.seed';
+import { seedMoonriseInquiryWizard } from './moonrise-inquiry-wizard.seed';
+import { ensureWeddingFilmTemplates } from '../../src/content/films/wedding-film-templates';
 
 // ── Layer5 sub-seeds ──────────────────────────────────────────────────────────
 import { createLayer5Brand } from './layer5-platform.seed';
@@ -111,8 +113,20 @@ async function seedMoonrise(): Promise<SeedSummary> {
     const equipmentSummary = await seedEquipment();
     if (equipmentSummary) aggregate = sumSummaries(aggregate, equipmentSummary);
 
+    moonriseLogger.sectionDivider('Content: Wedding film templates');
+    await ensureWeddingFilmTemplates(prisma, brand.id);
+
+    moonriseLogger.sectionDivider('Workflow: Inquiry Wizard');
+    aggregate = sumSummaries(aggregate, await seedMoonriseInquiryWizard(prisma, brand.id));
+
     moonriseLogger.sectionDivider('Content: Wedding Blueprint Templates');
-    aggregate = sumSummaries(aggregate, await seedWeddingBlueprintTemplates(prisma));
+    try {
+        aggregate = sumSummaries(aggregate, await seedWeddingBlueprintTemplates(prisma));
+    } catch (error) {
+        moonriseLogger.warning(
+            `Wedding blueprint templates skipped (${error instanceof Error ? error.message : String(error)}). Local Prisma Postgres can drop long transactions; quotes and bookings still work.`,
+        );
+    }
 
     moonriseLogger.success(`Moonrise Films done — ${team.teamMembers.length} team, ${taskCount} tasks, Created: ${aggregate.created}, Skipped: ${aggregate.skipped}`);
     return aggregate;
@@ -154,14 +168,17 @@ async function main() {
     const finalSummary: SeedSummary = { created: 0, updated: 0, skipped: 0, total: 0 };
 
     try {
-        const beforeGlobal: GlobalCountSnapshot = await getGlobalCounts(prisma);
+        let beforeGlobal: GlobalCountSnapshot | undefined;
         const beforeBrand: Record<string, BrandCountSnapshot> = {};
-        const [beforeMoonrise, beforeLayer5] = await Promise.all([
-            prisma.brands.findFirst({ where: { name: 'Moonrise Films' } }),
-            prisma.brands.findFirst({ where: { name: 'Layer5' } })
-        ]);
-        if (beforeMoonrise) beforeBrand['Moonrise Films'] = await getBrandCounts(prisma, beforeMoonrise.id);
-        if (beforeLayer5) beforeBrand['Layer5'] = await getBrandCounts(prisma, beforeLayer5.id);
+        try {
+            beforeGlobal = await getGlobalCounts(prisma);
+            const beforeMoonrise = await prisma.brands.findFirst({ where: { name: 'Moonrise Films' } });
+            const beforeLayer5 = await prisma.brands.findFirst({ where: { name: 'Layer5' } });
+            if (beforeMoonrise) beforeBrand['Moonrise Films'] = await getBrandCounts(prisma, beforeMoonrise.id);
+            if (beforeLayer5) beforeBrand['Layer5'] = await getBrandCounts(prisma, beforeLayer5.id);
+        } catch (error) {
+            logger.warning(`Skipping pre-seed metrics: ${error instanceof Error ? error.message : String(error)}`);
+        }
 
         // ── System seeds ────────────────────────────────────────────────────
         logger.info('1️⃣  system-admin');

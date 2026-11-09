@@ -743,17 +743,11 @@ export const PlaybackScreen: React.FC<PlaybackScreenProps> = ({
                                                     const handleCameraClick = () => {
                                                         const newExpanded = isExpanded ? null : card.id;
                                                         setExpandedCameraId(newExpanded);
-                                                        // Update context for floor plan highlighting
-                                                        if (newExpanded) {
-                                                            setSelectedCameraId(card.id);
-                                                            // Phase D: highlight intersection of editorial ∩ visible.
-                                                            // Subjects editorially targeted but not geometrically
-                                                            // visible are surfaced by ConflictListPanel, not glowed.
-                                                            const visibleSet = new Set(card.visibleSubjectIds);
-                                                            const highlighted = card.visibleSubjectIds.length > 0
-                                                                ? card.subjectIds.filter((id) => visibleSet.has(id))
-                                                                : card.subjectIds;
-                                                            setSelectedCameraSubjectIds(highlighted);
+                                                        const numMatch = card.label.match(/\d+/);
+                                                        const camNum = numMatch ? parseInt(numMatch[0], 10) : null;
+                                                        if (newExpanded && camNum) {
+                                                            setSelectedCameraId(camNum);
+                                                            setSelectedCameraSubjectIds(card.subjectIds);
                                                         } else {
                                                             setSelectedCameraId(null);
                                                             setSelectedCameraSubjectIds([]);

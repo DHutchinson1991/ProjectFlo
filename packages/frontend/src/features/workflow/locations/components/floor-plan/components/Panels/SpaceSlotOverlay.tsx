@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import ViewInArRoundedIcon from '@mui/icons-material/ViewInArRounded';
 import { Rect } from 'fabric';
 import { useFloorPlanCanvas } from '../Canvas/useFloorPlanCanvas';
-import { createFabricObject, createCameraMarker, createSubjectMarker, createZoneOverlay, createZoneLabel, createFovCone, createFocalDistanceRings } from '../Renderers/objectFactory';
+import { createFabricObject, createChairRowParts, createCameraMarker, createSubjectMarker, createZoneOverlay, createZoneLabel, createFovCone, createFocalDistanceRings, createSeatHotspot } from '../Renderers/objectFactory';
 import type { PackageSpaceSlot } from '../../../../types/floor-plan.types';
 import { getEquipmentShortLabelForTrackName } from '@/features/content/films/utils/equipmentAssignments';
 import type { FilmEquipmentAssignmentsBySlot } from '@/features/content/films/types/film-equipment.types';
@@ -13,8 +13,43 @@ import {
     buildFramingSubjectsFromSlot,
     computeCameraShotBadge,
 } from '../../../../utils/camera-framing';
-import { computeFraming, focalDistanceRingRadii, type FramingSubject } from '@projectflo/shared';
+import { computeFraming, focalDistanceRingRadii, type FramingSubject, computeSeatCentersForChairRow, findNearestChairSeatMeta, formatCeremonySeatLabel } from '@projectflo/shared';
 import type { Group } from 'fabric';
+
+type SeatHoverState = {
+    left: number;
+    top: number;
+    seatLabel: string;
+    occupant: string;
+};
+
+function chairSeatKey(side: 'L' | 'R', rowIndex: number, seatIndex: number) {
+    return `${side}:${rowIndex}:${seatIndex}`;
+}
+
+function listChairSeats(objects: PackageSpaceSlot['objects']) {
+    const seats: Array<{
+        x: number;
+        y: number;
+        side: 'L' | 'R';
+        rowIndex: number;
+        seatIndex: number;
+    }> = [];
+    for (const object of objects) {
+        if (object.object_type !== 'CHAIR_ROW') continue;
+        const meta = (object.metadata ?? {}) as Record<string, unknown>;
+        const cx = object.x + object.width / 2;
+        const side: 'L' | 'R' = meta.side === 'R' || meta.side === 'L'
+            ? meta.side
+            : cx < 500 ? 'L' : 'R';
+        const rowIndex = Number.isFinite(Number(meta.row_index)) ? Number(meta.row_index) : 0;
+        const centers = computeSeatCentersForChairRow(object);
+        centers.forEach((center, seatIndex) => {
+            seats.push({ x: center.x, y: center.y, side, rowIndex, seatIndex });
+        });
+    }
+    return seats;
+}
 
 interface SpaceSlotOverlayProps {
     spaceSlot: PackageSpaceSlot | null;
@@ -66,12 +101,16 @@ interface SpaceSlotOverlayProps {
     shotCouplingByCamNum?: Record<number, string | null | undefined>;
     /** Selected camera number (1-based) — shows focal distance rings when set. */
     selectedCameraNumber?: number | null;
+    /** Subject IDs targeted by a camera but outside its FOV (amber ring). */
+    missedSubjectIds?: number[];
+    /** Camera numbers whose FOV currently misses at least one target. */
+    conflictCameraNumbers?: number[];
 }
 
 /**
- * Read-only overlay for PackageSpaceSlot virtual floor plans.
- * Renders the slot's objects + camera positions + subject positions on a Fabric.js canvas.
- * Used in ContentBuilder when no real venue floor plan exists yet.
+ * Coverage overlay for PackageSpaceSlot floor plans.
+ * Renders objects, cameras, FOV cones, and people on a Fabric.js canvas.
+ * Used in the film builder as the live blocking / coverage board.
  */
 export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
     spaceSlot,
@@ -100,6 +139,8 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
     shotTypeByCamNum = {},
     shotCouplingByCamNum = {},
     selectedCameraNumber = null,
+    missedSubjectIds = [],
+    conflictCameraNumbers = [],
 }) => {
     const canvasW = spaceSlot?.canvas_width ?? 1000;
     const canvasH = spaceSlot?.canvas_height ?? 1000;
@@ -126,6 +167,7 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
     // Stable ref for scale so the callback can convert display → logical coords
     const scaleRef = useRef(scale);
     scaleRef.current = scale;
+    const [seatHover, setSeatHover] = useState<SeatHoverState | null>(null);
 
     const framingSubjectsRef = useRef<FramingSubject[]>([]);
     const cameraSubjectIdsRef = useRef(cameraSubjectIdsByCamNum);
@@ -193,7 +235,20 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
         if (d.type === 'camera' && d.positionId && onCameraMoveRef.current) {
             onCameraMoveRef.current(d.positionId, (active.left ?? 0) / s, (active.top ?? 0) / s, active.angle ?? 0);
         } else if (d.type === 'subject' && d.positionId && onSubjectMoveRef.current) {
-            onSubjectMoveRef.current(d.positionId, (active.left ?? 0) / s, (active.top ?? 0) / s);
+            let x = (active.left ?? 0) / s;
+            let y = (active.top ?? 0) / s;
+            const chairObjects = (spaceSlotRef.current?.objects ?? []).filter((object) => object.object_type === 'CHAIR_ROW');
+            if (chairObjects.length > 0) {
+                const snap = findNearestChairSeatMeta(chairObjects, x, y);
+                if (snap.meta && snap.nearestDistance <= 36) {
+                    x = snap.x;
+                    y = snap.y;
+                    active.set({ left: x * s, top: y * s });
+                    active.setCoords();
+                    canvas.requestRenderAll();
+                }
+            }
+            onSubjectMoveRef.current(d.positionId, x, y);
         }
     }, []);
 
@@ -256,6 +311,15 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
             .sort((a, b) => a.order_index - b.order_index)
             .forEach((obj) => {
                 if (hideLabels && obj.object_type === 'LABEL') return;
+                if (obj.object_type === 'CHAIR_ROW') {
+                    createChairRowParts({
+                        ...obj,
+                        floor_plan_id: 0,
+                        created_at: obj.created_at,
+                        updated_at: obj.updated_at,
+                    }, s).forEach((part) => canvas.add(part));
+                    return;
+                }
                 const fObj = createFabricObject({
                     ...obj,
                     x: obj.x * s,
@@ -271,23 +335,54 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
                 canvas.add(fObj);
             });
 
-        // 2. Subject positions (merge with moment overrides if active)
-        // Contract: a subject is "in space" for a moment iff an explicit
-        // SpaceSlotMomentSubject override exists. Subjects without an override
-        // belong in the tray below the floor plan and are NOT rendered on the canvas.
+        const chairObjects = objects.filter((object) => object.object_type === 'CHAIR_ROW');
+        const chairSeats = listChairSeats(objects);
+        const occupancy = new Map<string, string>();
         const subjects = spaceSlot.subject_positions ?? [];
-        subjects.forEach((subj) => {
+        const resolvedSubjects = subjects.map((subj) => {
             let sx = subj.x;
             let sy = subj.y;
             let sRot = subj.rotation ?? 0;
+            let hidden = false;
             if (momentId) {
                 const override = subj.moment_overrides?.find((o) => o.moment_id === momentId);
-                if (!override) return; // not placed in space for this moment → tray
-                if (override.present === false) return;
-                sx = override.x;
-                sy = override.y;
-                sRot = override.rotation ?? sRot;
+                if (override?.present === false) hidden = true;
+                else if (override) {
+                    sx = override.x;
+                    sy = override.y;
+                    sRot = override.rotation ?? sRot;
+                }
             }
+            const occupantName = (subj.label?.trim() || subj.day_subject?.name || 'Person').replace(/\n/g, ' ');
+            let seatMeta: { side: 'L' | 'R'; rowIndex: number; seatIndex: number } | null = null;
+            if (!hidden && chairObjects.length > 0) {
+                const snap = findNearestChairSeatMeta(chairObjects, sx, sy);
+                if (snap.meta && snap.nearestDistance <= 18) {
+                    seatMeta = snap.meta;
+                    occupancy.set(chairSeatKey(snap.meta.side, snap.meta.rowIndex, snap.meta.seatIndex), occupantName);
+                }
+            }
+            return { subj, sx, sy, sRot, hidden, seatMeta, occupantName };
+        });
+
+        chairSeats.forEach((seat) => {
+            const occupant = occupancy.get(chairSeatKey(seat.side, seat.rowIndex, seat.seatIndex));
+            const hotspot = createSeatHotspot({
+                x: seat.x * s,
+                y: seat.y * s,
+                radius: Math.max(8, 11 * s),
+                side: seat.side,
+                rowIndex: seat.rowIndex,
+                seatIndex: seat.seatIndex,
+                occupantLabel: occupant ?? null,
+            });
+            canvas.add(hotspot);
+        });
+
+        // 2. Subject positions. Slot coordinates are the default blocking.
+        // A moment override only moves or hides someone when it exists.
+        resolvedSubjects.forEach(({ subj, sx, sy, sRot, hidden, seatMeta, occupantName }) => {
+            if (hidden) return;
             const roleNameForTone = (subj.label?.trim() || subj.day_subject?.name || '').trim();
             const normName = roleNameForTone.toLowerCase();
             const isCouple = normName === 'bride' || normName === 'groom';
@@ -297,11 +392,13 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
                 ...selectedCameraSubjectIds,
                 ...highlightSubjectRoleIds,
             ]);
+            const missedSet = new Set<number>(missedSubjectIds);
             const isHighlighted = highlightSet.has(sid);
+            const isMissed = missedSet.has(sid);
             const rawLabel = (subj.label && subj.label.trim())
                 ? subj.label
                 : subj.day_subject?.name || undefined;
-            const displayLabel = isGuest || (compactSubjectLabels && !isHighlighted)
+            const displayLabel = isGuest || (compactSubjectLabels && !isCouple && !isHighlighted && !isMissed)
                 ? undefined
                 : rawLabel;
             const marker = createSubjectMarker({
@@ -313,11 +410,18 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
                 // Three-tone palette matches the shot-preview overlay:
                 // bride/groom = rose, wedding party = purple, guests = slate.
                 color: isCouple ? '#f472b6' : isGuest ? '#94a3b8' : '#a78bfa',
-                isSelected: highlightSet.has(sid),
+                isSelected: isHighlighted && !isMissed,
+                isMissed,
             });
-            marker.data = { ...marker.data, positionId: subj.id };
+            marker.data = {
+                ...marker.data,
+                positionId: subj.id,
+                kind: 'subject',
+                seatMeta,
+                occupantLabel: occupantName,
+            };
             marker.selectable = isEditing && !lockSubjects;
-            marker.evented = Boolean(onSubjectSelect) || (isEditing && !lockSubjects);
+            marker.evented = true;
             marker.hasControls = false;
             canvas.add(marker);
         });
@@ -373,13 +477,20 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
             // FOV cone — apex derived from the marker's actual rendered centre
             // so it stays glued to the camera body regardless of Group bbox.
             if (fovAngle && fovAngle > 0) {
+                const isSelectedCam = selectedCameraNumber === cameraNumber;
+                const hasConflict = conflictCameraNumbers.includes(cameraNumber);
                 const center = marker.getCenterPoint();
                 const cone = createFovCone({
                     x: center.x,
                     y: center.y,
                     rotation: cRot,
                     fovAngle,
-                    range: 100 * s,
+                    range: (isSelectedCam ? 140 : 100) * s,
+                    emphasis: hasConflict
+                        ? 'conflict'
+                        : isSelectedCam
+                            ? 'selected'
+                            : 'default',
                 });
                 canvas.add(cone);
             }
@@ -438,7 +549,7 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
         }
 
         canvas.requestRenderAll();
-    }, [getCanvas, spaceSlot, isEditing, scale, momentId, lockCameras, lockSubjects, equipmentAssignmentsBySlot, selectedCameraSubjectIds, highlightSubjectRoleIds, cameraTrackCount, showCameras, fillViewport, viewportBackgroundColor, canvasW, canvasH, hideLabels, compactSubjectLabels, cameraSubjectIdsByCamNum, shotTypeByCamNum, shotCouplingByCamNum, selectedCameraNumber]);
+    }, [getCanvas, spaceSlot, isEditing, scale, momentId, lockCameras, lockSubjects, equipmentAssignmentsBySlot, selectedCameraSubjectIds, highlightSubjectRoleIds, cameraTrackCount, showCameras, fillViewport, viewportBackgroundColor, canvasW, canvasH, hideLabels, compactSubjectLabels, cameraSubjectIdsByCamNum, shotTypeByCamNum, shotCouplingByCamNum, selectedCameraNumber, missedSubjectIds, conflictCameraNumbers]);
 
     useEffect(() => {
         if (isReady) renderAll();
@@ -483,6 +594,79 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
         return () => {
             canvas.off('mouse:down', onDown);
             canvas.off('mouse:up', onUp);
+        };
+    }, [isReady, getCanvas]);
+
+    useEffect(() => {
+        const canvas = getCanvas();
+        if (!canvas) return;
+
+        const readSeatHover = (target: { data?: Record<string, unknown>; parent?: unknown; group?: unknown } | null | undefined) => {
+            let node: { data?: Record<string, unknown>; parent?: unknown; group?: unknown } | null | undefined = target;
+            while (node) {
+                const data = node.data;
+                if (data?.kind === 'seat' || data?.type === 'seat') {
+                    const side: 'L' | 'R' = data.side === 'R' ? 'R' : 'L';
+                    const meta = { side, rowIndex: Number(data.rowIndex ?? 0), seatIndex: Number(data.seatIndex ?? 0) };
+                    return {
+                        seatLabel: formatCeremonySeatLabel(meta),
+                        occupant: typeof data.occupantLabel === 'string' && data.occupantLabel.trim()
+                            ? data.occupantLabel
+                            : 'Empty',
+                    };
+                }
+                if (data?.type === 'subject' && data.seatMeta && typeof data.seatMeta === 'object') {
+                    const meta = data.seatMeta as { side: 'L' | 'R'; rowIndex: number; seatIndex: number };
+                    return {
+                        seatLabel: formatCeremonySeatLabel(meta),
+                        occupant: typeof data.occupantLabel === 'string' && data.occupantLabel.trim()
+                            ? data.occupantLabel
+                            : 'Assigned',
+                    };
+                }
+                node = (node.parent ?? node.group) as typeof node;
+            }
+            return null;
+        };
+
+        const onOver = (e: { target?: { set?: (key: string, value: unknown) => void; data?: Record<string, unknown> }; pointer?: { x: number; y: number } }) => {
+            const info = readSeatHover(e.target);
+            if (e.target?.data?.kind === 'seat' && e.target.set) {
+                e.target.set('stroke', 'rgba(122, 64, 88, 0.55)');
+                canvas.requestRenderAll();
+            }
+            if (!info) return;
+            setSeatHover({
+                left: (e.pointer?.x ?? 0) + 14,
+                top: (e.pointer?.y ?? 0) + 12,
+                seatLabel: info.seatLabel,
+                occupant: info.occupant,
+            });
+        };
+        const onMove = (e: { target?: unknown; pointer?: { x: number; y: number } }) => {
+            const info = readSeatHover(e.target as { data?: Record<string, unknown> });
+            if (!info) return;
+            setSeatHover({
+                left: (e.pointer?.x ?? 0) + 14,
+                top: (e.pointer?.y ?? 0) + 12,
+                seatLabel: info.seatLabel,
+                occupant: info.occupant,
+            });
+        };
+        const onOut = (e: { target?: { set?: (key: string, value: unknown) => void; data?: Record<string, unknown> } }) => {
+            if (e.target?.data?.kind === 'seat' && e.target.set) {
+                e.target.set('stroke', 'transparent');
+                canvas.requestRenderAll();
+            }
+            setSeatHover(null);
+        };
+        canvas.on('mouse:over', onOver);
+        canvas.on('mouse:move', onMove);
+        canvas.on('mouse:out', onOut);
+        return () => {
+            canvas.off('mouse:over', onOver);
+            canvas.off('mouse:move', onMove);
+            canvas.off('mouse:out', onOut);
         };
     }, [isReady, getCanvas]);
 
@@ -574,6 +758,7 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
             {/* Canvas — fills all available height */}
             <Box
                 sx={{
+                    position: 'relative',
                     flex: 1,
                     minHeight: 0,
                     display: 'flex',
@@ -583,6 +768,31 @@ export const SpaceSlotOverlay: React.FC<SpaceSlotOverlayProps> = ({
                 }}
             >
                 <canvas ref={canvasRef} />
+                {seatHover ? (
+                    <Box
+                        sx={{
+                            position: 'absolute',
+                            left: Math.min(seatHover.left, Math.max(8, displayW - 168)),
+                            top: Math.min(seatHover.top, Math.max(8, displayH - 56)),
+                            pointerEvents: 'none',
+                            zIndex: 4,
+                            px: 1,
+                            py: 0.6,
+                            borderRadius: '7px',
+                            bgcolor: '#1F1A16',
+                            color: '#F6F0E6',
+                            boxShadow: '0 8px 20px rgba(31,26,22,0.28)',
+                            minWidth: 118,
+                        }}
+                    >
+                        <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#D8C4A8', lineHeight: 1.2 }}>
+                            {seatHover.seatLabel}
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.72rem', fontWeight: 600, mt: 0.2, lineHeight: 1.2 }}>
+                            {seatHover.occupant}
+                        </Typography>
+                    </Box>
+                ) : null}
             </Box>
 
             {!fillViewport && (

@@ -38,13 +38,14 @@ interface PackageCreationWizardProps {
 }
 
 export default function PackageCreationWizard({
-  open = false, onClose, onPackageCreated, initialEventTypeName,
+  open = false, onClose, onPackageCreated, initialEventTypeName, fullPage = false,
 }: PackageCreationWizardProps) {
+  const isOpen = open || fullPage;
   const { currentBrand } = useBrand();
   const { eventTypes } = useEventTypes();
 
   const state = useWizardState();
-  const data = useWizardData(state.activeStep, currentBrand?.id, open);
+  const data = useWizardData(state.activeStep, currentBrand?.id, isOpen);
   const derived = useWizardDerived(state, data);
   const handlers = useWizardHandlers(state, data, derived, currentBrand?.id);
   const autoAppliedCrewPresetRef = useRef(false);
@@ -59,7 +60,7 @@ export default function PackageCreationWizard({
 
   // ── Auto-select event type when initialEventTypeName is provided ──
   useEffect(() => {
-    if (!open || !initialEventTypeName || autoSelectAttempted) return;
+    if (!isOpen || !initialEventTypeName || autoSelectAttempted) return;
     state.setAutoSelectAttempted(true);
     const match = eventTypes.find(
       (et) => et.name.toLowerCase() === initialEventTypeName.toLowerCase(),
@@ -85,12 +86,12 @@ export default function PackageCreationWizard({
     state.setDayDesignPath(null);
     state.setDayDesignPhase('source');
     state.setActiveStep(WIZARD_STEP_INDEX.DAY_DESIGN);
-  }, [open, initialEventTypeName, autoSelectAttempted, eventTypes, packageName]);
+  }, [isOpen, initialEventTypeName, autoSelectAttempted, eventTypes, packageName]);
 
   useEffect(() => {
-    if (open) return;
+    if (isOpen) return;
     autoAppliedCrewPresetRef.current = false;
-  }, [open]);
+  }, [isOpen]);
 
   // ── Auto-populate role slots with all roles (×1 each) ─────────
   useEffect(() => {
@@ -101,14 +102,21 @@ export default function PackageCreationWizard({
 
   // ── Auto-apply the default team preset (positions + crew + equipment) ──
   useEffect(() => {
-    if (!open || autoAppliedCrewPresetRef.current) return;
-    if (activeStep < WIZARD_STEP_INDEX.TEAM || data.loadingCrewPresets || data.crewPresets.length === 0) return;
-    if (data.loadingEquipment) return;
+    if (!isOpen || autoAppliedCrewPresetRef.current) return;
+    if (activeStep < WIZARD_STEP_INDEX.TEAM) return;
+    if (data.loadingCrewPresets || data.loadingEquipment || data.loadingEquipmentPresets) return;
     const defaultPreset = data.crewPresets.find((preset) => preset.is_default);
-    if (!defaultPreset) return;
-    handlers.applyCrewPreset(defaultPreset);
+    if (defaultPreset) {
+      handlers.applyCrewPreset(defaultPreset);
+      state.setSelectedCrewPresetId(defaultPreset.id);
+    }
+    const defaultGear = data.equipmentPresets.find((preset) => preset.is_default);
+    if (defaultGear) {
+      handlers.applyEquipmentPreset(defaultGear);
+      state.setSelectedEquipmentPresetId(defaultGear.id);
+    }
     autoAppliedCrewPresetRef.current = true;
-  }, [open, activeStep, data.loadingCrewPresets, data.crewPresets, data.loadingEquipment, handlers]);
+  }, [isOpen, activeStep, data.loadingCrewPresets, data.crewPresets, data.equipmentPresets, data.loadingEquipment, data.loadingEquipmentPresets, handlers, state]);
 
   // ── Outro: redirect immediately — package page shows AI pipeline progress ──
   useEffect(() => {
@@ -127,7 +135,7 @@ export default function PackageCreationWizard({
 
   return (
     <Dialog
-      open={open} onClose={handleClose} maxWidth="xl" fullWidth
+      open={isOpen} onClose={handleClose} maxWidth="xl" fullWidth
       slots={{ backdrop: Backdrop }}
       slotProps={{ backdrop: { sx: { backdropFilter: 'blur(4px)', backgroundColor: 'rgba(0,0,0,0.4)' } } }}
       PaperProps={{

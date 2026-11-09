@@ -26,6 +26,22 @@ export function roundMoney(value: number): number {
 }
 
 /**
+ * Split a total across percentage rules.
+ * When the percentages add up to 100, the last amount absorbs rounding
+ * so the parts still add up to the total (50/50 of 355.33 is 177.67 + 177.66).
+ * Any other percentage total is rounded per rule and left as-is.
+ */
+export function allocatePercentAmounts(total: number, percents: number[]): number[] {
+  const target = roundMoney(Number(total) || 0);
+  const amounts = percents.map((pct) => roundMoney((Number(pct) / 100) * target));
+  const percentSum = percents.reduce((sum, pct) => sum + Number(pct), 0);
+  if (amounts.length === 0 || Math.abs(percentSum - 100) > 0.001) return amounts;
+  const previous = roundMoney(amounts.slice(0, -1).reduce((sum, amount) => sum + amount, 0));
+  amounts[amounts.length - 1] = roundMoney(target - previous);
+  return amounts;
+}
+
+/**
  * Compute the total for a single line item: quantity × unit_price, rounded.
  * Accepts number or string (form inputs often arrive as strings).
  */
@@ -142,6 +158,8 @@ export interface PricingTaskRow {
   total_instances: number;
   total_hours: number;
   estimated_cost: number | null;
+  assigned_to_name?: string | null;
+  is_on_site?: boolean | null;
 }
 
 export interface TaskCostBreakdown {
@@ -241,25 +259,109 @@ export function computeCrewCost(
 export interface PackagePricingSummary {
   equipmentCost: number;
   crewCost: number;
+  taskCost: number;
+  deliverablesCost: number;
   subtotal: number;
   tax: { rate: number; amount: number; totalWithTax: number };
 }
 
 /**
- * Compute the full package pricing summary from pre-computed components.
- * This is the canonical formula: subtotal = equipment + crew, then tax.
+ * Slot labor that is not already inside delivery-task cost.
+ * When the task preview is missing, falls back to slot rates so the
+ * package still has a crew line. A person with a positive task cost
+ * is not added again. Everyone else is charged from their own bracket:
+ * hourly rate times hours, or the day rate when the bracket is day-rate only.
+ */
+export function computeOfferCrewCost(
+  crewSlots: ReadonlyArray<PricingCrewSlotForDayRate>,
+  tasks: ReadonlyArray<PricingTaskRow> | null,
+): number {
+  if (tasks == null) {
+    return computeCrewCost(null, crewSlots);
+  }
+
+  const pricedPeople = new Set<string>();
+  for (const task of tasks) {
+    if (PRICING_EXCLUDED_PHASES.has(task.phase)) continue;
+    if ((task.estimated_cost ?? 0) <= 0) continue;
+    const name = task.assigned_to_name?.trim().toLowerCase();
+    if (name) pricedPeople.add(name);
+  }
+
+  const slotCost = crewSlots.reduce((sum, slot) => {
+    const name = slotPersonName(slot);
+    if (name && pricedPeople.has(name.toLowerCase())) return sum;
+    if (usesDayRate(slot)) {
+      return sum + roundMoney(resolveDayRate(slot) * Number(slot.hours || 1));
+    }
+    const rate = resolveHourlyRate(slot);
+    const hours = Number(slot.hours || 0);
+    if (rate <= 0 || hours <= 0) return sum;
+    return sum + roundMoney(rate * hours);
+  }, 0);
+  return roundMoney(slotCost);
+}
+
+function slotPersonName(slot: PricingCrewSlotForDayRate): string {
+  const contact = (slot.crew as {
+    contact?: { first_name?: string | null; last_name?: string | null } | null;
+  } | null | undefined)?.contact;
+  if (!contact) return '';
+  return `${contact.first_name ?? ''} ${contact.last_name ?? ''}`.trim();
+}
+
+/**
+ * Canonical package price.
+ * subtotal = crew + equipment + tasks + deliverables, before tax.
+ * Tax is computed from the brand rate and is not written into subtotal.
  */
 export function computePackagePricing(
   equipmentDailyCost: number,
   crewCost: number,
   taxRate: number,
+  taskCost = 0,
+  deliverablesCost = 0,
 ): PackagePricingSummary {
-  const subtotal = roundMoney(equipmentDailyCost + crewCost);
+  const equipment = roundMoney(equipmentDailyCost);
+  const crew = roundMoney(crewCost);
+  const tasks = roundMoney(taskCost);
+  const deliverables = roundMoney(deliverablesCost);
+  const subtotal = roundMoney(equipment + crew + tasks + deliverables);
   const tax = computeTaxBreakdown(subtotal, taxRate);
   return {
-    equipmentCost: roundMoney(equipmentDailyCost),
-    crewCost: roundMoney(crewCost),
+    equipmentCost: equipment,
+    crewCost: crew,
+    taskCost: tasks,
+    deliverablesCost: deliverables,
     subtotal,
     tax: { rate: tax.taxRate, amount: tax.taxAmount, totalWithTax: tax.total },
   };
+}
+
+export interface OfferEstimateLine {
+  description: string;
+  quantity: number;
+  unit_price: number;
+}
+
+/** Estimate rows whose unit prices add up to the pre-tax package subtotal. */
+export function buildOfferEstimateLines(input: {
+  crewCost: number;
+  equipmentCost: number;
+  taskCost: number;
+  deliverables: ReadonlyArray<{ name: string; price: number }>;
+}): OfferEstimateLine[] {
+  const lines: OfferEstimateLine[] = [];
+  const push = (description: string, amount: number) => {
+    const price = roundMoney(amount);
+    if (price <= 0 || !description.trim()) return;
+    lines.push({ description: description.trim(), quantity: 1, unit_price: price });
+  };
+  push('Crew', input.crewCost);
+  push('Equipment', input.equipmentCost);
+  push('Tasks', input.taskCost);
+  for (const row of input.deliverables) {
+    push(row.name, Number(row.price) || 0);
+  }
+  return lines;
 }

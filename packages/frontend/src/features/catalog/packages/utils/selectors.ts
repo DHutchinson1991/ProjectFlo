@@ -7,12 +7,13 @@
 
 import type { TaskAutoGenerationPreview } from '@/features/catalog/task-library/types';
 import type { PackageCrewSlotRecord, EquipmentRecord } from '../types';
-import { NON_DELIVERY_PHASES } from '@/shared/utils/rates';
 import {
     computeEquipmentBreakdown,
     computeTaskCostBreakdown,
-    computeCrewCost as sharedComputeCrewCost,
+    computeOfferCrewCost,
+    computePackagePricing,
 } from '@/shared/utils/pricing';
+import type { PricingTaskRow } from '@/shared/utils/pricing';
 
 // ─── Active day resolution ──────────────────────────────────────────
 
@@ -43,20 +44,23 @@ export function computeCrewCost(
     crewSlots: PackageCrewSlotRecord[],
     taskPreview: TaskAutoGenerationPreview | null,
 ): number {
-    if (taskPreview?.tasks) {
-        // Filter to delivery-only tasks and sum estimated_cost
-        const deliveryTasks = taskPreview.tasks.filter(
-            t => !NON_DELIVERY_PHASES.has(t.phase),
-        );
-        const taskCost = deliveryTasks.reduce(
-            (sum, t) => sum + (t.estimated_cost ?? 0),
-            0,
-        );
-        return sharedComputeCrewCost(taskCost, crewSlots);
-    }
+    return computeOfferPrice(crewSlots, taskPreview, 0, 0).crewCost;
+}
 
-    // No preview — fallback uses shared function with null taskCost
-    return sharedComputeCrewCost(null, crewSlots);
+/** Shared pre-tax package price. Tax stays on the returned summary and is not inside subtotal. */
+export function computeOfferPrice(
+    crewSlots: PackageCrewSlotRecord[],
+    taskPreview: TaskAutoGenerationPreview | null,
+    deliverablesCost: number,
+    taxRate: number,
+) {
+    const tasks = (taskPreview?.tasks ?? null) as PricingTaskRow[] | null;
+    const taskCost = tasks ? computeTaskCostBreakdown(tasks).totalCost : 0;
+    const crewCost = computeOfferCrewCost(crewSlots, tasks);
+    const equipmentCost = computeEquipmentBreakdown(
+        crewSlots as unknown as Parameters<typeof computeEquipmentBreakdown>[0],
+    ).dailyCost;
+    return computePackagePricing(equipmentCost, crewCost, taxRate, taskCost, deliverablesCost);
 }
 
 // ─── Equipment cost computation ─────────────────────────────────────

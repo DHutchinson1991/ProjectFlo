@@ -23,9 +23,15 @@ export interface ServicePackagePriceEstimate {
         totalCost: number;
         byPhase: Record<string, { taskCount: number; hours: number; cost: number }>;
     };
+    deliverables: {
+        totalCost: number;
+        items: Array<{ id: number; name: string; price: number }>;
+    };
     summary: {
         equipmentCost: number;
         crewCost: number;
+        taskCost: number;
+        deliverablesCost: number;
         subtotal: number;
     };
     tax: {
@@ -160,6 +166,8 @@ export interface CreatePackageFromTemplateData {
         crewId?: number;
         jobRoleId?: number;
     }>;
+    equipmentPresetId?: number;
+    workflowTemplateId?: number;
     /**
      * Optional: published DayBlueprintVersion whose day/activity/moment
      * structure should be consumed into the created package after the

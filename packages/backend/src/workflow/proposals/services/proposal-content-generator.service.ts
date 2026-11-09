@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { randomUUID } from 'crypto';
+import { coupleLabel, readPartnerFromSubmissions } from '../../clients/couple-name';
+import { isStoredMrAndMrsTitle, resolveHeroTitle } from './proposal-hero';
 
 /** Standalone intro-message generator — usable outside the service class.
  *  Returns `greeting|body` — the pipe separates the salutation from the message. */
@@ -31,6 +34,8 @@ interface ProposalDefaults {
     aboutText?: string;
     socialLinks?: unknown;
     contactDisplay?: unknown;
+    showFooter?: boolean;
+    footerText?: string;
 }
 
 export interface ProposalInquiryInput {
@@ -68,34 +73,92 @@ export class ProposalContentGeneratorService {
         const firstName = contact?.first_name || '';
         const lastName = contact?.last_name || '';
         const eventDate = inquiry.wedding_date;
+        const clientName = await this.clientName(inquiry.id, firstName, lastName);
 
-        const heroTitle = this.generateHeroTitle(eventTypeName, firstName, lastName, defaults);
+        const heroTitle = this.generateHeroTitle(eventTypeName, firstName, lastName, clientName, defaults);
         const introMessage = this.generateIntroMessage(eventTypeName, firstName, lastName, defaults);
         const sections = this.buildSectionsFromDefaults(defaults, inquiry, heroTitle, introMessage, eventDate ?? null);
 
         return {
             theme: defaults.theme || 'cinematic-dark',
-            meta: { branding: { tagline: defaults.tagline, aboutText: defaults.aboutText, socialLinks: defaults.socialLinks, contactDisplay: defaults.contactDisplay } },
+            meta: {
+                branding: {
+                    tagline: defaults.tagline,
+                    aboutText: defaults.aboutText,
+                    socialLinks: defaults.socialLinks,
+                    contactDisplay: defaults.contactDisplay,
+                    showFooter: defaults.showFooter !== false,
+                    footerText: defaults.footerText || '',
+                },
+            },
             sections,
         };
     }
 
-    private generateHeroTitle(eventType: string, firstName: string, lastName: string, defaults: ProposalDefaults): string {
-        const heroTemplate = defaults.heroTitleTemplate;
-        switch (eventType.toLowerCase()) {
-            case 'wedding': return `Mr & Mrs ${lastName}`;
-            case 'birthday': return `${firstName}'s Birthday Celebration`;
-            case 'corporate': return `${firstName} ${lastName} – Corporate Event`;
-            case 'anniversary': return `The ${lastName} Anniversary`;
-            case 'engagement': return `${firstName} & Partner's Engagement`;
-            case 'bar mitzvah':
-            case 'bat mitzvah': return `${firstName}'s ${eventType}`;
-            default:
-                if (heroTemplate) {
-                    return this.resolveTemplate(heroTemplate, { client_name: `${firstName} ${lastName}`, first_name: firstName, last_name: lastName, event_type: eventType });
-                }
-                return `${firstName}'s ${eventType}`;
-        }
+    /**
+     * A stored hero that is still `Mr & Mrs {lastName}` is rewritten from the brand template.
+     * Any other saved title is left as it is.
+     */
+    async rewriteLegacyHero<T extends {
+        id: number;
+        content: Prisma.JsonValue;
+        inquiry_id: number;
+        inquiry?: { contact?: { first_name?: string | null; last_name?: string | null } | null } | null;
+    }>(proposal: T, brandId: number): Promise<T> {
+        const content = proposal.content;
+        if (!content || typeof content !== 'object' || Array.isArray(content)) return proposal;
+        const sections = (content as { sections?: unknown }).sections;
+        if (!Array.isArray(sections)) return proposal;
+
+        const lastName = proposal.inquiry?.contact?.last_name || '';
+        const hero = sections.find((section): section is { type?: string; data?: { title?: string } } => {
+            if (!section || typeof section !== 'object') return false;
+            const row = section as { type?: string; data?: { title?: string } };
+            return row.type === 'hero' && typeof row.data?.title === 'string' && isStoredMrAndMrsTitle(row.data.title, lastName);
+        });
+        if (!hero?.data) return proposal;
+
+        const firstName = proposal.inquiry?.contact?.first_name || '';
+        const clientName = await this.clientName(proposal.inquiry_id, firstName, lastName);
+        const defaults = await this.loadDefaults(brandId);
+        const next = this.generateHeroTitle('Wedding', firstName, lastName, clientName, defaults);
+        if (next === hero.data.title) return proposal;
+
+        hero.data.title = next;
+        await this.prisma.proposals.update({
+            where: { id: proposal.id },
+            data: { content: content as Prisma.InputJsonValue },
+        });
+        return { ...proposal, content: content as Prisma.JsonValue };
+    }
+
+    private async clientName(inquiryId: number, firstName: string, lastName: string): Promise<string> {
+        const submissions = await this.prisma.inquiry_wizard_submissions.findMany({
+            where: { inquiry_id: inquiryId },
+            orderBy: { submitted_at: 'asc' },
+            select: { responses: true },
+        });
+        return coupleLabel(firstName, lastName, readPartnerFromSubmissions(submissions));
+    }
+
+    private async loadDefaults(brandId: number): Promise<ProposalDefaults> {
+        try {
+            const setting = await this.prisma.brand_settings.findUnique({
+                where: { brand_id_key: { brand_id: brandId, key: 'proposal_defaults' } },
+            });
+            if (setting?.value) return JSON.parse(setting.value as string) as ProposalDefaults;
+        } catch { /* use empty defaults */ }
+        return {};
+    }
+
+    private generateHeroTitle(
+        eventType: string,
+        firstName: string,
+        lastName: string,
+        clientName: string,
+        defaults: ProposalDefaults,
+    ): string {
+        return resolveHeroTitle(eventType, firstName, lastName, clientName, defaults.heroTitleTemplate);
     }
 
     private generateIntroMessage(eventType: string, firstName: string, _lastName: string, defaults: ProposalDefaults): string {
@@ -133,7 +196,7 @@ export class ProposalContentGeneratorService {
                 case 'crew': sections.push({ id: sId, type: 'crew', isVisible: true, data: { title: 'Your Team' } }); break;
                 case 'equipment': sections.push({ id: sId, type: 'equipment', isVisible: true, data: { title: 'Equipment' } }); break;
                 case 'media': sections.push({ id: sId, type: 'media', isVisible: true, data: { items: [], layout: 'featured' } }); break;
-                case 'terms': sections.push({ id: sId, type: 'terms', isVisible: true, data: { title: 'Terms & Conditions', termsText: defaults.termsText || '' } }); break;
+                case 'terms': sections.push({ id: sId, type: 'terms', isVisible: true, data: { title: 'Terms & Conditions', termsText: defaults.termsText || '', customTerms: defaults.termsText || '' } }); break;
             }
         }
         return sections;
@@ -152,7 +215,7 @@ export class ProposalContentGeneratorService {
             { id: id(), type: 'schedule', isVisible: true, data: { ownerType: 'inquiry', ownerId: inquiry.id, title: 'Your Timeline', showDetails: true } },
             { id: id(), type: 'subjects', isVisible: true, data: { title: 'Key People', showRealNames: true } },
             { id: id(), type: 'locations', isVisible: true, data: { title: 'Locations', showAddress: true } },
-            { id: id(), type: 'terms', isVisible: true, data: { title: 'Terms & Conditions', termsText: defaults.termsText || '' } },
+            { id: id(), type: 'terms', isVisible: true, data: { title: 'Terms & Conditions', termsText: defaults.termsText || '', customTerms: defaults.termsText || '' } },
         ];
     }
 }

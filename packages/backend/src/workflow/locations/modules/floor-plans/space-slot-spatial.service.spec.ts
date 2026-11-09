@@ -61,12 +61,16 @@ const buildPrisma = () => ({
         count: jest.fn().mockResolvedValue(0),
         aggregate: jest.fn().mockResolvedValue({ _max: { order_index: 4 } }),
     },
+    packageActivity: {
+        findUnique: jest.fn().mockResolvedValue(null),
+    },
     packageDaySubjectActivity: {
         findMany: jest.fn().mockResolvedValue([]),
     },
     spaceSlotSubjectPosition: {
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue(undefined),
+        update: jest.fn().mockResolvedValue(undefined),
     },
 });
 

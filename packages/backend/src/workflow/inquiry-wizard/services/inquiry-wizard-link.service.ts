@@ -7,6 +7,7 @@ import { CreateInquiryDto } from '../../inquiries/dto/inquiries.dto';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { InquiryWizardPrefillService } from './inquiry-wizard-prefill.service';
 import { CreateInquiryWizardSubmissionDto } from '../dto/create-inquiry-wizard-submission.dto';
+import { notesFromWizard } from '../../inquiries/wizard-response-facts';
 
 @Injectable()
 export class InquiryWizardLinkService {
@@ -119,7 +120,7 @@ export class InquiryWizardLinkService {
         const inferredInquiry: CreateInquiryDto = {
             wedding_date: inquiry.wedding_date || (responses['wedding_date'] as string) || new Date().toISOString(),
             guest_count: (inquiry.guest_count || (responses['guest_count'] as string)) as string | undefined,
-            notes: (inquiry.notes || (responses['notes'] as string)) as string | undefined,
+            notes: notesFromWizard(inquiry.notes, responses),
             lead_source: inquiry.lead_source || (responses['lead_source'] as string) || 'Inquiry Wizard',
             lead_source_details: inquiry.lead_source_details || JSON.stringify(responses),
             selected_package_id: payload.selected_package_id || inquiry.selected_package_id,
@@ -168,7 +169,7 @@ export class InquiryWizardLinkService {
         const inferredInquiry = {
             wedding_date: (responses['wedding_date'] as string) || new Date().toISOString(),
             guest_count: (responses['guest_count'] as string),
-            notes: (responses['notes'] as string),
+            notes: notesFromWizard(undefined, responses),
             lead_source: (responses['lead_source'] as string) || 'Inquiry Wizard',
             lead_source_details: JSON.stringify(responses),
             selected_package_id: undefined,

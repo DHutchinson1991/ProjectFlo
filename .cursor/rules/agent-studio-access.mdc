@@ -1,0 +1,29 @@
+---
+description: How agents log in, reach Moonrise, and use the local database
+alwaysApply: true
+---
+
+# Agent studio access
+
+Local database is **Prisma Postgres** (`prisma dev`), not Docker. `docker-compose.yml` is unused.
+
+## Bootstrap
+
+```bash
+npx pnpm@8.15.9 agent:ready
+npx pnpm@8.15.9 dev
+```
+
+`agent:ready` starts a detached Prisma Postgres supervisor (not `prisma dev --detach`), writes env files, pushes schema, seeds Moonrise if missing, and logs in when the API is up. `pnpm dev` includes `db:watch`, which keeps that supervisor alive without tying the database to a foreground terminal. Stop it with `pnpm db:stop`.
+
+## Login
+
+- Email: `info@dhutchinson.co.uk`
+- Password: `ProjectFloDev!`
+- Brand: Moonrise Films (default if nothing is stored)
+- Frontend: `http://localhost:3001` — `/login` prefills and auto-submits. Use `?manual=1` to skip.
+- After login go to `/inquiries`. Inject tokens with `pnpm agent:login`.
+
+## Read / write checks
+
+Use the Moonrise brand header `X-Brand-Context` from `/api/brands`. Do not point local work at the Render production database.

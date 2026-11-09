@@ -2,7 +2,7 @@
  * Film Right Panel - Tabbed sidebar for film management
  */
 import React, { useState } from "react";
-import { Box, Tabs, Tab } from "@mui/material";
+import { Box, Tabs, Tab, Typography } from "@mui/material";
 import type { Film } from "@/features/content/films/types";
 import type { TimelineLayer } from "@/features/content/films/types";
 import { type Subject, type SubjectTemplate } from '@/features/content/subjects';
@@ -25,6 +25,8 @@ interface FilmRightPanelProps {
     onAddSubject: (name: string, roleTemplateId?: number) => Promise<void>;
     onDeleteSubject: (subjectId: number) => Promise<void>;
     onSaveFilm: (name: string) => Promise<void>;
+    /** This copy must not create subjects or equipment on the library film. */
+    libraryLocked?: boolean;
 }
 
 export const FilmRightPanel: React.FC<FilmRightPanelProps> = ({
@@ -40,6 +42,7 @@ export const FilmRightPanel: React.FC<FilmRightPanelProps> = ({
     onAddSubject,
     onDeleteSubject,
     onSaveFilm,
+    libraryLocked = false,
 }) => {
     const [activeTab, setActiveTab] = useState(0);
 
@@ -65,23 +68,35 @@ export const FilmRightPanel: React.FC<FilmRightPanelProps> = ({
                     />
                 )}
                 {activeTab === 1 && (
-                    <FilmEquipmentTab
-                        filmId={filmId}
-                        packageId={packageId}
-                        onEquipmentChange={onEquipmentChange}
-                        onEquipmentAssignmentsChange={onEquipmentAssignmentsChange}
-                    />
+                    libraryLocked ? (
+                        <Typography sx={{ fontSize: '0.75rem', color: '#94a3b8', p: 1 }}>
+                            Cameras and kit for this wedding stay on the schedule.
+                        </Typography>
+                    ) : (
+                        <FilmEquipmentTab
+                            filmId={filmId}
+                            packageId={packageId}
+                            onEquipmentChange={onEquipmentChange}
+                            onEquipmentAssignmentsChange={onEquipmentAssignmentsChange}
+                        />
+                    )
                 )}
                 {activeTab === 2 && (
-                    <SubjectsTab
-                        filmId={filmId}
-                        brandId={film.brand_id}
-                        packageId={packageId}
-                        subjects={subjects}
-                        subjectTemplates={subjectTemplates}
-                        onAddSubject={onAddSubject}
-                        onDeleteSubject={onDeleteSubject}
-                    />
+                    libraryLocked ? (
+                        <Typography sx={{ fontSize: '0.75rem', color: '#94a3b8', p: 1 }}>
+                            The couple and the wedding party stay on the schedule.
+                        </Typography>
+                    ) : (
+                        <SubjectsTab
+                            filmId={filmId}
+                            brandId={film.brand_id}
+                            packageId={packageId}
+                            subjects={subjects}
+                            subjectTemplates={subjectTemplates}
+                            onAddSubject={onAddSubject}
+                            onDeleteSubject={onDeleteSubject}
+                        />
+                    )
                 )}
                 {activeTab === 3 && (
                     <FilmCrewSlotsTab

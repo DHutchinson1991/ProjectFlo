@@ -1,4 +1,5 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { InquiryTasksService } from '../../../workflow/tasks/inquiry/services/inquiry-tasks.service';
 import { EstimatesService } from '../estimates.service';
@@ -8,6 +9,8 @@ import { computeItemsTotal, computeTaxBreakdown } from '../../shared/pricing.uti
 
 @Injectable()
 export class EstimateLifecycleService {
+  private readonly logger = new Logger(EstimateLifecycleService.name);
+
   constructor(
     private prisma: PrismaService,
     private estimatesService: EstimatesService,
@@ -84,6 +87,27 @@ export class EstimateLifecycleService {
     );
 
     return this.loadEstimateResponse(id);
+  }
+
+  /** After planning settles, draft estimates on this package pick up the live total. */
+  @OnEvent('package.planning.ready')
+  async refreshDraftsForPackage(payload: { packageId: number }): Promise<void> {
+    const drafts = await this.prisma.estimates.findMany({
+      where: {
+        status: 'Draft',
+        inquiry: { selected_package_id: payload.packageId },
+      },
+      select: { id: true, inquiry_id: true },
+    });
+    for (const draft of drafts) {
+      try {
+        await this.refreshItems(draft.inquiry_id, draft.id);
+      } catch (error) {
+        this.logger.warn(
+          `Draft estimate ${draft.id} was not refreshed for package ${payload.packageId}: ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
   }
 
   /**

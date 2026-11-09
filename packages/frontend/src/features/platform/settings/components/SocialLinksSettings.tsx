@@ -221,6 +221,25 @@ export default function SocialLinksSettings() {
                 </Alert>
             )}
 
+            <Box sx={{ ...cardSx, mb: 3, maxWidth: 900, p: 2.5 }}>
+                <Typography sx={{ color: heading, fontWeight: 600, fontSize: "0.95rem", mb: 0.5 }}>Welcome copy</Typography>
+                <Typography sx={{ color: muted, fontSize: "0.68rem", mb: 2 }}>
+                    Headline, subtitle, and button on the public inquiry welcome page
+                </Typography>
+                <Stack spacing={2}>
+                    <TextField label="Headline" size="small" sx={fieldSx}
+                        value={draft.headline || ""} placeholder="Your film starts here"
+                        onChange={e => updateDraft("headline", e.target.value)} />
+                    <TextField label="Subtitle" size="small" sx={fieldSx} multiline minRows={2}
+                        value={draft.subtitle || ""}
+                        placeholder="Tell us about your day and get an instant estimate"
+                        onChange={e => updateDraft("subtitle", e.target.value)} />
+                    <TextField label="Button" size="small" sx={fieldSx}
+                        value={draft.cta_text || ""} placeholder="Get Your Estimate"
+                        onChange={e => updateDraft("cta_text", e.target.value)} />
+                </Stack>
+            </Box>
+
             {/* ── Social Proof ───────────────────────────────────────────── */}
             <Box sx={{ ...cardSx, mb: 3, maxWidth: 900, p: 2.5 }}>
                 <Typography sx={{ color: heading, fontWeight: 600, fontSize: "0.95rem", mb: 0.5 }}>Social Proof</Typography>

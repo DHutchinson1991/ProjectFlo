@@ -4,12 +4,15 @@ import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { PrismaService } from "../../platform/prisma/prisma.service";
+import { permissionNames } from "./auth.service";
+import { SessionService } from "./session.service";
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
+    private sessions: SessionService,
   ) {
     const secret = configService.get<string>("JWT_SECRET");
     if (!secret) {
@@ -25,30 +28,48 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   // This method is called by Passport after it successfully validates the token.
   // The return value is what NestJS attaches to the `request.user` object.
-  async validate(payload: { sub: number; email: string; role: string }) {
-    // Fetch the full user information from the database
+  async validate(payload: { sub: number; email: string; role: string; sid?: number }) {
+    if (typeof payload.sid !== "number") return null;
+    try {
+      await this.sessions.assertActive(payload.sid);
+    } catch {
+      return null;
+    }
+
     const crew = await this.prisma.crew.findUnique({
       where: { id: payload.sub },
       include: {
         contact: {
           include: {
-            user_account: { include: { system_role: true } },
+            user_account: {
+              include: {
+                system_role: { include: { role_permissions: { include: { permission: true } } } },
+              },
+            },
           },
         },
       },
     });
 
-    if (!crew) {
+    const account = crew?.contact.user_account;
+    if (!crew || !account || account.archived_at || account.invite_pending) {
       return null;
     }
 
+    const role = account.system_role;
     return {
       id: crew.id,
       userId: crew.id,
+      accountId: account.id,
+      sessionId: payload.sid,
       email: crew.contact.email,
       first_name: crew.contact.first_name,
       last_name: crew.contact.last_name,
-      roles: [crew.contact.user_account?.system_role?.name || "User"],
+      phone_number: crew.contact.phone_number,
+      roles: [role?.name || "User"],
+      permissions: permissionNames(role),
+      email_alerts: account.email_alerts,
+      weekly_digest: account.weekly_digest,
     };
   }
 }

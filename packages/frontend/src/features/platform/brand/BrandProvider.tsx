@@ -14,10 +14,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/platform/auth";
 import { brandsApi } from "@/features/platform/brand/api";
 import {
+    readStoredBrandId,
+    resolveActiveBrand,
+} from "@/features/platform/brand/resolve-brand";
+import {
     Brand,
     BrandMember,
     BrandContextType,
 } from "@/features/platform/brand/types";
+import { setBrandId } from "@/shared/api/client";
 
 const BrandContext = createContext<BrandContextType | undefined>(undefined);
 
@@ -31,16 +36,6 @@ export function useBrand() {
 
 interface BrandProviderProps {
     children: ReactNode;
-}
-
-const BRAND_STORAGE_KEY = "projectflo_current_brand";
-
-function getStoredBrandId(): number | null {
-    if (typeof window === "undefined") return null;
-    const raw = localStorage.getItem(BRAND_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = Number.parseInt(raw, 10);
-    return Number.isNaN(parsed) ? null : parsed;
 }
 
 export function BrandProvider({ children }: BrandProviderProps) {
@@ -63,7 +58,7 @@ export function BrandProvider({ children }: BrandProviderProps) {
         brandRef.current = brand;
         setCurrentBrand(brand);
         if (brand) {
-            localStorage.setItem(BRAND_STORAGE_KEY, brand.id.toString());
+            setBrandId(brand.id);
         }
     }, []);
 
@@ -89,8 +84,8 @@ export function BrandProvider({ children }: BrandProviderProps) {
 
     // Memoize so a new array ref is only created when the underlying IDs change
     const availableBrands = useMemo(
-        () => BrandMembers.map((ub) => ub.brand),
-        [BrandMembers.map((ub) => ub.brand?.id).join(',')]
+        () => BrandMembers.flatMap((member) => (member.brand ? [member.brand] : [])),
+        [BrandMembers.map((member) => member.brand?.id).join(",")]
     );
 
     // Track whether we have already resolved the initial brand
@@ -113,21 +108,7 @@ export function BrandProvider({ children }: BrandProviderProps) {
             }
         }
 
-        // Try stored preference
-        const storedBrandId = localStorage.getItem(BRAND_STORAGE_KEY);
-        if (storedBrandId) {
-            const storedBrand = availableBrands.find(
-                (brand) => brand.id === parseInt(storedBrandId, 10)
-            );
-            if (storedBrand) {
-                updateBrand(storedBrand);
-                brandResolved.current = true;
-                return;
-            }
-        }
-
-        // Fallback to first available
-        updateBrand(availableBrands[0]);
+        updateBrand(resolveActiveBrand(availableBrands, readStoredBrandId()));
         brandResolved.current = true;
     }, [isAuthenticated, user, availableBrands, updateBrand]);
 

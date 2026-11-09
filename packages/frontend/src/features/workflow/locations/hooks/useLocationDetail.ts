@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { locationsApi } from '../api';
-import type { LocationsLibrary } from '../types';
+import type { LocationsLibrary, LocationSpace } from '../types';
 
 export const locationDetailKeys = {
     detail: (id: number) => ['locations', 'detail', id] as const,
@@ -39,6 +39,26 @@ export function useLocationDetail(locationId: number) {
         },
     });
 
+    const invalidateLocation = () =>
+        queryClient.invalidateQueries({ queryKey: locationDetailKeys.detail(locationId) });
+
+    const createSpaceMutation = useMutation({
+        mutationFn: (payload: Parameters<typeof locationsApi.spaces.create>[1]) =>
+            locationsApi.spaces.create(locationId, payload),
+        onSuccess: invalidateLocation,
+    });
+
+    const updateSpaceMutation = useMutation({
+        mutationFn: ({ spaceId, payload }: { spaceId: number; payload: Partial<LocationSpace> }) =>
+            locationsApi.spaces.update(spaceId, payload),
+        onSuccess: invalidateLocation,
+    });
+
+    const deleteSpaceMutation = useMutation({
+        mutationFn: (spaceId: number) => locationsApi.spaces.delete(spaceId),
+        onSuccess: invalidateLocation,
+    });
+
     const handleSaveLocation = (overrideForm?: Partial<LocationsLibrary>) => {
         updateMutation.mutate(overrideForm ?? locationForm);
     };
@@ -58,5 +78,11 @@ export function useLocationDetail(locationId: number) {
         snackbarOpen,
         setSnackbarOpen,
         handleSaveLocation,
+        createSpace: (payload: Parameters<typeof locationsApi.spaces.create>[1]) =>
+            createSpaceMutation.mutateAsync(payload),
+        updateSpace: (spaceId: number, payload: Partial<LocationSpace>) =>
+            updateSpaceMutation.mutateAsync({ spaceId, payload }),
+        deleteSpace: (spaceId: number) => deleteSpaceMutation.mutateAsync(spaceId),
+        spaceSaving: createSpaceMutation.isPending || updateSpaceMutation.isPending || deleteSpaceMutation.isPending,
     };
 }

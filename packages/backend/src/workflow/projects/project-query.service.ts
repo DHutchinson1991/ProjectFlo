@@ -103,6 +103,13 @@ export class ProjectQueryService {
                         id: true,
                         title: true,
                         status: true,
+                        version: true,
+                        sent_at: true,
+                        share_token: true,
+                        client_response: true,
+                        client_response_at: true,
+                        viewed_at: true,
+                        view_count: true,
                         created_at: true,
                         updated_at: true,
                     },
@@ -132,6 +139,7 @@ export class ProjectQueryService {
                         issue_date: true,
                         expiry_date: true,
                         is_primary: true,
+                        schedule_template_id: true,
                     },
                 },
                 quotes: {
@@ -146,6 +154,8 @@ export class ProjectQueryService {
                         total_amount: true,
                         issue_date: true,
                         expiry_date: true,
+                        created_at: true,
+                        schedule_template_id: true,
                     },
                 },
                 documents: {
@@ -200,6 +210,20 @@ export class ProjectQueryService {
                                 id: true,
                                 name: true,
                                 display_name: true,
+                            },
+                        },
+                    },
+                },
+                project_tasks: {
+                    where: { is_active: true },
+                    orderBy: [{ phase: 'asc' }, { order_index: 'asc' }],
+                    include: {
+                        assigned_to: {
+                            select: {
+                                id: true,
+                                contact: {
+                                    select: { first_name: true, last_name: true },
+                                },
                             },
                         },
                     },

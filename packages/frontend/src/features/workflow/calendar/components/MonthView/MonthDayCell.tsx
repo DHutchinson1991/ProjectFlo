@@ -13,21 +13,38 @@ interface MonthDayCellProps {
     onDateClick: (date: Date) => void;
     onEventClick: (event: CalendarEvent) => void;
     onTaskClick: (task: CalendarTask) => void;
+    onEventDrop: (eventId: string, day: Date) => void;
     onMouseEnter: (day: Date, e: React.MouseEvent<HTMLElement>) => void;
     onMouseLeave: () => void;
 }
 
 const MonthDayCell: React.FC<MonthDayCellProps> = ({
     day, isCurrentMonth, dayEvents, dayTasks, moreCount,
-    onDateClick, onEventClick, onTaskClick, onMouseEnter, onMouseLeave,
+    onDateClick, onEventClick, onTaskClick, onEventDrop, onMouseEnter, onMouseLeave,
 }) => {
     const isTodayDate = isToday(day);
     const totalItems = dayEvents.length + dayTasks.length;
 
     return (
         <Box
+            role="gridcell"
+            aria-label={`${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`}
             onMouseEnter={(e) => onMouseEnter(day, e)}
             onMouseLeave={onMouseLeave}
+            onDragOver={(e) => {
+                const types = Array.from(e.dataTransfer.types);
+                if (types.includes('text/calendar-event') || types.includes('text/plain')) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                }
+            }}
+            onDrop={(e) => {
+                const eventId = e.dataTransfer.getData('text/calendar-event') || e.dataTransfer.getData('text/plain');
+                if (!eventId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onEventDrop(eventId, day);
+            }}
             onClick={() => onDateClick(day)}
             sx={{
                 position: 'relative', cursor: 'pointer', borderRadius: 3, overflow: 'hidden',
@@ -79,13 +96,24 @@ const MonthDayCell: React.FC<MonthDayCellProps> = ({
             {/* Events */}
             <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0.5, minHeight: 0, overflow: 'hidden' }}>
                 {dayEvents.map(event => (
-                    <Box key={event.id} onClick={(e) => { e.stopPropagation(); onEventClick(event); }}
+                    <Box key={event.id}
+                        role="button"
+                        aria-label={event.location ? `${event.title}, ${event.location}` : event.meetingUrl ? `${event.title}, ${event.meetingUrl}` : event.title}
+                        tabIndex={0}
+                        draggable
+                        onDragStart={(e) => {
+                            e.stopPropagation();
+                            e.dataTransfer.setData('text/calendar-event', event.id);
+                            e.dataTransfer.setData('text/plain', event.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onClick={(e) => { e.stopPropagation(); onEventClick(event); }}
                         sx={{
-                            height: 20, borderRadius: 2,
+                            minHeight: event.location || event.meetingUrl ? 32 : 20, borderRadius: 2,
                             background: `linear-gradient(135deg, ${getEventColor(event.type)}CC 0%, ${getEventColor(event.type)}99 50%, ${getEventColor(event.type)}BB 100%)`,
-                            cursor: 'pointer', opacity: isCurrentMonth ? 1 : 0.6,
+                            opacity: isCurrentMonth ? 1 : 0.6,
                             transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                            overflow: 'hidden', display: 'flex', alignItems: 'center', px: 1.5, position: 'relative',
+                            overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', px: 1, py: 0.25, position: 'relative', cursor: 'grab',
                             backdropFilter: 'blur(6px) saturate(1.1)',
                             border: `1px solid ${getEventColor(event.type)}55`,
                             boxShadow: '0 3px 8px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.08)',
@@ -112,6 +140,15 @@ const MonthDayCell: React.FC<MonthDayCellProps> = ({
                         }}>
                             {event.title}
                         </Typography>
+                        {(event.location || event.meetingUrl) && (
+                            <Typography variant="caption" sx={{
+                                fontSize: '0.6rem', fontWeight: 500, color: 'rgba(255,255,255,0.9)',
+                                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                width: '100%', position: 'relative', zIndex: 1,
+                            }}>
+                                {event.status === 'tentative' ? 'Hold · ' : ''}{event.location || event.meetingUrl}
+                            </Typography>
+                        )}
                     </Box>
                 ))}
 
@@ -151,27 +188,39 @@ const MonthDayCell: React.FC<MonthDayCellProps> = ({
 
             {/* Task checkboxes */}
             {dayTasks.length > 0 && (
-                <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap', mt: 1, pt: 0.75, borderTop: '1px solid rgba(74,144,226,0.3)' }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, mt: 0.75, pt: 0.5, borderTop: '1px solid rgba(74,144,226,0.3)' }}>
                     {dayTasks.map(task => (
-                        <Box key={task.id}
+                        <Box
+                            key={task.id}
+                            component="button"
+                            type="button"
+                            aria-label={`${task.completed ? 'Reopen' : 'Complete'} ${task.title}`}
                             onClick={(e) => { e.stopPropagation(); onTaskClick(task); }}
                             sx={{
-                                width: 12, height: 12, borderRadius: 2,
+                                display: 'flex', alignItems: 'center', gap: 0.5, width: '100%',
+                                border: 'none', background: 'transparent', p: 0, textAlign: 'left',
+                                cursor: 'pointer', opacity: isCurrentMonth ? 1 : 0.6, color: 'inherit',
+                            }}
+                        >
+                            <Box sx={{
+                                width: 12, height: 12, borderRadius: 2, flexShrink: 0,
                                 border: task.completed ? 'none'
                                     : task.priority === 'high' ? '2px solid #ff4757'
                                     : task.priority === 'medium' ? '2px solid #ffa502' : '2px solid #95a5a6',
                                 background: task.completed ? 'linear-gradient(135deg, #2ed573 0%, #26d467 100%)' : 'transparent',
-                                cursor: 'pointer', opacity: isCurrentMonth ? 1 : 0.6,
-                                transition: 'all 0.2s ease', position: 'relative',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                '&:hover': { transform: 'scale(1.2)', zIndex: 5 },
                                 '&::after': task.completed ? {
                                     content: '"✓"', color: '#ffffff', fontSize: '8px', fontWeight: 'bold',
-                                    textShadow: '0 1px 2px rgba(0,0,0,0.4)',
                                 } : {},
-                            }}
-                            title={`${task.title}${task.dueDate ? ` (Due: ${task.dueDate.toLocaleDateString()})` : ''} - ${task.completed ? 'Completed' : 'Pending'}`}
-                        />
+                            }} />
+                            <Typography variant="caption" sx={{
+                                fontSize: '0.6rem', color: '#e2e8f0',
+                                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                textDecoration: task.completed ? 'line-through' : 'none',
+                            }}>
+                                {task.title}
+                            </Typography>
+                        </Box>
                     ))}
                 </Box>
             )}

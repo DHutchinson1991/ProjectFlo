@@ -18,6 +18,7 @@ import {
     Share as ShareIcon,
     Language as PortalIcon,
     Gavel as ContractsIcon,
+    Description as ProposalIcon,
 } from "@mui/icons-material";
 import ProfileSettings from "../components/ProfileSettings";
 import CompanySettings from "../components/CompanySettings";
@@ -28,7 +29,21 @@ import { MeetingsSettings } from "../components/MeetingsSettings";
 import ClientPortalSettings from "../components/ClientPortalSettings";
 import SocialLinksSettings from "../components/SocialLinksSettings";
 import ContractSettings from "@/features/finance/contracts/components/ContractSettings";
+import ProposalSettings from "../components/ProposalSettings";
 import { TabPanel } from "../components/SettingsHelpers";
+import { useAuth } from "@/features/platform/auth";
+
+const SECTION_PERMISSION: Record<string, string> = {
+    Brand: "manage_brand",
+    "Payment Details": "manage_settings",
+    Meetings: "manage_settings",
+    "Social Links": "manage_settings",
+    "Client Portal": "manage_settings",
+    Proposals: "manage_settings",
+    Contracts: "manage_settings",
+    Roles: "manage_users",
+    Users: "manage_users",
+};
 
 interface SettingsSection {
     label: string;
@@ -61,6 +76,12 @@ const settingsSections: SettingsSection[] = [
         group: "Configuration",
     },
     {
+        label: "Proposals",
+        icon: <ProposalIcon />,
+        component: <ProposalSettings />,
+        group: "Configuration",
+    },
+    {
         label: "Contracts",
         icon: <ContractsIcon />,
         component: <ContractSettings />,
@@ -73,7 +94,16 @@ const settingsSections: SettingsSection[] = [
 // ---------------------------------------------------------------------------
 
 export function SettingsScreen() {
+    const { user } = useAuth();
     const [activeTab, setActiveTab] = useState(0);
+    const permissions = user?.permissions ?? [];
+    const isGlobalAdmin = user?.roles?.includes("Global Admin") ?? false;
+    const visibleSections = settingsSections.filter((section) => {
+        const required = SECTION_PERMISSION[section.label];
+        if (!required || isGlobalAdmin) return true;
+        return permissions.includes(required);
+    });
+    const tab = Math.min(activeTab, Math.max(visibleSections.length - 1, 0));
 
     return (
         <Box>
@@ -91,23 +121,24 @@ export function SettingsScreen() {
             <Box
                 sx={{
                     display: "flex",
+                    flexDirection: { xs: "column", md: "row" },
                     gap: 3,
-                    minHeight: "calc(100vh - 220px)",
+                    minHeight: { md: "calc(100vh - 220px)" },
                 }}
             >
                 {/* Left — vertical tab navigation */}
                 <Paper
                     variant="outlined"
                     sx={{
-                        width: 220,
+                        width: { xs: "100%", md: 220 },
                         flexShrink: 0,
                         borderRadius: 2,
                         overflow: "hidden",
                     }}
                 >
                     <Box sx={{ py: 0.5 }}>
-                        {settingsSections.map((section, idx) => {
-                            const prevGroup = idx > 0 ? settingsSections[idx - 1].group : null;
+                        {visibleSections.map((section, idx) => {
+                            const prevGroup = idx > 0 ? visibleSections[idx - 1].group : null;
                             const showGroupHeader = section.group !== prevGroup;
                             return (
                                 <React.Fragment key={section.label}>
@@ -142,23 +173,23 @@ export function SettingsScreen() {
                                             px: 2,
                                             py: 1.25,
                                             border: "none",
-                                            background: activeTab === idx
+                                            background: tab === idx
                                                 ? (theme) => alpha(theme.palette.primary.main, 0.08)
                                                 : "transparent",
-                                            color: activeTab === idx ? "primary.main" : "text.secondary",
-                                            fontWeight: activeTab === idx ? 600 : 500,
+                                            color: tab === idx ? "primary.main" : "text.secondary",
+                                            fontWeight: tab === idx ? 600 : 500,
                                             fontSize: "0.875rem",
                                             fontFamily: "inherit",
                                             cursor: "pointer",
                                             textAlign: "left",
-                                            borderLeft: activeTab === idx ? "2px solid" : "2px solid transparent",
-                                            borderColor: activeTab === idx ? "primary.main" : "transparent",
+                                            borderLeft: tab === idx ? "2px solid" : "2px solid transparent",
+                                            borderColor: tab === idx ? "primary.main" : "transparent",
                                             "&:hover": {
                                                 background: (theme) => alpha(theme.palette.primary.main, 0.04),
                                             },
                                             "& svg": {
                                                 fontSize: 20,
-                                                opacity: activeTab === idx ? 1 : 0.7,
+                                                opacity: tab === idx ? 1 : 0.7,
                                             },
                                         }}
                                     >
@@ -181,8 +212,8 @@ export function SettingsScreen() {
                         overflow: "auto",
                     }}
                 >
-                    {settingsSections.map((section, idx) => (
-                        <TabPanel key={section.label} value={activeTab} index={idx}>
+                    {visibleSections.map((section, idx) => (
+                        <TabPanel key={section.label} value={tab} index={idx}>
                             {section.component}
                         </TabPanel>
                     ))}

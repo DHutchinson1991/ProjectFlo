@@ -18,6 +18,15 @@ export const getBrandId = (): string | null => {
   return localStorage.getItem(BRAND_STORAGE_KEY);
 };
 
+export const setBrandId = (brandId: number | null): void => {
+  if (typeof window === "undefined") return;
+  if (brandId == null) {
+    localStorage.removeItem(BRAND_STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(BRAND_STORAGE_KEY, String(brandId));
+};
+
 export const buildAuthHeaders = (
   includeContentType = true,
   options?: ApiClientOptions,
@@ -51,8 +60,10 @@ const parseResponse = async <T>(response: Response): Promise<T> => {
   }
 
   const contentType = response.headers.get("content-type");
-  if (contentType && contentType.includes("application/json")) {
-    return response.json();
+  if (!contentType || contentType.includes("application/json")) {
+    const text = await response.text();
+    if (!text) return {} as T;
+    return JSON.parse(text) as T;
   }
 
   return {} as T;

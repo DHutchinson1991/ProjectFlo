@@ -6,6 +6,7 @@ import { CheckCircle, EmailOutlined, Phone, OpenInNew } from '@mui/icons-materia
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
 import { getDisplayEmail } from '../../lib';
+import { readBookerName, readInquiryStatusLabel } from '../../mappers/command-center-facts';
 import type { ContactInfoProps } from './types';
 
 export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnackbar }: ContactInfoProps) {
@@ -53,10 +54,7 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
 
     const displayEmail = getDisplayEmail(inquiry.contact?.email);
     const phone = inquiry.contact?.phone_number;
-    const fullName =
-        inquiry.contact?.first_name || inquiry.contact?.last_name
-            ? `${inquiry.contact?.first_name || ''} ${inquiry.contact?.last_name || ''}`.trim()
-            : null;
+    const fullName = readBookerName(inquiry.contact) || null;
     const initials = fullName
         ? fullName.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
         : '?';
@@ -188,7 +186,9 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                             <Typography sx={{ fontWeight: 800, color: '#f1f5f9', fontSize: '1.05rem', lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>
                                 {fullName || 'Add name'}
                             </Typography>
-                            <Typography sx={{ fontSize: '0.58rem', color: '#64748b', letterSpacing: '0.04em', fontWeight: 600 }}>INQUIRY</Typography>
+                            <Typography sx={{ fontSize: '0.58rem', color: '#64748b', letterSpacing: '0.04em', fontWeight: 600 }}>
+                                {readInquiryStatusLabel(inquiry.status)}
+                            </Typography>
                         </Box>
                     )}
                 </Box>

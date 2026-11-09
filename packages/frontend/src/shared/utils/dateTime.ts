@@ -36,9 +36,10 @@ export const parsePreferredTime = (time?: string): string | null => {
 };
 
 /** Relative time string ("2h ago", "3d ago", "just now"). */
-export function timeAgo(date: Date): string {
+export function timeAgo(date: Date | string): string {
     const now = new Date();
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    const value = date instanceof Date ? date : new Date(date);
+    const seconds = Math.floor((now.getTime() - value.getTime()) / 1000);
     if (seconds < 60) return 'just now';
     const minutes = Math.floor(seconds / 60);
     if (minutes < 60) return `${minutes}m ago`;
@@ -46,7 +47,7 @@ export function timeAgo(date: Date): string {
     if (hours < 24) return `${hours}h ago`;
     const days = Math.floor(hours / 24);
     if (days < 30) return `${days}d ago`;
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return value.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /** Format seconds → human-readable duration ("2m 30s", "1h 15m"). */

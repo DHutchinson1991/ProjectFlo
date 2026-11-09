@@ -78,19 +78,22 @@ export function createSettingsApi(client: ApiClient) {
 export function createPlatformRolesApi(client: ApiClient) {
   return {
     getAll: () =>
-      client.get<Role[]>('/api/roles', { skipBrandContext: true }),
+      client.get<Role[]>('/api/roles'),
 
     getById: (id: number) =>
-      client.get<Role>(`/api/roles/${id}`, { skipBrandContext: true }),
+      client.get<Role>(`/api/roles/${id}`),
 
-    create: (data: { name: string; description?: string }) =>
-      client.post<Role>('/api/roles', data, { skipBrandContext: true }),
+    create: (data: { name: string; description?: string; permissions?: string[] }) =>
+      client.post<Role>('/api/roles', data),
 
-    update: (id: number, data: { name?: string; description?: string }) =>
-      client.patch<Role>(`/api/roles/${id}`, data, { skipBrandContext: true }),
+    update: (id: number, data: { name?: string; description?: string; permissions?: string[] }) =>
+      client.patch<Role>(`/api/roles/${id}`, data),
 
     delete: (id: number) =>
-      client.delete<void>(`/api/roles/${id}`, { skipBrandContext: true }),
+      client.delete<void>(`/api/roles/${id}`),
+
+    invite: (brandId: number, data: { email: string; first_name: string; last_name?: string; role_id: number }) =>
+      client.post<{ invited: boolean; acceptUrl?: string }>(`/api/brands/${brandId}/invites`, data, { skipBrandContext: true }),
   };
 }
 

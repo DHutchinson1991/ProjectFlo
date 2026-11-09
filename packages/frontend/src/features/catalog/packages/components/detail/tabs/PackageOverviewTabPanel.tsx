@@ -53,6 +53,8 @@ interface PackageOverviewTabPanelProps {
     taskPreview: TaskAutoGenerationPreview | null;
     currency: string;
     taxRate?: number;
+    deliverablesCost?: number;
+    deliverableNames?: string[];
     onNavigate: (target: PackageOverviewActionTarget) => void;
 }
 
@@ -128,6 +130,8 @@ export function PackageOverviewTabPanel({
     taskPreview,
     currency,
     taxRate = 0,
+    deliverablesCost = 0,
+    deliverableNames = [],
     onNavigate,
 }: PackageOverviewTabPanelProps) {
     const overview = useMemo(
@@ -142,10 +146,14 @@ export function PackageOverviewTabPanel({
             unmannedEquipment,
             films,
             taskPreview,
+            deliverablesCost,
+            deliverableNames,
         }),
         [
             PackageCrewSlots,
             allEquipment,
+            deliverableNames,
+            deliverablesCost,
             films,
             formData,
             packageActivities,
@@ -159,18 +167,8 @@ export function PackageOverviewTabPanel({
 
     const { data: paymentTemplates = [] } = usePaymentScheduleTemplates();
 
-    const totalCost = overview.totals.crewCost + overview.totals.equipmentCost;
     const packagePrice = overview.totals.packagePrice;
-    const displayPrice = resolvePackageDisplayPrice(
-        packagePrice,
-        overview.totals.crewCost,
-        overview.totals.equipmentCost,
-        taxRate,
-        formData._totalCost,
-        formData._tax?.totalWithTax,
-    );
-    const profit = packagePrice - totalCost;
-    const marginPct = packagePrice > 0 ? Math.round((profit / packagePrice) * 100) : null;
+    const displayPrice = resolvePackageDisplayPrice(packagePrice, taxRate);
 
     const description = formData.description ?? '';
     const narrativeDetail = formData.contents?.narrative_detail ?? '';
@@ -387,7 +385,13 @@ export function PackageOverviewTabPanel({
                             {overview.assetOverview.coverageHours ? (
                                 <HeroStat icon={<ScheduleRoundedIcon />} value={`${overview.assetOverview.coverageHours}h`} label="On-site" accent="#34d399" large />
                             ) : null}
-                            <HeroStat icon={<VideocamRoundedIcon />} value={String(overview.assetOverview.crewSlots)} label="Crew slots" accent="#60a5fa" large />
+                            <HeroStat
+                                icon={<VideocamRoundedIcon />}
+                                value={String(overview.assetOverview.crewSlots)}
+                                label={overview.assetOverview.missingRateCount > 0 ? 'Missing rate' : 'Crew slots'}
+                                accent="#60a5fa"
+                                large
+                            />
                             <HeroStat icon={<Inventory2RoundedIcon />} value={String(overview.assetOverview.equipmentItems)} label="Kit items" accent="#a78bfa" large />
                         </Box>
 
@@ -590,16 +594,6 @@ export function PackageOverviewTabPanel({
                             )}
                         </Box>
 
-                        {packagePrice > 0 ? (
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 1, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                                <Typography sx={{ color: '#94a3b8', fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                                    Content total
-                                </Typography>
-                                <Typography sx={{ color: '#f1f5f9', fontSize: '0.92rem', fontWeight: 850, fontFamily: 'monospace' }}>
-                                    {formatCurrency(packagePrice, currency)}
-                                </Typography>
-                            </Box>
-                        ) : null}
                     </Stack>
                 </OverviewColumn>
 
@@ -681,17 +675,11 @@ export function PackageOverviewTabPanel({
                         </Box>
 
                         <Stack spacing={0.5}>
-                            <PriceRow label="Crew cost" value={formatCurrency(overview.totals.crewCost, currency)} />
-                            <PriceRow label="Equipment cost" value={formatCurrency(overview.totals.equipmentCost, currency)} />
-                            <PriceRow label="Cost base" value={formatCurrency(totalCost, currency)} strong />
-                            {packagePrice > 0 ? (
-                                <PriceRow
-                                    label={`Projected profit${marginPct !== null ? ` (${marginPct}% margin)` : ''}`}
-                                    value={formatCurrency(profit, currency)}
-                                    strong
-                                    valueColor={profit >= 0 ? '#34d399' : '#f87171'}
-                                />
-                            ) : null}
+                            <PriceRow label="Crew" value={formatCurrency(overview.totals.crewCost, currency)} />
+                            <PriceRow label="Equipment" value={formatCurrency(overview.totals.equipmentCost, currency)} />
+                            <PriceRow label="Tasks" value={formatCurrency(overview.totals.taskCost, currency)} />
+                            <PriceRow label="Deliverables" value={formatCurrency(overview.totals.deliverablesCost, currency)} />
+                            <PriceRow label="Pre-tax total" value={formatCurrency(packagePrice, currency)} strong />
                         </Stack>
 
                         <CostSplitBar crewCost={overview.totals.crewCost} equipmentCost={overview.totals.equipmentCost} />

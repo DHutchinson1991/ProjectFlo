@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import {
     Box,
     Typography,
@@ -22,6 +23,8 @@ import {
     Tooltip,
     Collapse,
     Snackbar,
+    Switch,
+    FormControlLabel,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import {
@@ -35,11 +38,22 @@ import {
     ShieldOutlined as ShieldOutlinedIcon,
     EmailOutlined as EmailOutlinedIcon,
 } from "@mui/icons-material";
-import { userAccountsApi } from "@/features/workflow/crew/api";
-import { contactsApi } from "@/features/workflow/clients/api";
-import type { Crew, UpdateCrewDto, UpdateContactDto } from "@/shared/types/users";
+import { authApi, useAuth } from "@/features/platform/auth";
 import { getUserInitials, getUserDisplayName } from "@/shared/types/user-mappers";
-import { useAuth } from "@/features/platform/auth";
+
+const ALERT_ROLES = ["Owner", "Admin", "Global Admin"];
+
+function readApiMessage(error: unknown, fallback: string): string {
+    if (!(error instanceof Error) || !error.message) return fallback;
+    try {
+        const parsed = JSON.parse(error.message) as { message?: string | string[] };
+        if (Array.isArray(parsed.message)) return parsed.message.join(" ");
+        if (typeof parsed.message === "string" && parsed.message) return parsed.message;
+    } catch {
+        // The client already threw a plain message.
+    }
+    return error.message || fallback;
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -56,12 +70,21 @@ interface EditFormData {
 // ProfileSettings
 // ---------------------------------------------------------------------------
 
-export default function ProfileSettings() {
-    const { user: authUser, refreshAuth } = useAuth();
+type StudioSession = {
+    id: number;
+    user_agent: string | null;
+    ip: string | null;
+    last_used_at: string;
+    current: boolean;
+};
 
-    const [crew, setCrew] = useState<Crew | null>(null);
+export default function ProfileSettings() {
+    const { user: authUser, refreshAuth, logout } = useAuth();
+    const router = useRouter();
+
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [roleName, setRoleName] = useState("");
 
     // Form state — always-editable, single save
     const [editFormData, setEditFormData] = useState<EditFormData>({});
@@ -71,11 +94,16 @@ export default function ProfileSettings() {
 
     // Password change
     const [changePasswordDialog, setChangePasswordDialog] = useState(false);
+    const [sessions, setSessions] = useState<StudioSession[]>([]);
+    const [emailAlerts, setEmailAlerts] = useState(true);
+    const [weeklyDigest, setWeeklyDigest] = useState(false);
     const [passwordForm, setPasswordForm] = useState({
         currentPassword: "",
         newPassword: "",
         confirmPassword: "",
     });
+    const [passwordSaving, setPasswordSaving] = useState(false);
+    const [passwordError, setPasswordError] = useState<string | null>(null);
 
     // Track unsaved changes
     const hasChanges = JSON.stringify(editFormData) !== JSON.stringify(originalData);
@@ -87,16 +115,23 @@ export default function ProfileSettings() {
         try {
             setLoading(true);
             setLoadError(null);
-            const data = await userAccountsApi.getById(authUser.id);
-            setCrew(data);
+            const data = await authApi.getProfile();
+            setRoleName(data.roles?.[0] || "");
+            setEmailAlerts(data.email_alerts !== false);
+            setWeeklyDigest(data.weekly_digest === true);
             const formValues: EditFormData = {
-                first_name: data.contact?.first_name ?? "",
-                last_name: data.contact?.last_name ?? "",
-                email: data.contact?.email ?? "",
-                phone_number: data.contact?.phone_number ?? "",
+                first_name: data.first_name ?? "",
+                last_name: data.last_name ?? "",
+                email: data.email ?? "",
+                phone_number: data.phone_number ?? "",
             };
             setEditFormData(formValues);
             setOriginalData(formValues);
+            try {
+                setSessions(await authApi.sessions());
+            } catch {
+                setSessions([]);
+            }
         } catch {
             setLoadError("Failed to load your profile.");
         } finally {
@@ -115,44 +150,60 @@ export default function ProfileSettings() {
     };
 
     const handleSave = async () => {
-        if (!crew) return;
         try {
             setSaving(true);
-
-            const crewData: UpdateCrewDto = {};
-            if (editFormData.first_name !== undefined) crewData.first_name = editFormData.first_name;
-            if (editFormData.last_name !== undefined) crewData.last_name = editFormData.last_name;
-            if (editFormData.email !== undefined) crewData.email = editFormData.email;
-
-            await userAccountsApi.update(crew.id, crewData);
-
-            if (editFormData.phone_number !== undefined) {
-                const contactData: UpdateContactDto = { phone_number: editFormData.phone_number };
-                await contactsApi.update(crew.contact_id, contactData);
-            }
-
-            setCrew((prev) =>
-                prev
-                    ? {
-                          ...prev,
-                          contact: {
-                              ...prev.contact!,
-                              first_name: editFormData.first_name || prev.contact?.first_name || "",
-                              last_name: editFormData.last_name || prev.contact?.last_name || "",
-                              email: editFormData.email || prev.contact?.email || "",
-                              phone_number: editFormData.phone_number || prev.contact?.phone_number || "",
-                          },
-                      }
-                    : null,
-            );
-
-            setOriginalData({ ...editFormData });
-            try { await refreshAuth(); } catch { /* non-critical */ }
+            const updated = await authApi.updateProfile({
+                first_name: editFormData.first_name ?? "",
+                last_name: editFormData.last_name ?? "",
+                email: editFormData.email ?? "",
+                phone_number: editFormData.phone_number ?? "",
+            });
+            const next: EditFormData = {
+                first_name: updated.first_name ?? "",
+                last_name: updated.last_name ?? "",
+                email: updated.email ?? "",
+                phone_number: updated.phone_number ?? "",
+            };
+            setEditFormData(next);
+            setOriginalData(next);
+            if (updated.roles?.[0]) setRoleName(updated.roles[0]);
+            try { await refreshAuth(); } catch { /* header refresh is best-effort */ }
             setSnackbar({ open: true, message: 'Profile updated successfully!', severity: 'success' });
-        } catch {
-            setSnackbar({ open: true, message: 'Failed to save profile.', severity: 'error' });
+        } catch (error) {
+            setSnackbar({ open: true, message: readApiMessage(error, 'Failed to save profile.'), severity: 'error' });
         } finally {
             setSaving(false);
+        }
+    };
+
+    const openPasswordDialog = () => {
+        setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+        setPasswordError(null);
+        setChangePasswordDialog(true);
+    };
+
+    const handlePasswordSave = async () => {
+        if (passwordForm.newPassword.length < 8) {
+            setPasswordError("Choose a password with at least 8 characters.");
+            return;
+        }
+        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            setPasswordError("New password and confirmation do not match.");
+            return;
+        }
+        try {
+            setPasswordSaving(true);
+            setPasswordError(null);
+            await authApi.changePassword({
+                currentPassword: passwordForm.currentPassword,
+                newPassword: passwordForm.newPassword,
+            });
+            await logout();
+            router.push("/login");
+        } catch (error) {
+            setPasswordError(readApiMessage(error, "Could not update the password."));
+        } finally {
+            setPasswordSaving(false);
         }
     };
 
@@ -170,13 +221,19 @@ export default function ProfileSettings() {
         );
     }
 
-    if (loadError || !crew) {
+    if (loadError) {
         return (
             <Alert severity="error" sx={{ mb: 2 }}>
-                {loadError || "Unable to load profile."}
+                {loadError}
             </Alert>
         );
     }
+
+    const displayUser = {
+        first_name: editFormData.first_name,
+        last_name: editFormData.last_name,
+        email: editFormData.email,
+    };
 
     return (
         <>
@@ -209,7 +266,7 @@ export default function ProfileSettings() {
                             borderColor: (theme) => alpha(theme.palette.primary.main, 0.3),
                         }}
                     >
-                        {getUserInitials(crew)}
+                        {getUserInitials(displayUser)}
                     </Avatar>
                     <Tooltip title="Change photo" arrow>
                         <IconButton
@@ -234,10 +291,10 @@ export default function ProfileSettings() {
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.25 }}>
                         <Typography variant="h6" fontWeight={700} sx={{ fontSize: "1.1rem" }}>
-                            {getUserDisplayName(crew)}
+                            {getUserDisplayName(displayUser)}
                         </Typography>
                         <Chip
-                            label={crew.role?.name || authUser?.roles?.[0] || "No Role"}
+                            label={roleName || authUser?.roles?.[0] || "No Role"}
                             size="small"
                             sx={{
                                 fontWeight: 600,
@@ -249,7 +306,7 @@ export default function ProfileSettings() {
                         />
                     </Box>
                     <Typography variant="body2" color="text.secondary">
-                        {crew.contact?.email}
+                        {editFormData.email}
                     </Typography>
                 </Box>
 
@@ -289,7 +346,7 @@ export default function ProfileSettings() {
             {/* ─── Two-column layout ─── */}
             <Grid container spacing={3}>
                 {/* LEFT COLUMN — form sections */}
-                <Grid item xs={12} md={8}>
+                <Grid item xs={12}>
                     {/* Personal Information */}
                     <Box sx={{ mb: 3.5 }}>
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
@@ -394,7 +451,7 @@ export default function ProfileSettings() {
                         <Stack spacing={1.5}>
                             {/* Password */}
                             <Box
-                                onClick={() => setChangePasswordDialog(true)}
+                                onClick={openPasswordDialog}
                                 sx={{
                                     display: "flex",
                                     justifyContent: "space-between",
@@ -431,28 +488,48 @@ export default function ProfileSettings() {
                                             Password
                                         </Typography>
                                         <Typography variant="caption" color="text.secondary">
-                                            Last changed 30+ days ago
+                                            Change the password for this account
                                         </Typography>
                                     </Box>
                                 </Box>
                                 <ChevronRightIcon sx={{ fontSize: 20, color: "text.disabled" }} />
                             </Box>
 
-                            {/* Sessions */}
-                            <Box
-                                sx={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                    px: 2.5,
-                                    py: 2,
-                                    borderRadius: 2.5,
-                                    border: 1,
-                                    borderColor: "divider",
-                                    opacity: 0.55,
-                                }}
-                            >
-                                <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                            {ALERT_ROLES.includes(roleName) && (
+                                <Box sx={{ px: 2.5, py: 2, borderRadius: 2.5, border: 1, borderColor: "divider" }}>
+                                    <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>Studio alerts</Typography>
+                                    <FormControlLabel
+                                        control={
+                                            <Switch
+                                                checked={emailAlerts}
+                                                onChange={async (_event, checked) => {
+                                                    setEmailAlerts(checked);
+                                                    await authApi.updateProfile({ email_alerts: checked });
+                                                }}
+                                            />
+                                        }
+                                        label="Email me when a couple acts"
+                                    />
+                                    <FormControlLabel
+                                        control={
+                                            <Switch
+                                                checked={weeklyDigest}
+                                                onChange={async (_event, checked) => {
+                                                    setWeeklyDigest(checked);
+                                                    await authApi.updateProfile({ weekly_digest: checked });
+                                                }}
+                                            />
+                                        }
+                                        label="Monday digest"
+                                    />
+                                    <Typography variant="caption" color="text.secondary" display="block">
+                                        The Monday email stays off until you turn it on. Inquiry mail is on until you turn it off.
+                                    </Typography>
+                                </Box>
+                            )}
+
+                            <Box sx={{ px: 2.5, py: 2, borderRadius: 2.5, border: 1, borderColor: "divider" }}>
+                                <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: sessions.length ? 1.5 : 0 }}>
                                     <Box
                                         sx={{
                                             width: 38,
@@ -461,45 +538,44 @@ export default function ProfileSettings() {
                                             display: "flex",
                                             alignItems: "center",
                                             justifyContent: "center",
-                                            bgcolor: (theme) => alpha(theme.palette.grey[500], 0.1),
+                                            bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
                                         }}
                                     >
-                                        <DevicesIcon sx={{ fontSize: 20, color: "text.secondary" }} />
+                                        <DevicesIcon sx={{ fontSize: 20, color: "primary.main" }} />
                                     </Box>
                                     <Box>
-                                        <Typography variant="body2" fontWeight={600}>
-                                            Active Sessions
-                                        </Typography>
+                                        <Typography variant="body2" fontWeight={600}>Active Sessions</Typography>
                                         <Typography variant="caption" color="text.secondary">
-                                            Manage logged-in devices
+                                            {sessions.length ? "Revoke a device that should no longer stay signed in." : "This browser is the only session."}
                                         </Typography>
                                     </Box>
                                 </Box>
-                                <Chip label="Soon" size="small" variant="outlined" sx={{ height: 22, fontSize: "0.68rem" }} />
+                                <Stack spacing={1}>
+                                    {sessions.map((session) => (
+                                        <Box key={session.id} sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+                                            <Box sx={{ minWidth: 0 }}>
+                                                <Typography variant="body2" noWrap>
+                                                    {session.user_agent || "Unknown device"}
+                                                </Typography>
+                                                <Typography variant="caption" color="text.secondary">
+                                                    {session.current ? "This device" : `Last used ${new Date(session.last_used_at).toLocaleString("en-GB")}`}
+                                                </Typography>
+                                            </Box>
+                                            <Button
+                                                size="small"
+                                                disabled={session.current}
+                                                onClick={async () => {
+                                                    await authApi.revokeSession(session.id);
+                                                    setSessions(await authApi.sessions());
+                                                }}
+                                            >
+                                                {session.current ? "Current" : "Revoke"}
+                                            </Button>
+                                        </Box>
+                                    ))}
+                                </Stack>
                             </Box>
                         </Stack>
-                    </Box>
-                </Grid>
-
-                {/* RIGHT COLUMN — placeholder */}
-                <Grid item xs={12} md={4}>
-                    <Box
-                        sx={{
-                            border: "1px dashed",
-                            borderColor: (theme) => alpha(theme.palette.divider, 0.5),
-                            borderRadius: 2.5,
-                            p: 3,
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            textAlign: "center",
-                            minHeight: 200,
-                        }}
-                    >
-                        <Typography variant="body2" color="text.disabled" sx={{ fontStyle: "italic" }}>
-                            More profile features coming soon
-                        </Typography>
                     </Box>
                 </Grid>
             </Grid>
@@ -527,6 +603,11 @@ export default function ProfileSettings() {
                 </DialogTitle>
                 <Divider />
                 <DialogContent sx={{ pt: 3 }}>
+                    {passwordError && (
+                        <Alert severity="error" sx={{ mb: 2 }}>
+                            {passwordError}
+                        </Alert>
+                    )}
                     <Stack spacing={2.5}>
                         <TextField
                             label="Current Password"
@@ -555,11 +636,17 @@ export default function ProfileSettings() {
                     </Stack>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2.5 }}>
-                    <Button onClick={() => setChangePasswordDialog(false)} sx={{ borderRadius: 2 }}>
+                    <Button onClick={() => setChangePasswordDialog(false)} disabled={passwordSaving} sx={{ borderRadius: 2 }}>
                         Cancel
                     </Button>
-                    <Button variant="contained" disableElevation sx={{ borderRadius: 2, fontWeight: 600 }}>
-                        Update Password
+                    <Button
+                        variant="contained"
+                        disableElevation
+                        onClick={handlePasswordSave}
+                        disabled={passwordSaving}
+                        sx={{ borderRadius: 2, fontWeight: 600 }}
+                    >
+                        {passwordSaving ? "Updating…" : "Update Password"}
                     </Button>
                 </DialogActions>
             </Dialog>

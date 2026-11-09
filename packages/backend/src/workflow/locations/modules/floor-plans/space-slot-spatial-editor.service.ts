@@ -253,9 +253,15 @@ export class SpaceSlotSpatialEditorService {
         slotId: number,
         packageMomentId: number,
         sceneMomentId: number,
+        onlyCameraPositionIds?: number[],
     ) {
         await this.spaceSlots.getById(slotId);
-        return this.cameraAim.aimCamerasForPackageMoment(slotId, packageMomentId, sceneMomentId);
+        return this.cameraAim.aimCamerasForPackageMoment(
+            slotId,
+            packageMomentId,
+            sceneMomentId,
+            onlyCameraPositionIds,
+        );
     }
 
     async upsertZones(slotId: number, zones: UpsertSpaceSlotZoneDto[]) {

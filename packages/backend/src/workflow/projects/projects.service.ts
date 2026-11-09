@@ -2,12 +2,16 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { project_phase } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { CreateProjectDto, UpdateProjectDto } from './dto/projects.dto';
+import { WeddingSyncService } from './wedding-sync.service';
 
 @Injectable()
 export class ProjectsService {
     private readonly logger = new Logger(ProjectsService.name);
 
-    constructor(private prisma: PrismaService) { }
+    constructor(
+        private prisma: PrismaService,
+        private readonly weddingSync: WeddingSyncService,
+    ) { }
 
     async createProject(createProjectDto: CreateProjectDto, brandId?: number) {
         // For simple project creation, we'll set a default wedding date if not provided
@@ -84,7 +88,7 @@ export class ProjectsService {
             throw new NotFoundException(`Project with ID ${id} not found`);
         }
 
-        return this.prisma.projects.update({
+        const updated = await this.prisma.projects.update({
             where: { id },
             data: {
                 ...(updateProjectDto.project_name !== undefined && { project_name: updateProjectDto.project_name }),
@@ -122,6 +126,12 @@ export class ProjectsService {
                 },
             },
         });
+
+        if (updateProjectDto.wedding_date) {
+            await this.weddingSync.syncProject(id);
+        }
+
+        return updated;
     }
 
     async deleteProject(id: number, brandId?: number) {

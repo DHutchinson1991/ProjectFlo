@@ -21,6 +21,11 @@ const glowPulse = keyframes`
 export default function WelcomeScreen({ ctx }: { ctx: NACtx }) {
     const { currentBrand, brandName, brandInitial, welcomeSettings } = ctx;
 
+    const headline = welcomeSettings?.headline?.trim() || "Your film starts here";
+    const subtitle = welcomeSettings?.subtitle?.trim()
+        || "Tell us about your day and get an instant estimate — choose a package or build something completely custom.";
+    const cta = welcomeSettings?.cta_text?.trim() || "Get Your Estimate";
+    const timeEstimate = welcomeSettings?.time_estimate?.trim() || "Takes about 2 minutes — no commitment required";
     const socialProofCount = welcomeSettings?.social_proof_count || 0;
     const socialProofText = welcomeSettings?.social_proof_text || "happy customers";
     const socialLinks = (welcomeSettings?.social_links || []).filter(l => l.platform && l.url);
@@ -83,7 +88,7 @@ export default function WelcomeScreen({ ctx }: { ctx: NACtx }) {
                     background: `linear-gradient(135deg, ${C.text} 0%, ${alpha(C.text, 0.55)} 60%, ${C.text} 100%)`,
                     backgroundClip: "text", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
                 }}>
-                    Your film starts here
+                    {headline}
                 </Typography>
             </Box>
 
@@ -94,7 +99,7 @@ export default function WelcomeScreen({ ctx }: { ctx: NACtx }) {
                 animation: `${fadeInUp} 0.7s ease-out 0.2s both`,
                 mb: 3.5,
             }}>
-                Tell us about your day and get an instant estimate — choose a package or build something completely custom.
+                {subtitle}
             </Typography>
 
             {/* Two-path CTA */}
@@ -122,7 +127,7 @@ export default function WelcomeScreen({ ctx }: { ctx: NACtx }) {
                         },
                         transition: "all 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
                     }}>
-                    Get Your Estimate
+                    {cta}
                 </Button>
             </Box>
 
@@ -132,7 +137,7 @@ export default function WelcomeScreen({ ctx }: { ctx: NACtx }) {
                 animation: `${fadeInUp} 0.7s ease-out 0.45s both`,
                 mb: 3,
             }}>
-                Takes about 2 minutes — no commitment required
+                {timeEstimate}
             </Typography>
 
             {/* Value props row */}

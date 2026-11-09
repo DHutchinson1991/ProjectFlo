@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, IsNumber } from 'class-validator';
+import { IsArray, IsNotEmpty, IsOptional, IsString } from "class-validator";
 
 export class CreateRoleDto {
   @IsString()
@@ -10,6 +10,7 @@ export class CreateRoleDto {
   description?: string;
 
   @IsOptional()
-  @IsNumber()
-  brand_id?: number;
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
 }

@@ -16,10 +16,11 @@ interface MonthViewProps {
     onEventClick: (event: CalendarEvent) => void;
     tasks?: CalendarTask[];
     onTaskClick?: (task: CalendarTask) => void;
+    onEventUpdate?: (eventId: string, updateData: { start: Date; end: Date }) => void | Promise<void>;
 }
 
 const MonthView: React.FC<MonthViewProps> = ({
-    date, onDateClick, onEventClick, tasks = [], onTaskClick = () => {},
+    date, onDateClick, onEventClick, tasks = [], onTaskClick = () => {}, onEventUpdate,
 }) => {
     const calendarDays = getCalendarDays(date, 1);
     const { events, loading, error, refreshEvents } = useCalendarEvents(date, 'month');
@@ -35,6 +36,19 @@ const MonthView: React.FC<MonthViewProps> = ({
         const total = filterEventsByDate(events, day).length + filterTasksByDate(tasks, day).length;
         const shown = Math.min(filterEventsByDate(events, day).length, 3) + Math.min(filterTasksByDate(tasks, day).length, 2);
         return total > shown ? total - shown : 0;
+    };
+
+    const handleEventDrop = (eventId: string, day: Date) => {
+        const event = events.find((item) => item.id === eventId);
+        if (!event) return;
+        const sameDay = event.start.getFullYear() === day.getFullYear()
+            && event.start.getMonth() === day.getMonth()
+            && event.start.getDate() === day.getDate();
+        if (sameDay) return;
+        const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), event.start.getHours(), event.start.getMinutes(), event.start.getSeconds());
+        const duration = event.end.getTime() - event.start.getTime();
+        const end = new Date(start.getTime() + Math.max(duration, 0));
+        void onEventUpdate?.(eventId, { start, end });
     };
 
     const handleMouseEnter = (day: Date, e: React.MouseEvent<HTMLElement>) => {
@@ -97,6 +111,7 @@ const MonthView: React.FC<MonthViewProps> = ({
                         onDateClick={onDateClick}
                         onEventClick={onEventClick}
                         onTaskClick={onTaskClick}
+                        onEventDrop={handleEventDrop}
                         onMouseEnter={handleMouseEnter}
                         onMouseLeave={handleMouseLeave}
                     />

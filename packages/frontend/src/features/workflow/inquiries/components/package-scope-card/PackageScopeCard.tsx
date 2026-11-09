@@ -113,7 +113,9 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
     const est = inquiry.estimates?.find(e => e.is_primary) ?? inquiry.estimates?.[0];
     const subtotal = Number(est?.total_amount ?? 0);
     const brandTaxRate = Number(currentBrand?.default_tax_rate ?? 0);
-    const pricing = subtotal > 0 ? computeTaxBreakdown(subtotal, brandTaxRate) : null;
+    const livePackageCost = selectedPkg ? Number(selectedPkg._totalCost ?? 0) : 0;
+    const livePricing = livePackageCost > 0 ? computeTaxBreakdown(livePackageCost, brandTaxRate) : null;
+    const pricing = subtotal > 0 ? computeTaxBreakdown(subtotal, brandTaxRate) : livePricing;
     const displayCost = pricing?.total ?? 0;
     const displayTax = pricing && brandTaxRate > 0 ? { rate: pricing.taxRate, amount: pricing.taxAmount, totalWithTax: pricing.total } : null;
 
@@ -124,8 +126,7 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
         : [];
 
     // Stale estimate indicator
-    const livePackageCost = selectedPkg ? Number(selectedPkg._totalCost ?? 0) : 0;
-    const livePricingWithTax = livePackageCost > 0 ? computeTaxBreakdown(livePackageCost, brandTaxRate).total : 0;
+    const livePricingWithTax = livePricing?.total ?? 0;
     const estimateBelowLive = displayCost > 0 && livePricingWithTax > 0 && displayCost < livePricingWithTax;
     const estimateDiffPct = estimateBelowLive
         ? Math.round(((livePricingWithTax - displayCost) / livePricingWithTax) * 100)
@@ -141,28 +142,18 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
 
     // Active packages grouped by set (for selector dropdown)
     const { activePackageIds, groupedBySet } = useMemo(() => {
-        const ids = new Set<number>();
-        for (const set of packageSets) {
-            for (const slot of (set.slots ?? [])) {
-                if (slot.service_package_id != null) ids.add(slot.service_package_id);
-            }
-        }
-        const active = availablePackages.filter((pkg) => ids.has(pkg.id));
-        const groupMap = new Map<string, typeof active>();
-        for (const pkg of active) {
-            const info = packageSetInfoMap.get(pkg.id);
-            const key = info ? `${info.setEmoji} ${info.setName}` : '📦 Other';
-            if (!groupMap.has(key)) groupMap.set(key, []);
-            groupMap.get(key)!.push(pkg);
-        }
-        const groups: { setName: string; setEmoji: string; packages: typeof active }[] = [];
-        for (const [label, pkgs] of groupMap) {
-            const emoji = label.split(' ')[0];
-            const name = label.slice(emoji.length + 1);
-            groups.push({ setName: name, setEmoji: emoji, packages: pkgs });
-        }
-        return { activePackageIds: ids, groupedBySet: groups };
-    }, [availablePackages, packageSets, packageSetInfoMap]);
+        const active = availablePackages
+            .filter((pkg) => pkg.is_active !== false)
+            .slice()
+            .sort((a, b) => Number(a.offer_order ?? 0) - Number(b.offer_order ?? 0) || a.id - b.id);
+        const ids = new Set<number>(active.map((pkg) => pkg.id));
+        return {
+            activePackageIds: ids,
+            groupedBySet: active.length > 0
+                ? [{ setName: 'Packages', setEmoji: '📦', packages: active }]
+                : [],
+        };
+    }, [availablePackages]);
 
     // Budget-aware suggestion
     const suggestedPackage = useMemo(() => {

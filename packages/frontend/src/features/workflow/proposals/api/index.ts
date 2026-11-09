@@ -1,4 +1,4 @@
-import { apiClient } from '@/shared/api/client';
+import { apiClient, unwrapList } from '@/shared/api/client';
 import type { ApiClient } from '@/shared/api/client';
 import type {
   CreateProposalData,
@@ -10,24 +10,35 @@ import type {
   UpdateProposalData,
 } from '../types';
 
+function asDate(value: string | Date | null | undefined): Date | null {
+  if (value == null || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function mapProposalApiResponse(apiResponse: ProposalApiResponse): Proposal {
+  const sectionViews = Array.isArray(apiResponse.section_views) ? apiResponse.section_views : [];
+  const sectionNotes = Array.isArray(apiResponse.section_notes) ? apiResponse.section_notes : [];
+  const contracts = Array.isArray(apiResponse.inquiry?.contracts) ? apiResponse.inquiry.contracts : [];
+  const firstContract = contracts[0];
+
   return {
     id: apiResponse.id,
     inquiry_id: apiResponse.inquiry_id,
-    project_id: apiResponse.project_id,
+    project_id: apiResponse.project_id ?? null,
     title: apiResponse.title,
     content: apiResponse.content,
     status: apiResponse.status,
-    version: apiResponse.version,
-    sent_at: apiResponse.sent_at ? new Date(apiResponse.sent_at) : null,
+    version: apiResponse.version ?? 1,
+    sent_at: asDate(apiResponse.sent_at),
     share_token: apiResponse.share_token ?? null,
     client_response: apiResponse.client_response ?? null,
-    client_response_at: apiResponse.client_response_at ? new Date(apiResponse.client_response_at) : null,
+    client_response_at: asDate(apiResponse.client_response_at),
     client_response_message: apiResponse.client_response_message ?? null,
-    viewed_at: apiResponse.viewed_at ? new Date(apiResponse.viewed_at) : null,
+    viewed_at: asDate(apiResponse.viewed_at),
     view_count: apiResponse.view_count ?? 0,
-    created_at: new Date(apiResponse.created_at),
-    updated_at: new Date(apiResponse.updated_at),
+    created_at: asDate(apiResponse.created_at) ?? new Date(0),
+    updated_at: asDate(apiResponse.updated_at) ?? new Date(0),
     inquiry: apiResponse.inquiry?.contact
       ? {
           id: apiResponse.inquiry.id,
@@ -39,27 +50,27 @@ function mapProposalApiResponse(apiResponse: ProposalApiResponse): Proposal {
         }
       : undefined,
     project: apiResponse.project ?? null,
-    section_views: apiResponse.section_views?.map((sv) => ({
+    section_views: sectionViews.map((sv) => ({
       section_type: sv.section_type,
-      viewed_at: new Date(sv.viewed_at),
+      viewed_at: asDate(sv.viewed_at) ?? new Date(0),
       duration_seconds: sv.duration_seconds ?? 0,
     })),
-    section_notes: apiResponse.section_notes?.map((sn) => ({
+    section_notes: sectionNotes.map((sn) => ({
       section_type: sn.section_type,
       note: sn.note,
       created_at: sn.created_at,
       updated_at: sn.updated_at,
     })),
-    contract: apiResponse.inquiry?.contracts?.[0]
+    contract: firstContract
       ? {
-          id: apiResponse.inquiry.contracts[0].id,
-          status: apiResponse.inquiry.contracts[0].status,
-          sent_at: apiResponse.inquiry.contracts[0].sent_at ? new Date(apiResponse.inquiry.contracts[0].sent_at) : null,
-          signed_date: apiResponse.inquiry.contracts[0].signed_date ? new Date(apiResponse.inquiry.contracts[0].signed_date) : null,
-          signers: (apiResponse.inquiry.contracts[0].signers ?? []).map((s) => ({
+          id: firstContract.id,
+          status: firstContract.status,
+          sent_at: asDate(firstContract.sent_at),
+          signed_date: asDate(firstContract.signed_date),
+          signers: (Array.isArray(firstContract.signers) ? firstContract.signers : []).map((s) => ({
             status: s.status,
-            viewed_at: s.viewed_at ? new Date(s.viewed_at) : null,
-            signed_at: s.signed_at ? new Date(s.signed_at) : null,
+            viewed_at: asDate(s.viewed_at),
+            signed_at: asDate(s.signed_at),
           })),
         }
       : null,
@@ -74,8 +85,8 @@ export function createProposalsApi(client: ApiClient) {
     },
 
     getAllByInquiry: async (inquiryId: number): Promise<Proposal[]> => {
-      const response = await client.get<ProposalApiResponse[]>(`/api/inquiries/${inquiryId}/proposals`);
-      return response.map(mapProposalApiResponse);
+      const response = await client.get<unknown>(`/api/inquiries/${inquiryId}/proposals`);
+      return unwrapList<ProposalApiResponse>(response).map(mapProposalApiResponse);
     },
 
     create: async (inquiryId: number, data: CreateProposalData): Promise<Proposal> => {

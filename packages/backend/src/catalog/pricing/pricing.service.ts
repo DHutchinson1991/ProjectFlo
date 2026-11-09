@@ -3,17 +3,53 @@ import {
   DEFAULT_CURRENCY,
   computeEquipmentBreakdown,
   computeTaskCostBreakdown,
-  computeCrewCost,
+  computeOfferCrewCost,
   computePackagePricing,
+  countSlotsMissingRate,
   roundMoney,
 } from '@projectflo/shared';
 import type { PricingTaskRow } from '@projectflo/shared';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { TaskLibraryService } from '../../workflow/task-library/task-library.service';
+import { ensurePackageDeliverables } from '../packages/services/package-deliverable-rows';
 import { PriceBreakdown } from './types/price-breakdown';
 
 /** Re-export for consumers that imported from here. */
 export { PriceBreakdown } from './types/price-breakdown';
+
+/** Slot facts that sit beside the pre-tax total on a couple-facing offer. */
+export function offerPackageFields(price: PriceBreakdown) {
+  return {
+    currency: price.currency,
+    _equipmentCounts: { cameras: price.equipment.cameras, audio: price.equipment.audio },
+    _crewCount: price.crew.assignedCrewCount,
+    _crewHours: price.crew.totalHours,
+    _deliverableNames: price.deliverables.items
+      .filter((item) => item.price > 0 && item.name.trim().length > 0)
+      .map((item) => item.name),
+    _missingRateCount: price.missingRateCount,
+    _totalCrewCost: price.summary.crewCost,
+    _totalEquipmentCost: price.summary.equipmentCost,
+    _taskCost: price.summary.taskCost,
+    _deliverablesCost: price.summary.deliverablesCost,
+    _totalCost: price.summary.subtotal,
+    _tax: price.tax,
+  };
+}
+
+export const EMPTY_OFFER_FIELDS = {
+  _equipmentCounts: { cameras: 0, audio: 0 },
+  _crewCount: 0,
+  _crewHours: 0,
+  _deliverableNames: [] as string[],
+  _missingRateCount: 0,
+  _totalCrewCost: 0,
+  _totalEquipmentCost: 0,
+  _taskCost: 0,
+  _deliverablesCost: 0,
+  _totalCost: 0,
+  _tax: null,
+};
 
 /** Crew-slot shape common to both template and instance queries. */
 interface CrewSlotWithEquipment {
@@ -50,6 +86,11 @@ export class PricingService {
 
   // ─── Public API ───────────────────────────────────────────────────────
 
+  /** Public and system callers. Brand membership is enforced by the route or the caller. */
+  estimatePackagePriceForSystem(packageId: number, brandId: number): Promise<PriceBreakdown> {
+    return this.estimatePackagePrice(packageId, brandId, 0);
+  }
+
   async estimatePackagePrice(
     packageId: number,
     brandId: number,
@@ -60,7 +101,12 @@ export class PricingService {
       include: {
         package_crew_slots: {
           include: {
-            crew: { include: { job_role_assignments: { include: { payment_bracket: true } } } },
+            crew: {
+          include: {
+            contact: { select: { first_name: true, last_name: true } },
+            job_role_assignments: { include: { payment_bracket: true } },
+          },
+        },
             job_role: true,
             equipment: { include: { equipment: { select: this.equipmentSelect } } },
           },
@@ -100,7 +146,12 @@ export class PricingService {
     const instanceOps = await this.prisma.projectCrewSlot.findMany({
       where: { inquiry_id: inquiryId },
       include: {
-        crew: { include: { job_role_assignments: { include: { payment_bracket: true } } } },
+        crew: {
+          include: {
+            contact: { select: { first_name: true, last_name: true } },
+            job_role_assignments: { include: { payment_bracket: true } },
+          },
+        },
         job_role: true,
         equipment: { include: { equipment: { select: this.equipmentSelect } } },
       },
@@ -129,12 +180,12 @@ export class PricingService {
   private async fetchTaskPreview(
     packageId: number,
     brandId: number,
-    userId: number,
+    _userId: number,
     inquiryId?: number,
   ): Promise<{ tasks: PricingTaskRow[]; warnings: string[] }> {
     try {
-      const preview = await this.taskLibraryService.previewAutoGeneration(
-        packageId, brandId, userId, inquiryId,
+      const preview = await this.taskLibraryService.previewAutoGenerationForSystem(
+        packageId, brandId, inquiryId,
       );
       return { tasks: preview.tasks, warnings: [] };
     } catch (err: unknown) {
@@ -157,28 +208,54 @@ export class PricingService {
     // All computation delegates to @projectflo/shared pure functions
     const equip = computeEquipmentBreakdown(crewSlots);
     const crewHours = crewSlots.reduce((s, slot) => s + Number(slot.hours ?? 0), 0);
-    const { tasks: taskRows, warnings } = await this.fetchTaskPreview(taskPackageId, brandId, userId, inquiryId);
+    const assignedCrewCount = new Set(
+      crewSlots.flatMap((slot) => (slot.crew_id ? [slot.crew_id] : [])),
+    ).size;
+    const missingRateCount = countSlotsMissingRate(crewSlots);
+    const [{ tasks: taskRows, warnings }, deliverableRows, brand] = await Promise.all([
+      this.fetchTaskPreview(taskPackageId, brandId, userId, inquiryId),
+      ensurePackageDeliverables(this.prisma, packageId),
+      this.prisma.brands.findUnique({
+        where: { id: brandId },
+        select: { currency: true, default_tax_rate: true },
+      }),
+    ]);
     const taskBreakdown = computeTaskCostBreakdown(taskRows);
-
-    // Crew cost = task-based cost + day-rate adjustment (from shared)
-    const crewCost = computeCrewCost(taskBreakdown.totalCost, crewSlots);
-
-    const brand = await this.prisma.brands.findUnique({
-      where: { id: brandId },
-      select: { currency: true, default_tax_rate: true },
-    });
+    // A person already named on a priced delivery task is left out of this crew line.
+    const crewCost = computeOfferCrewCost(
+      crewSlots,
+      warnings.length > 0 && taskRows.length === 0 ? null : taskRows,
+    );
+    const deliverablesCost = roundMoney(deliverableRows.reduce((sum, row) => sum + row.price, 0));
 
     const taxRate = Number(brand?.default_tax_rate ?? 0);
-    const pricing = computePackagePricing(equip.dailyCost, crewCost, taxRate);
+    const pricing = computePackagePricing(
+      equip.dailyCost,
+      crewCost,
+      taxRate,
+      taskBreakdown.totalCost,
+      deliverablesCost,
+    );
 
     return {
       packageId,
       packageName,
       currency: brand?.currency ?? DEFAULT_CURRENCY,
       equipment: { cameras: equip.cameras, audio: equip.audio, totalItems: equip.totalItems, dailyCost: equip.dailyCost, items: equip.items },
-      crew: { crewCount: crewSlots.length, totalHours: crewHours, totalCost: crewCost, crew: [] },
-      tasks: { totalTasks: taskBreakdown.totalTasks, totalHours: taskBreakdown.totalHours, totalCost: roundMoney(taskBreakdown.totalCost), byPhase: taskBreakdown.byPhase },
-      summary: { equipmentCost: pricing.equipmentCost, crewCost: pricing.crewCost, subtotal: pricing.subtotal },
+      crew: { crewCount: crewSlots.length, assignedCrewCount, totalHours: crewHours, totalCost: pricing.crewCost, crew: [] },
+      missingRateCount,
+      tasks: { totalTasks: taskBreakdown.totalTasks, totalHours: taskBreakdown.totalHours, totalCost: pricing.taskCost, byPhase: taskBreakdown.byPhase },
+      deliverables: {
+        totalCost: pricing.deliverablesCost,
+        items: deliverableRows.map((row) => ({ id: row.id, name: row.name, price: row.price })),
+      },
+      summary: {
+        equipmentCost: pricing.equipmentCost,
+        crewCost: pricing.crewCost,
+        taskCost: pricing.taskCost,
+        deliverablesCost: pricing.deliverablesCost,
+        subtotal: pricing.subtotal,
+      },
       tax: { rate: pricing.tax.rate, amount: pricing.tax.amount, totalWithTax: pricing.tax.totalWithTax },
       warnings,
     };

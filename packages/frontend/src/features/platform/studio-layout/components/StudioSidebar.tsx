@@ -23,6 +23,9 @@ import {
     Assignment as TasksIcon,
 } from "@mui/icons-material";
 import Link from "next/link";
+import { useAuth } from "@/features/platform/auth";
+
+const MANAGE_PERMISSIONS = ["manage_brand", "manage_users", "manage_settings"];
 
 const studioNavItems = [
     {
@@ -63,6 +66,7 @@ const studioNavItems = [
         subItems: [
             { title: "Active Tasks", href: "/tasks" },
             { title: "Task Library", href: "/task-library" },
+            { title: "Workflows", href: "/workflows" },
         ],
     },
     {
@@ -85,6 +89,16 @@ const studioNavItems = [
 export default function StudioSidebar() {
     const pathname = usePathname();
     const theme = useTheme();
+    const { user } = useAuth();
+    const permissions = user?.permissions ?? [];
+    const isGlobalAdmin = user?.roles?.includes("Global Admin") ?? false;
+    const canViewStudio = isGlobalAdmin || permissions.includes("view_studio");
+    const canManageStudio = isGlobalAdmin || permissions.some((permission) => MANAGE_PERMISSIONS.includes(permission));
+    const visibleItems = studioNavItems.filter((item) => {
+        if (isGlobalAdmin || !user?.permissions) return true;
+        if (item.href === "/settings") return canManageStudio;
+        return canViewStudio;
+    });
 
     const isActiveItem = (item: { href: string; subItems?: { href: string }[] }) => {
         if (item.href === "/dashboard") {
@@ -119,7 +133,7 @@ export default function StudioSidebar() {
             }}
         >
             <List sx={{ px: 1, pt: 1, pb: 2 }}>
-                {studioNavItems.map((item) => (
+                {visibleItems.map((item) => (
                     <Box key={item.title}>
                         <ListItem
                             component={Link}

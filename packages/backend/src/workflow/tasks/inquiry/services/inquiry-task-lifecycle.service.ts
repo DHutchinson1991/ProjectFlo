@@ -162,6 +162,31 @@ export class InquiryTaskLifecycleService {
         return updated;
     }
 
+    async reopenByName(inquiryId: number, taskName: string) {
+        const task = await this.prisma.inquiry_tasks.findFirst({
+            where: { inquiry_id: inquiryId, name: taskName, is_active: true, status: 'Completed' },
+        });
+        if (!task) return null;
+
+        const [updated] = await this.prisma.$transaction([
+            this.prisma.inquiry_tasks.update({
+                where: { id: task.id },
+                data: { status: 'To_Do', completed_at: null, completed_by_id: null },
+            }),
+            this.prisma.inquiry_task_events.create({
+                data: {
+                    task_id: task.id,
+                    event_type: 'REOPEN',
+                    triggered_by: 'SYSTEM',
+                    description: 'Reopened because the deposit is no longer paid',
+                },
+            }),
+        ]);
+
+        await this.statusService.syncParentStageStatus(updated.parent_inquiry_task_id);
+        return updated;
+    }
+
     async autoAssignByRole(inquiryId: number, jobRoleId: number, crewId: number | null) {
         if (!crewId || !jobRoleId) return;
 

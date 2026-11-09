@@ -32,9 +32,10 @@ export const isToday = (date: Date): boolean => {
     return isSameDay(date, new Date());
 };
 
-export const isPast = (date: Date): boolean => {
+export const isPast = (date: Date | string): boolean => {
     const now = new Date();
-    return date.getTime() < now.getTime();
+    const value = date instanceof Date ? date : new Date(date);
+    return value.getTime() < now.getTime();
 };
 
 export const isThisWeek = (date: Date): boolean => {

@@ -31,4 +31,4 @@ Owns editable location floor plans and package space-slot floor plans. It keeps 
 - **Backend**: `src/ai/blocking` - consumes blocking-environment context for per-moment AI blocking.
 - **Backend**: `src/catalog/packages/creation` - applies default sandbox layouts during package creation.
 - **Frontend**: `features/workflow/locations` - owns the space-slot floor-plan API bindings and editor hooks.
-- **Frontend**: `features/content/content-builder` - consumes package-mode spatial data while editing blocking.
+- **Frontend**: `features/content/content-builder` - film builder uses the package space-slot canvas as the live coverage board (cameras, FOV, people). Venue floor plans stay room geometry only.

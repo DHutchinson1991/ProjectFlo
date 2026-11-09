@@ -12,6 +12,7 @@ export type {
   ProposalSectionNote,
   ProposalSectionView,
   ProposalShareTokenResponse,
+  ProposalBranding,
   PublicProposalBrand,
   PublicProposalContent,
   PublicProposalContractPreview,

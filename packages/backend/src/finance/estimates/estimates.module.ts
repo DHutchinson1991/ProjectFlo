@@ -8,9 +8,10 @@ import { PrismaModule } from '../../platform/prisma/prisma.module';
 import { TasksModule } from '../../workflow/tasks/tasks.module';
 import { ProjectsModule } from '../../workflow/projects/projects.module';
 import { TaskLibraryModule } from '../../workflow/task-library/task-library.module';
+import { PricingModule } from '../../catalog/pricing/pricing.module';
 
 @Module({
-  imports: [PrismaModule, TasksModule, ProjectsModule, TaskLibraryModule],
+  imports: [PrismaModule, TasksModule, ProjectsModule, TaskLibraryModule, PricingModule],
   controllers: [EstimatesController],
   providers: [
     EstimatesService,

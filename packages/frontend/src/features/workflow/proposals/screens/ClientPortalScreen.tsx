@@ -78,6 +78,14 @@ interface PortalData {
     } | null;
     payment_methods?: { id: number; type: string; label: string; is_default: boolean }[];
     journeySteps?: JourneyStep[];
+    discovery_call?: {
+        start_time: string;
+        end_time: string;
+        meeting_type: string | null;
+        meeting_url: string | null;
+        is_confirmed: boolean;
+        label: string;
+    } | null;
     sections: {
         questionnaire: Section<InquiryReview> | null;
         package: Section<PackageData> | null;
@@ -131,7 +139,9 @@ export function ClientPortalScreen({ token }: { token: string }) {
     const [browsingPackages, setBrowsingPackages] = useState(false);
     const [availablePackages, setAvailablePackages] = useState<Array<{
         id: number; name: string; description: string | null;
-        category: string | null; currency: string; contents: unknown;
+        category: string | null; currency: string; contents: unknown; _totalCost?: number;
+        _equipmentCounts?: { cameras?: number; audio?: number };
+        _crewCount?: number; _crewHours?: number; _missingRateCount?: number;
     }>>([]);
     const [loadingPackages, setLoadingPackages] = useState(false);
     const [selectedPkgId, setSelectedPkgId] = useState<number | null>(null);
@@ -230,7 +240,7 @@ export function ClientPortalScreen({ token }: { token: string }) {
         setLoadingPackages(true);
         try {
             const result = await clientPortalApi.getPackageOptions(token);
-            setAvailablePackages((result.packages as Array<{ id: number; name: string; description: string | null; category: string | null; currency: string; contents: unknown }>) ?? []);
+            setAvailablePackages((result.packages as typeof availablePackages) ?? []);
         } catch { setAvailablePackages([]); } finally { setLoadingPackages(false); }
     };
 
@@ -288,6 +298,15 @@ export function ClientPortalScreen({ token }: { token: string }) {
     }, [data?.sections?.proposal?.data]);
 
     const meetingRows = React.useMemo(() => {
+        const call = data?.discovery_call;
+        if (call) {
+            const rows = [
+                { label: 'When', value: call.label },
+                { label: 'Status', value: call.is_confirmed ? 'Confirmed' : 'Held for you' },
+            ];
+            if (call.meeting_url) rows.push({ label: 'Meeting link', value: call.meeting_url });
+            return rows;
+        }
         if (!questionnaire) return [] as Array<{ label: string; value: string }>;
         const rows: Array<{ label: string; value: string }> = [];
         const callPattern = /(call|meeting|zoom|google meet|teams|phone|schedule|discovery)/i;
@@ -305,7 +324,7 @@ export function ClientPortalScreen({ token }: { token: string }) {
             }
         }
         return rows;
-    }, [questionnaire]);
+    }, [data?.discovery_call, questionnaire]);
 
     const handleJourneyStepAction = useCallback((step: JourneyStep) => {
         if (step.key === "inquiry_received") {
@@ -819,7 +838,7 @@ function QuestionnaireCard({ sections, colors, firstName, portalToken, paymentSc
 function PackageCard({ sections, colors, browsingPackages, loadingPackages, availablePackages, selectedPkgId, packageNotes, submittingPackage, packageRequestSent, onBrowse, onSubmit, onCancel, onSelectPkg, onNotesChange }: {
     sections: PortalData["sections"]; colors: ReturnType<typeof getPortalDashboardColors>;
     browsingPackages: boolean; loadingPackages: boolean;
-    availablePackages: Array<{ id: number; name: string; description: string | null; category: string | null; currency: string; contents: unknown }>;
+    availablePackages: Array<{ id: number; name: string; description: string | null; category: string | null; currency: string; contents: unknown; _totalCost?: number; _equipmentCounts?: { cameras?: number; audio?: number }; _crewCount?: number; _crewHours?: number; _missingRateCount?: number }>;
     selectedPkgId: number | null; packageNotes: string;
     submittingPackage: boolean; packageRequestSent: boolean;
     onBrowse: () => void; onSubmit: () => void; onCancel: () => void;
@@ -1143,7 +1162,7 @@ function InvoicesCard({ sections, colors, currency }: { sections: PortalData["se
 function PackageBrowser({ colors, loading, packages: availablePackages, selectedId, notes, submitting, requestSent, onSelect, onNotesChange, onCancel, onSubmit }: {
     colors: ReturnType<typeof getPortalDashboardColors>;
     loading: boolean;
-    packages: Array<{ id: number; name: string; description: string | null }>;
+    packages: Array<{ id: number; name: string; description: string | null; currency?: string; _totalCost?: number; _equipmentCounts?: { cameras?: number; audio?: number }; _crewCount?: number; _crewHours?: number; _missingRateCount?: number }>;
     selectedId: number | null; notes: string;
     submitting: boolean; requestSent: boolean;
     onSelect: (id: number | null) => void; onNotesChange: (v: string) => void;
@@ -1166,6 +1185,13 @@ function PackageBrowser({ colors, loading, packages: availablePackages, selected
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: availablePackages.length > 2 ? "repeat(3, 1fr)" : `repeat(${availablePackages.length || 1}, 1fr)` }, gap: 2, mb: 3 }}>
                         {availablePackages.map((pkg) => {
                             const isSelected = selectedId === pkg.id;
+                            const cameras = pkg._equipmentCounts?.cameras ?? 0;
+                            const facts = [
+                                (pkg._crewCount ?? 0) > 0 ? `${pkg._crewCount} crew` : null,
+                                cameras > 0 ? `${cameras} camera${cameras === 1 ? "" : "s"}` : null,
+                                Number(pkg._crewHours) > 0 ? `${pkg._crewHours} hrs` : null,
+                                (pkg._missingRateCount ?? 0) > 0 ? "Missing rate" : null,
+                            ].filter((fact): fact is string => Boolean(fact));
                             return (
                                 <Box key={pkg.id} onClick={() => onSelect(isSelected ? null : pkg.id)}
                                     sx={{
@@ -1177,6 +1203,14 @@ function PackageBrowser({ colors, loading, packages: availablePackages, selected
                                     }}
                                 >
                                     <Typography sx={{ color: colors.text, fontWeight: 600, fontSize: "0.9rem", mb: 0.5 }}>{pkg.name}</Typography>
+                                    {Number(pkg._totalCost) > 0 && (
+                                        <Typography sx={{ color: colors.text, fontWeight: 700, fontSize: "0.85rem", mb: 0.5 }}>
+                                            {formatCurrency(Number(pkg._totalCost), pkg.currency || "USD")}
+                                        </Typography>
+                                    )}
+                                    {facts.length > 0 && (
+                                        <Typography sx={{ color: colors.muted, fontSize: "0.75rem", mb: 0.5 }}>{facts.join(" · ")}</Typography>
+                                    )}
                                     {pkg.description && <Typography sx={{ color: colors.muted, fontSize: "0.78rem", lineHeight: 1.5 }}>{pkg.description}</Typography>}
                                     {isSelected && (
                                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 1.5 }}>

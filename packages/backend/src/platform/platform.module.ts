@@ -5,6 +5,8 @@ import { BrandsModule } from './brands/brands.module';
 import { ContactsModule } from './users/contacts/contacts.module';
 import { UserAccountsModule } from './users/user-accounts/user-accounts.module';
 import { RolesModule } from './users/roles/roles.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
     imports: [
@@ -14,6 +16,8 @@ import { RolesModule } from './users/roles/roles.module';
         ContactsModule,
         UserAccountsModule,
         RolesModule,
+        NotificationsModule,
+        AuditModule,
     ],
     exports: [
         PrismaModule,
@@ -22,6 +26,8 @@ import { RolesModule } from './users/roles/roles.module';
         ContactsModule,
         UserAccountsModule,
         RolesModule,
+        NotificationsModule,
+        AuditModule,
     ],
 })
 export class PlatformModule {}

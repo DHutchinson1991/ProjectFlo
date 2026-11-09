@@ -51,7 +51,7 @@ export const WORKFLOW_PHASES: WorkflowPhase[] = [
         icon: Handshake,
         color: '#14b8a6',
         description: 'Sign, invoice and confirm',
-        tasks: ['Contract Signed', 'Raise Deposit Invoice', 'Confirm Deposit Received', 'Review Client Proposal Notes', 'Block Wedding Date', 'Confirm Booking', 'Send Booking Confirmation'],
+        tasks: ['Contract Signed', 'Raise Deposit Invoice', 'Confirm Deposit Received', 'Send Receipt', 'Review Client Proposal Notes', 'Block Wedding Date', 'Confirm Booking', 'Send Booking Confirmation'],
         sectionId: 'booking-section',
     },
 ];
@@ -119,6 +119,7 @@ const TASK_META: IconMap = {
     'Raise Deposit Invoice':     { icon: AttachMoney,    sectionId: 'booking-section' },
     'Block Wedding Date':        { icon: EventAvailable, sectionId: 'booking-section' },
     'Confirm Deposit Received':   { icon: AttachMoney,    sectionId: 'booking-section' },
+    'Send Receipt':              { icon: Email,          sectionId: 'booking-section' },
     'Review Client Proposal Notes': { icon: Description,  sectionId: 'booking-section' },
     'Confirm Booking':           { icon: CheckCircle,    sectionId: 'booking-section' },
     'Send Booking Confirmation': { icon: Email,          sectionId: 'booking-section' },
@@ -251,10 +252,10 @@ export const TASK_AUTO_COMPLETE: Record<string, AutoCompleteRule> = {
 // ─── Inquiry Wizard response grouping categories ──────────────────────
 
 export const INQUIRY_WIZARD_CATEGORIES: InquiryWizardCategory[] = [
-    { label: 'Contact', keys: ['contact_first_name', 'contact_last_name', 'contact_email', 'contact_phone', 'contact_role', 'partner_name'] },
+    { label: 'Contact', keys: ['contact_first_name', 'contact_last_name', 'contact_email', 'contact_phone', 'contact_role', 'partner_name', 'partner_first_name', 'partner_last_name', 'partner_role', 'bride_first_name', 'bride_last_name', 'bride2_first_name', 'bride2_last_name', 'groom_first_name', 'groom_last_name', 'groom2_first_name', 'groom2_last_name'] },
     { label: 'Event', keys: ['event_type', 'wedding_date', 'wedding_date_approx', 'guest_count', 'is_birthday_person', 'birthday_person_name', 'birthday_relation'] },
     { label: 'Venue', keys: ['venue_name', 'venue_details', 'venue_address', 'venue_lat', 'venue_lng', 'venue_region'] },
-    { label: 'Package', keys: ['package_path', 'budget_range', 'selected_package'] },
+    { label: 'Package', keys: ['package_path', 'budget_range', 'selected_package', 'payment_schedule_template_id'] },
     { label: 'Custom Build', keys: ['builder_activities', 'builder_films', 'operator_count', 'camera_count'] },
     { label: 'Discovery Call', keys: ['discovery_call_interest', 'discovery_call_date', 'discovery_call_time', 'discovery_call_method'] },
     { label: 'Source', keys: ['lead_source', 'lead_source_details'] },

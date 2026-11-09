@@ -16,11 +16,14 @@ export function useInquiryQuotes(inquiryId: number | null | undefined) {
         queryFn: () => quotesApi.getAllByInquiry(nInquiryId!),
         enabled: !!brandId && !!nInquiryId,
         staleTime: 1000 * 60 * 2,
+        refetchOnMount: 'always',
     });
 
     return {
         quotes: query.data ?? ([] as Quote[]),
         isLoading: query.isPending,
+        isFetched: query.isFetched,
+        isError: query.isError,
         error: query.error instanceof Error ? query.error.message : null,
     };
 }

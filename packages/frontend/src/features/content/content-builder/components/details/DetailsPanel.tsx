@@ -7,8 +7,8 @@ import { useContentBuilder } from '../../context/ContentBuilderContext';
 import { SpatialTab } from './SpatialTab';
 
 /**
- * Details Panel — Spatial View
- * Shows the floor plan with camera/subject positions for the current scene.
+ * Details Panel — Floor plan
+ * Coverage board: cameras, FOV, and who each camera can see for the current scene.
  */
 export const DetailsPanel: React.FC = () => {
   const { currentScene, currentMoment, linkedActivityId, packageId } = useContentBuilder();
@@ -52,13 +52,13 @@ export const DetailsPanel: React.FC = () => {
       }}>
         <MapRoundedIcon sx={{ fontSize: 14, color: 'rgba(255,255,255,0.35)' }} />
         <Box sx={{ fontSize: "11px", fontWeight: 700, color: "rgba(255,255,255,0.45)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
-          Spatial
+          Floor plan
         </Box>
       </Box>
 
       {/* Content */}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', p: 1 }}>
-        <SpatialTab sceneId={scene?.id ? Number(scene.id) : null} activityId={linkedActivityId} packageId={packageId} momentId={momentId} packageMomentId={packageMomentId} momentName={momentName} />
+        <SpatialTab sceneId={scene?.id ? Number(scene.id) : null} activityId={linkedActivityId} packageId={packageId} momentId={momentId} packageMomentId={packageMomentId} momentName={momentName} sceneName={scene?.name ?? null} />
       </Box>
     </Box>
   );

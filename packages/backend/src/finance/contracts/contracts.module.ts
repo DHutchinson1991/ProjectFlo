@@ -10,11 +10,12 @@ import { ContractTemplatesController } from './contract-templates.controller';
 import { PrismaModule } from '../../platform/prisma/prisma.module';
 import { TasksModule } from '../../workflow/tasks/tasks.module';
 import { InvoicesModule } from '../invoices/invoices.module';
+import { NotificationsModule } from '../../platform/notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, forwardRef(() => TasksModule), forwardRef(() => InvoicesModule)],
+  imports: [PrismaModule, forwardRef(() => TasksModule), forwardRef(() => InvoicesModule), NotificationsModule],
   controllers: [ContractsController, ContractSigningController, ContractClausesController, ContractTemplatesController],
   providers: [ContractsService, ContractClausesService, ContractTemplatesService, ContractTemplateVariablesService, ContractSigningService],
-  exports: [ContractsService, ContractClausesService, ContractTemplatesService, ContractTemplateVariablesService],
+  exports: [ContractsService, ContractClausesService, ContractTemplatesService, ContractTemplateVariablesService, ContractSigningService],
 })
 export class ContractsModule { }

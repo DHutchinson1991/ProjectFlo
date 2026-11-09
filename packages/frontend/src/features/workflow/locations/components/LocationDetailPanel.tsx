@@ -1,23 +1,21 @@
 'use client';
 
-import React, { Suspense, lazy } from 'react';
-import { Box, CircularProgress, IconButton, Snackbar, TextField, Typography } from '@mui/material';
+import React, { Suspense, lazy, useState } from 'react';
+import { Box, Button, CircularProgress, IconButton, Snackbar, TextField, Typography } from '@mui/material';
 import {
     LocationOn as LocationIcon,
-    Phone as PhoneIcon,
-    Email as EmailIcon,
-    People as PeopleIcon,
-    Person as PersonIcon,
-    MeetingRoom as SpaceIcon,
     Delete as DeleteIcon,
-    Notes as NotesIcon,
+    Add as AddIcon,
+    People as PeopleIcon,
 } from '@mui/icons-material';
 import AddressAutocomplete, {
     type AddressResult,
     type AddressAutocompleteColors,
 } from '@/shared/ui/AddressAutocomplete/AddressAutocomplete';
-import type { LocationsLibrary } from '../types';
+import type { LocationSpace, LocationsLibrary } from '../types';
 import { useLocationDetail } from '../hooks/useLocationDetail';
+import { LocationSpaceCard } from './LocationSpaceCard';
+import { LocationSpaceDrawer } from './LocationSpaceDrawer';
 
 const LocationsMap = lazy(() =>
     import('./LocationsMap').then((mod) => ({ default: mod.LocationsMap })),
@@ -32,62 +30,27 @@ const AUTOCOMPLETE_COLORS: AddressAutocompleteColors = {
     border: 'rgba(255,255,255,0.08)',
 };
 
+const QUIET_FIELD = {
+    '& .MuiInputBase-root': { fontSize: '0.78rem', color: 'rgba(255,255,255,0.85)' },
+    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
+    '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
+    '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#10b981' },
+    '& .MuiInputBase-input': { py: 0.55, px: 0.75 },
+};
+
 interface LocationDetailPanelProps {
     locationId: number;
+    highlightedId?: number | null;
     locations?: LocationsLibrary[];
     onDelete?: (loc: LocationsLibrary) => void;
 }
 
-function PanelField({
-    icon,
-    label,
-    value,
-    onChange,
-    onBlur,
-    type,
-    multiline,
-    rows,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: string | number;
-    onChange: (val: string) => void;
-    onBlur: () => void;
-    type?: string;
-    multiline?: boolean;
-    rows?: number;
-}) {
-    return (
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.25 }}>
-            <Box sx={{ color: 'rgba(255,255,255,0.25)', mt: '6px', '& .MuiSvgIcon-root': { fontSize: '0.8rem' } }}>
-                {icon}
-            </Box>
-            <TextField
-                size="small"
-                fullWidth
-                label={label}
-                type={type}
-                multiline={multiline}
-                rows={rows}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                onBlur={onBlur}
-                variant="outlined"
-                sx={{
-                    '& .MuiOutlinedInput-root': {
-                        fontSize: '0.8rem',
-                        '& fieldset': { borderColor: 'rgba(255,255,255,0.06)' },
-                        '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.15)' },
-                        '&.Mui-focused fieldset': { borderColor: '#10b981' },
-                    },
-                    '& .MuiInputLabel-root': { fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)' },
-                }}
-            />
-        </Box>
-    );
-}
-
-export function LocationDetailPanel({ locationId, locations, onDelete }: LocationDetailPanelProps) {
+export function LocationDetailPanel({
+    locationId,
+    highlightedId,
+    locations,
+    onDelete,
+}: LocationDetailPanelProps) {
     const {
         location,
         locationForm,
@@ -96,11 +59,22 @@ export function LocationDetailPanel({ locationId, locations, onDelete }: Locatio
         snackbarOpen,
         setSnackbarOpen,
         handleSaveLocation,
+        createSpace,
+        updateSpace,
+        deleteSpace,
+        spaceSaving,
     } = useLocationDetail(locationId);
+
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [editingSpace, setEditingSpace] = useState<LocationSpace | null>(null);
 
     if (loading) {
         return (
-            <Box sx={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2.5, bgcolor: 'rgba(255,255,255,0.01)', py: 6, display: 'flex', justifyContent: 'center' }}>
+            <Box sx={{
+                border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2.5,
+                bgcolor: 'rgba(255,255,255,0.01)', py: 6, display: 'flex', justifyContent: 'center',
+                height: '100%',
+            }}>
                 <CircularProgress size={20} />
             </Box>
         );
@@ -115,6 +89,36 @@ export function LocationDetailPanel({ locationId, locations, onDelete }: Locatio
 
     const save = (override?: Partial<LocationsLibrary>) => handleSaveLocation(override);
 
+    const openCreate = () => {
+        setEditingSpace(null);
+        setDrawerOpen(true);
+    };
+
+    const openEdit = (space: LocationSpace) => {
+        setEditingSpace(space);
+        setDrawerOpen(true);
+    };
+
+    const closeDrawer = () => {
+        setDrawerOpen(false);
+        setEditingSpace(null);
+    };
+
+    const handleSpaceSave = async (payload: Partial<LocationSpace> & { name: string }) => {
+        if (editingSpace) {
+            await updateSpace(editingSpace.id, payload);
+        } else {
+            await createSpace(payload);
+        }
+        closeDrawer();
+    };
+
+    const handleSpaceDelete = async () => {
+        if (!editingSpace) return;
+        await deleteSpace(editingSpace.id);
+        closeDrawer();
+    };
+
     return (
         <Box
             sx={{
@@ -122,15 +126,18 @@ export function LocationDetailPanel({ locationId, locations, onDelete }: Locatio
                 borderRadius: 2.5,
                 bgcolor: 'rgba(255,255,255,0.01)',
                 overflow: 'hidden',
+                height: '100%',
+                maxHeight: 'calc(100vh - 120px)',
+                display: 'flex',
+                flexDirection: 'column',
             }}
         >
-            {/* Header */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.25, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                <LocationIcon sx={{ fontSize: 18, color: '#10b981' }} />
-                <Typography sx={{ fontSize: '0.875rem', fontWeight: 700, color: 'rgba(255,255,255,0.9)', flex: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1.1, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                <LocationIcon sx={{ fontSize: 16, color: '#10b981' }} />
+                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'rgba(255,255,255,0.88)', flex: 1, minWidth: 0 }} noWrap>
                     {location.name}
                 </Typography>
-                {onDelete && (
+                {onDelete ? (
                     <IconButton
                         size="small"
                         onClick={() => onDelete(location)}
@@ -138,25 +145,36 @@ export function LocationDetailPanel({ locationId, locations, onDelete }: Locatio
                     >
                         <DeleteIcon sx={{ fontSize: 14 }} />
                     </IconButton>
-                )}
+                ) : null}
             </Box>
 
-            {/* Map */}
-            <Suspense fallback={<Box sx={{ height: 250, bgcolor: 'rgba(255,255,255,0.02)' }} />}>
-                <LocationsMap
-                    locations={locations ?? (location ? [location] : [])}
-                    highlightedId={locationId}
-                    height={250}
-                />
-            </Suspense>
+            <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                <Suspense fallback={<Box sx={{ height: 140, bgcolor: 'rgba(255,255,255,0.02)' }} />}>
+                    <LocationsMap
+                        locations={locations ?? [location]}
+                        highlightedId={highlightedId ?? locationId}
+                        height={140}
+                    />
+                </Suspense>
 
-            {/* Address */}
-            <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
-                <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', mb: 0.75 }}>
-                    Address
-                </Typography>
+                <Box sx={{ px: 1.75, pt: 1.25, pb: 1.5 }}>
+                    <TextField
+                        fullWidth
+                        size="small"
+                        value={locationForm.name ?? ''}
+                        onChange={(e) => update('name', e.target.value)}
+                        onBlur={() => save()}
+                        placeholder="Venue name"
+                        sx={{
+                            mb: 0.75,
+                            '& .MuiInputBase-root': { fontSize: '0.95rem', fontWeight: 700, color: 'rgba(255,255,255,0.92)' },
+                            '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
+                            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
+                            '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#10b981' },
+                            '& .MuiInputBase-input': { py: 0.4, px: 0.5 },
+                        }}
+                    />
 
-                <Box sx={{ mb: 1 }}>
                     <AddressAutocomplete
                         key={`panel-addr-${locationId}`}
                         value=""
@@ -180,122 +198,135 @@ export function LocationDetailPanel({ locationId, locations, onDelete }: Locatio
                             save(updated);
                         }}
                     />
+
+                    <Box sx={{ mt: 0.5 }}>
+                        <TextField
+                            fullWidth
+                            size="small"
+                            placeholder="Street"
+                            value={locationForm.address_line1 ?? ''}
+                            onChange={(e) => update('address_line1', e.target.value)}
+                            onBlur={() => save()}
+                            sx={QUIET_FIELD}
+                        />
+                        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 88px', gap: 0.5 }}>
+                            <TextField
+                                size="small"
+                                placeholder="City"
+                                value={locationForm.city ?? ''}
+                                onChange={(e) => update('city', e.target.value)}
+                                onBlur={() => save()}
+                                sx={QUIET_FIELD}
+                            />
+                            <TextField
+                                size="small"
+                                placeholder="Postcode"
+                                value={locationForm.postal_code ?? ''}
+                                onChange={(e) => update('postal_code', e.target.value)}
+                                onBlur={() => save()}
+                                sx={QUIET_FIELD}
+                            />
+                        </Box>
+                    </Box>
+
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 0.5, mt: 0.75 }}>
+                        <TextField
+                            size="small"
+                            placeholder="Contact"
+                            value={locationForm.contact_name ?? ''}
+                            onChange={(e) => update('contact_name', e.target.value)}
+                            onBlur={() => save()}
+                            sx={QUIET_FIELD}
+                        />
+                        <TextField
+                            size="small"
+                            placeholder="Phone"
+                            value={locationForm.contact_phone ?? ''}
+                            onChange={(e) => update('contact_phone', e.target.value)}
+                            onBlur={() => save()}
+                            sx={QUIET_FIELD}
+                        />
+                        <TextField
+                            size="small"
+                            placeholder="Email"
+                            value={locationForm.contact_email ?? ''}
+                            onChange={(e) => update('contact_email', e.target.value)}
+                            onBlur={() => save()}
+                            sx={QUIET_FIELD}
+                        />
+                    </Box>
+
+                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, mt: 1.1, px: 0.5 }}>
+                        <PeopleIcon sx={{ fontSize: 13, color: 'rgba(16,185,129,0.7)', position: 'relative', top: 1 }} />
+                        <TextField
+                            size="small"
+                            type="number"
+                            placeholder="—"
+                            value={locationForm.capacity ?? ''}
+                            onChange={(e) => update('capacity', e.target.value === '' ? undefined : Number(e.target.value))}
+                            onBlur={() => save()}
+                            sx={{
+                                width: 72,
+                                '& .MuiInputBase-root': { fontSize: '1.05rem', fontWeight: 800, color: 'rgba(255,255,255,0.92)' },
+                                '& .MuiOutlinedInput-notchedOutline': { borderColor: 'transparent' },
+                                '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
+                                '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#10b981' },
+                                '& .MuiInputBase-input': { py: 0, px: 0.25 },
+                            }}
+                        />
+                        <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.35)' }}>
+                            capacity
+                        </Typography>
+                    </Box>
                 </Box>
 
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <PanelField icon={<LocationIcon />} label="Name" value={locationForm.name ?? ''} onChange={(v) => update('name', v)} onBlur={() => save()} />
-                    <PanelField icon={<LocationIcon />} label="Address Line 1" value={locationForm.address_line1 ?? ''} onChange={(v) => update('address_line1', v)} onBlur={() => save()} />
-                    <PanelField icon={<LocationIcon />} label="Address Line 2" value={locationForm.address_line2 ?? ''} onChange={(v) => update('address_line2', v)} onBlur={() => save()} />
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                        <PanelField icon={<LocationIcon />} label="City" value={locationForm.city ?? ''} onChange={(v) => update('city', v)} onBlur={() => save()} />
-                        <PanelField icon={<LocationIcon />} label="County" value={locationForm.state ?? ''} onChange={(v) => update('state', v)} onBlur={() => save()} />
+                <Box sx={{ px: 1.75, pb: 1.75, pt: 0.5, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.9 }}>
+                        <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.32)', flex: 1 }}>
+                            Rooms
+                        </Typography>
+                        <Button
+                            size="small"
+                            startIcon={<AddIcon sx={{ fontSize: 14 }} />}
+                            onClick={openCreate}
+                            sx={{
+                                textTransform: 'none',
+                                fontSize: '0.7rem',
+                                minWidth: 0,
+                                px: 0.75,
+                                color: '#6ee7b7',
+                            }}
+                        >
+                            Add room
+                        </Button>
                     </Box>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                        <PanelField icon={<LocationIcon />} label="Postal Code" value={locationForm.postal_code ?? ''} onChange={(v) => update('postal_code', v)} onBlur={() => save()} />
-                        <PanelField icon={<LocationIcon />} label="Country" value={locationForm.country ?? ''} onChange={(v) => update('country', v)} onBlur={() => save()} />
-                    </Box>
+
+                    {spaces.length === 0 ? (
+                        <Typography sx={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.32)', py: 0.5 }}>
+                            No rooms yet. Add ceremony, reception, or prep spaces here.
+                        </Typography>
+                    ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.65 }}>
+                            {spaces.map((space) => (
+                                <LocationSpaceCard
+                                    key={space.id}
+                                    space={space}
+                                    onClick={() => openEdit(space)}
+                                />
+                            ))}
+                        </Box>
+                    )}
                 </Box>
             </Box>
 
-            {/* Contact & Details */}
-            <Box sx={{ px: 2, pt: 0.5, pb: 1, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', mb: 0.75 }}>
-                    Contact & Details
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <PanelField icon={<PersonIcon />} label="Contact Name" value={locationForm.contact_name ?? ''} onChange={(v) => update('contact_name', v)} onBlur={() => save()} />
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                        <PanelField icon={<PhoneIcon />} label="Phone" value={locationForm.contact_phone ?? ''} onChange={(v) => update('contact_phone', v)} onBlur={() => save()} />
-                        <PanelField icon={<EmailIcon />} label="Email" value={locationForm.contact_email ?? ''} onChange={(v) => update('contact_email', v)} onBlur={() => save()} />
-                    </Box>
-                    <PanelField icon={<PeopleIcon />} label="Capacity" type="number" value={locationForm.capacity ?? ''} onChange={(v) => update('capacity', v === '' ? undefined : Number(v))} onBlur={() => save()} />
-                    <PanelField icon={<NotesIcon />} label="Notes" multiline rows={3} value={locationForm.notes ?? ''} onChange={(v) => update('notes', v)} onBlur={() => save()} />
-                </Box>
-            </Box>
-
-            {/* Spaces */}
-            {spaces.length > 0 && (
-                <Box sx={{ px: 2, pb: 1.5, pt: 0.5, borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                    <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', mb: 0.75 }}>
-                        Spaces
-                    </Typography>
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                        {spaces.map((space) => (
-                            <Box
-                                key={space.id}
-                                sx={{
-                                    display: 'flex', alignItems: 'flex-start', gap: 1,
-                                    py: 0.75, px: 1, borderRadius: 1,
-                                    bgcolor: 'rgba(167,139,250,0.04)',
-                                    border: '1px solid rgba(167,139,250,0.08)',
-                                }}
-                            >
-                                <SpaceIcon sx={{ fontSize: 12, color: 'rgba(167,139,250,0.5)', mt: '2px', flexShrink: 0 }} />
-                                <Box sx={{ flex: 1, minWidth: 0 }}>
-                                    <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'rgba(255,255,255,0.8)' }}>
-                                        {space.name}
-                                    </Typography>
-                                    {(space.space_type || space.capacity) && (
-                                        <Typography sx={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.35)' }}>
-                                            {[space.space_type, space.capacity ? `${space.capacity} capacity` : null].filter(Boolean).join(' · ')}
-                                        </Typography>
-                                    )}
-                                    {/* Structured attributes */}
-                                    {(space.indoor_outdoor || space.natural_light || space.flooring || space.ceiling_style) && (
-                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
-                                            {space.indoor_outdoor && (
-                                                <Typography component="span" sx={{ fontSize: '0.6rem', px: 0.5, py: 0.1, borderRadius: 0.5, bgcolor: 'rgba(16,185,129,0.08)', color: 'rgba(16,185,129,0.7)', border: '1px solid rgba(16,185,129,0.12)' }}>
-                                                    {space.indoor_outdoor.replace('_', ' ').toLowerCase()}
-                                                </Typography>
-                                            )}
-                                            {space.natural_light && (
-                                                <Typography component="span" sx={{ fontSize: '0.6rem', px: 0.5, py: 0.1, borderRadius: 0.5, bgcolor: 'rgba(250,204,21,0.08)', color: 'rgba(250,204,21,0.7)', border: '1px solid rgba(250,204,21,0.12)' }}>
-                                                    {space.natural_light.toLowerCase()} light
-                                                </Typography>
-                                            )}
-                                            {space.flooring && (
-                                                <Typography component="span" sx={{ fontSize: '0.6rem', px: 0.5, py: 0.1, borderRadius: 0.5, bgcolor: 'rgba(167,139,250,0.08)', color: 'rgba(167,139,250,0.6)', border: '1px solid rgba(167,139,250,0.1)' }}>
-                                                    {space.flooring}
-                                                </Typography>
-                                            )}
-                                            {space.ceiling_style && (
-                                                <Typography component="span" sx={{ fontSize: '0.6rem', px: 0.5, py: 0.1, borderRadius: 0.5, bgcolor: 'rgba(167,139,250,0.08)', color: 'rgba(167,139,250,0.6)', border: '1px solid rgba(167,139,250,0.1)' }}>
-                                                    {space.ceiling_style}
-                                                </Typography>
-                                            )}
-                                        </Box>
-                                    )}
-                                    {space.description && (
-                                        <Typography sx={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.4)', mt: 0.25, lineHeight: 1.4, fontStyle: 'italic' }}>
-                                            {space.description}
-                                        </Typography>
-                                    )}
-                                    {space.key_features && (
-                                        <Typography sx={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.3)', mt: 0.25, lineHeight: 1.3 }}>
-                                            ✨ {space.key_features}
-                                        </Typography>
-                                    )}
-                                    {/* Type tag descriptions */}
-                                    {space.type_tags && space.type_tags.filter(t => t.description).length > 0 && (
-                                        <Box sx={{ mt: 0.5, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-                                            {space.type_tags.filter(t => t.description).map((tag) => (
-                                                <Box key={tag.id} sx={{ display: 'flex', gap: 0.5, alignItems: 'flex-start' }}>
-                                                    <Typography component="span" sx={{ fontSize: '0.55rem', fontWeight: 700, color: 'rgba(167,139,250,0.5)', textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0, mt: '1px' }}>
-                                                        {tag.space_type.replace(/_/g, ' ')}
-                                                    </Typography>
-                                                    <Typography sx={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.35)', lineHeight: 1.3 }}>
-                                                        {tag.description}
-                                                    </Typography>
-                                                </Box>
-                                            ))}
-                                        </Box>
-                                    )}
-                                </Box>
-                            </Box>
-                        ))}
-                    </Box>
-                </Box>
-            )}
+            <LocationSpaceDrawer
+                open={drawerOpen}
+                space={editingSpace}
+                saving={spaceSaving}
+                onClose={closeDrawer}
+                onSave={handleSpaceSave}
+                onDelete={editingSpace ? handleSpaceDelete : undefined}
+            />
 
             <Snackbar
                 open={snackbarOpen}

@@ -8,6 +8,7 @@ import {
   CreateInstanceLocationSlotDto,
   CreateProjectFilmDto,
 } from '../dto';
+import { resolveReadableScheduleOwner } from '../resolve-schedule-owner';
 
 @Injectable()
 export class ScheduleInstanceResourceService {
@@ -23,8 +24,9 @@ export class ScheduleInstanceResourceService {
   };
 
   async getInstanceEventDaySubjects(owner: InstanceOwner, eventDayId?: number) {
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectDaySubject.findMany({
-      where: { ...owner, ...(eventDayId ? { project_event_day_id: eventDayId } : {}) },
+      where: { ...readable, ...(eventDayId ? { project_event_day_id: eventDayId } : {}) },
       include: this.instanceSubjectInclude,
       orderBy: [{ project_event_day_id: 'asc' }, { order_index: 'asc' }],
     });
@@ -130,6 +132,7 @@ export class ScheduleInstanceResourceService {
   };
 
   async getInstanceLocationSlots(owner: InstanceOwner, eventDayId?: number) {
+    owner = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectLocationSlot.findMany({
       where: { ...owner, ...(eventDayId ? { project_event_day_id: eventDayId } : {}) },
       include: this.instanceLocationSlotInclude,
@@ -222,8 +225,9 @@ export class ScheduleInstanceResourceService {
   // ─── Instance Films ──────────────────────────────────────────────────
 
   async getInstanceFilms(owner: InstanceOwner) {
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectFilm.findMany({
-      where: { ...owner },
+      where: { ...readable },
       include: {
         film: {
           include: {

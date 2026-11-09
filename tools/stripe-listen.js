@@ -25,7 +25,7 @@ try {
   cmd = wingetPath;
 }
 
-const args = `listen --forward-to localhost:3002/api/stripe/webhook${apiKey ? ` --api-key ${apiKey}` : ''}`;
+const args = `listen --all-snapshot --skip-update --forward-to localhost:3002/api/stripe/webhook${apiKey ? ` --api-key ${apiKey}` : ''}`;
 
 try {
   execSync(`"${cmd}" ${args}`, {

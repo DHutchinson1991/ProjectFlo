@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     Box, Typography, Button, IconButton, Menu, MenuItem,
     Tooltip, SxProps, Theme, Checkbox,
@@ -19,6 +19,11 @@ import { crewSlotsApi } from '@/features/workflow/scheduling/shared';
 import type { EventDay } from '@/features/workflow/scheduling/package-template';
 import { useOptionalScheduleApi } from '@/features/workflow/scheduling/shared';
 import { detailGlassCardSx } from '../detail-tokens';
+import { equipmentPresetsApi } from '@/features/workflow/equipment/api/equipment-presets.api';
+import type { EquipmentPreset } from '@/features/workflow/equipment/types/equipment-presets';
+import { servicePackagesApi } from '../../../api/service-packages.api';
+import { PresetBar } from './PresetBar';
+import { replaceDayGearWithPreset } from './package-preset-actions';
 
 import type {
     PackageCrewSlotRecord,
@@ -86,6 +91,18 @@ export function EquipmentCard({
     const [equipSwapAnchor, setEquipSwapAnchor] = useState<null | HTMLElement>(null);
     const [equipSwapItemId, setEquipSwapItemId] = useState<number | null>(null);
     const [equipCtxMenu, setEquipCtxMenu] = useState<{ top: number; left: number; equipmentId: number } | null>(null);
+    const [equipmentPresets, setEquipmentPresets] = useState<EquipmentPreset[]>([]);
+    const [presetBusy, setPresetBusy] = useState(false);
+
+    const reloadEquipmentPresets = async () => {
+        try {
+            setEquipmentPresets(await equipmentPresetsApi.getAll());
+        } catch (err) {
+            console.warn('Failed to load equipment presets', err);
+        }
+    };
+
+    useEffect(() => { void reloadEquipmentPresets(); }, []);
 
     // ── ScheduleApi adapter (context if available, else direct package API) ──
     const contextApi = useOptionalScheduleApi();
@@ -499,13 +516,84 @@ export function EquipmentCard({
         <>
             <Box sx={detailGlassCardSx}>
             {/* ── Section header ── */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
                 <Typography sx={{ fontSize: '1rem', fontWeight: 800, color: '#e2e8f0', letterSpacing: '-0.01em' }}>
                     Equipment
                 </Typography>
                 {selectedActivity && (
                     <Typography sx={{ fontSize: '0.55rem', color: selectedActivity.color || '#f59e0b', fontWeight: 600 }}>Filtering: {selectedActivity.name}</Typography>
                 )}
+            </Box>
+            <PresetBar
+                presets={equipmentPresets}
+                busy={presetBusy}
+                onApply={async (presetId) => {
+                    const preset = equipmentPresets.find((item) => item.id === presetId);
+                    if (!preset || activeDayId == null) return;
+                    const items = preset.slots
+                        .filter((slot) => slot.equipment_id != null)
+                        .map((slot, index) => {
+                            const eq = allEquipment.find((item) => item.id === slot.equipment_id);
+                            return {
+                                equipment_id: slot.equipment_id as number,
+                                slot_type: slot.slot_type,
+                                track_number: index + 1,
+                                equipment: eq ? { id: eq.id, item_name: eq.item_name, model: eq.model } : undefined,
+                            };
+                        });
+                    const contents = {
+                        ...equipmentContents,
+                        items: equipmentContents.items || [],
+                        day_equipment: { ...dayEquipmentMap, [String(activeDayId)]: items },
+                    };
+                    setFormData({ ...formData, contents } as Partial<ServicePackage>);
+                    setPresetBusy(true);
+                    try {
+                        if (packageId) {
+                            await servicePackagesApi.update(packageId, { contents });
+                            setPackageCrewSlots(await replaceDayGearWithPreset(packageId, activeDayId, preset));
+                        }
+                    } catch (err) {
+                        console.warn('Failed to apply equipment preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+                onSave={async (name, isDefault) => {
+                    const slots = equipmentItems.map((item, index) => {
+                        const owner = getCrewSlotForEquipment(item.equipment_id);
+                        return {
+                            slot_type: item.slot_type,
+                            equipment_id: item.equipment_id,
+                            crew_id: owner?.crew_id ?? null,
+                            job_role_id: owner?.job_role_id ?? null,
+                            order_index: index,
+                        };
+                    });
+                    if (slots.length === 0) return;
+                    setPresetBusy(true);
+                    try {
+                        await equipmentPresetsApi.create({ name, is_default: isDefault, slots });
+                        await reloadEquipmentPresets();
+                    } catch (err) {
+                        console.warn('Failed to save equipment preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+                onMakeDefault={async (presetId) => {
+                    setPresetBusy(true);
+                    try {
+                        await equipmentPresetsApi.update(presetId, { is_default: true });
+                        await reloadEquipmentPresets();
+                    } catch (err) {
+                        console.warn('Failed to set default equipment preset', err);
+                    } finally {
+                        setPresetBusy(false);
+                    }
+                }}
+            />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
                     {hasOverride && (
                         <Button
@@ -557,10 +645,16 @@ export function EquipmentCard({
 
                         {/* Total row */}
                         {(() => {
-                            const totalEquipCost = equipmentItems.reduce((sum, item) => {
-                                const fullEq = allEquipment.find((e) => e.id === item.equipment_id);
-                                return sum + (fullEq?.rental_price_per_day ? Number(fullEq.rental_price_per_day) : 0);
-                            }, 0);
+                            const seenEquipment = new Set<number>();
+                            let totalEquipCost = 0;
+                            for (const slot of PackageCrewSlots) {
+                                for (const link of slot.equipment ?? []) {
+                                    if (seenEquipment.has(link.equipment_id)) continue;
+                                    seenEquipment.add(link.equipment_id);
+                                    const fullEq = allEquipment.find((e) => e.id === link.equipment_id);
+                                    totalEquipCost += fullEq?.rental_price_per_day ? Number(fullEq.rental_price_per_day) : 0;
+                                }
+                            }
                             return (
                                 <>
                                     {/* ── Grand Total spacer ── */}

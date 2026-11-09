@@ -12,11 +12,6 @@ import type { PublicProposalBrand, PublicProposalContent } from "@/features/work
 
 /* ── CSS keyframes (only for looping / non-transition effects) ── */
 
-const ampersandGlow = keyframes`
-    0%, 100% { opacity: 0.5; text-shadow: 0 0 0 transparent; }
-    50%      { opacity: 1; text-shadow: 0 0 30px currentColor; }
-`;
-
 const scrollHintBob = keyframes`
     0%, 100% { opacity: 0.3; transform: translateY(0); }
     50%      { opacity: 0.7; transform: translateY(6px); }
@@ -139,6 +134,10 @@ export default function HeroSection({
     const sharedLast = contactLastName ?? "";
     const honorific = getHonorific(contactRole);
     const brandName = brand?.name ?? "";
+    const heroSection = content?.sections?.find((section) => section.type === "hero");
+    const savedTitle = typeof heroSection?.data?.title === "string" ? heroSection.data.title.trim() : "";
+    const framedTitle = savedTitle
+        || (hasPartner ? `${honorific.left} & ${honorific.right} ${sharedLast}`.replace(/\s+/g, " ").trim() : clientName);
 
     useEffect(() => {
         if (!heroReveal.visible) return;
@@ -285,42 +284,20 @@ export default function HeroSection({
 
                             {/* Name content inside the frame */}
                             <Box sx={{ px: { xs: 3, sm: 5, md: 7 }, py: { xs: 2, sm: 3, md: 3.5 } }}>
-                                {hasPartner ? (
-                                    <motion.div
-                                        initial={{ opacity: 0, filter: "blur(16px)" }}
-                                        animate={{ opacity: 1, filter: "blur(0px)" }}
-                                        transition={{ duration: 1.3, ease: [0.16, 1, 0.3, 1], delay: 0.8 }}
-                                    >
-                                        <Typography variant="h1" sx={{
-                                            fontWeight: 200, letterSpacing: "-0.02em", whiteSpace: "nowrap",
-                                            fontSize: { xs: "2rem", sm: "2.8rem", md: "3.6rem" }, lineHeight: 1.1,
-                                            ...textGradientSx,
-                                        }}>
-                                            {honorific.left}
-                                            <Typography component="span" sx={{
-                                                display: "inline-block", mx: { xs: "0.35em", md: "0.45em" },
-                                                fontWeight: 100, fontSize: "0.55em", verticalAlign: "middle",
-                                                color: colors.text, opacity: 0.6,
-                                                WebkitTextFillColor: colors.text,
-                                                background: "none", backgroundClip: "unset", WebkitBackgroundClip: "unset",
-                                                animation: `${ampersandGlow} 4s ease-in-out 2.2s infinite`,
-                                            }}>&amp;</Typography>
-                                            {honorific.right} {sharedLast}
-                                        </Typography>
-                                    </motion.div>
-                                ) : (
-                                    <motion.div
-                                        initial={{ opacity: 0, filter: "blur(16px)" }}
-                                        animate={{ opacity: 1, filter: "blur(0px)" }}
-                                        transition={{ duration: 1.3, ease: [0.16, 1, 0.3, 1], delay: 0.8 }}
-                                    >
-                                        <Typography variant="h1" sx={{
-                                            fontWeight: 200, letterSpacing: "-0.02em",
-                                            fontSize: { xs: "2rem", sm: "2.8rem", md: "3.6rem" }, lineHeight: 1.1,
-                                            ...textGradientSx,
-                                        }}>{clientName}</Typography>
-                                    </motion.div>
-                                )}
+                                <motion.div
+                                    initial={{ opacity: 0, filter: "blur(16px)" }}
+                                    animate={{ opacity: 1, filter: "blur(0px)" }}
+                                    transition={{ duration: 1.3, ease: [0.16, 1, 0.3, 1], delay: 0.8 }}
+                                >
+                                    <Typography variant="h1" sx={{
+                                        fontWeight: 200, letterSpacing: "-0.02em",
+                                        fontSize: { xs: "2rem", sm: "2.8rem", md: "3.6rem" }, lineHeight: 1.15,
+                                        maxWidth: "18ch", mx: "auto",
+                                        ...textGradientSx,
+                                    }}>
+                                        {framedTitle}
+                                    </Typography>
+                                </motion.div>
                             </Box>
                         </motion.div>
 
@@ -666,9 +643,7 @@ export default function HeroSection({
                                 fontSize: { xs: "2rem", sm: "2.8rem", md: "3.6rem" }, lineHeight: 1.1,
                                 ...textGradientSx,
                             }}>
-                                {hasPartner
-                                    ? `${honorific.left} & ${honorific.right} ${sharedLast}`
-                                    : clientName}
+                                {framedTitle}
                             </Typography>
                         </Box>
                     </Box>

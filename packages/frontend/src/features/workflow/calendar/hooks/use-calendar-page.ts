@@ -10,6 +10,8 @@ import {
     getOverdueTasks,
     getCompletionRate,
 } from '@/features/workflow/calendar/utils/calendar-event-helpers';
+import { calendarApi, formatDateForApi } from '@/features/workflow/calendar/api';
+import { projectsApi } from '@/features/workflow/projects/api';
 import type { EventFormData } from '@/features/workflow/calendar/components/EventModal';
 import { useCalendarViewState } from './use-calendar-view-state';
 import { useCalendarEventModal } from './use-calendar-event-modal';
@@ -32,7 +34,7 @@ export function useCalendarPage() {
         refreshEvents,
     } = useCalendarEvents(currentView.date, viewTypeForHook);
 
-    const { tasks: apiTasks } = useCalendarTasks(currentView.date, viewTypeForHook);
+    const { tasks: apiTasks, refreshTasks } = useCalendarTasks(currentView.date, viewTypeForHook);
 
     const { crew, currentUserCrew, loading: crewLoading, error: crewError } =
         useCrew();
@@ -90,6 +92,13 @@ export function useCalendarPage() {
             const currentEvent = events.find(e => e.id === eventId);
             if (!currentEvent) return;
             try {
+                if (currentEvent.sourceEventType === 'WEDDING_DAY' && currentEvent.project?.id) {
+                    await projectsApi.update(Number(currentEvent.project.id), {
+                        wedding_date: formatDateForApi(updateData.start),
+                    });
+                    await Promise.all([refreshEvents(), refreshTasks()]);
+                    return;
+                }
                 await apiUpdateEvent(eventId, {
                     title: currentEvent.title,
                     description: currentEvent.description || '',
@@ -106,13 +115,19 @@ export function useCalendarPage() {
                 refreshEvents();
             }
         },
-        [events, apiUpdateEvent, refreshEvents],
+        [events, apiUpdateEvent, refreshEvents, refreshTasks],
     );
 
-    const handleTaskClick = useCallback((_task: CalendarTask) => {
-        // TODO: Open task details — _task intentionally unused until implementation
-        void _task;
-    }, []);
+    const handleTaskClick = useCallback(async (task: CalendarTask) => {
+        const match = /^(inquiry|project)-task-(\d+)$/.exec(task.id);
+        if (!match) return;
+        try {
+            await calendarApi.toggleTask(Number(match[2]), match[1] as 'inquiry' | 'project');
+            await refreshTasks();
+        } catch {
+            await refreshTasks();
+        }
+    }, [refreshTasks]);
 
     return {
         ...viewState,

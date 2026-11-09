@@ -7,6 +7,7 @@ import { useBrand } from '@/features/platform/brand';
 import ContactInfo from './ContactInfo';
 import MetricsPills from './MetricsPills';
 import HeaderActions from './HeaderActions';
+import DealReadinessBar from './DealReadinessBar';
 import type { CommandCenterHeaderProps } from './types';
 
 export type { CommandCenterHeaderProps } from './types';
@@ -76,6 +77,7 @@ export default function CommandCenterHeader({
                     />
                 </Box>
             </Box>
+            <DealReadinessBar inquiry={inquiry} />
         </Box>
     );
 }

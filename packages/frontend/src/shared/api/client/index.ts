@@ -1,4 +1,4 @@
-export { request, requestExternal, uploadFile, buildAuthHeaders, getBrandId, getApiBaseUrl } from "./request";
+export { request, requestExternal, uploadFile, buildAuthHeaders, getBrandId, setBrandId, getApiBaseUrl } from "./request";
 export {
 	clearAuthTokens,
 	getAuthToken,
@@ -10,4 +10,5 @@ export {
 	setUnauthorizedCallback,
 } from "./token-provider";
 export { apiClient } from "./api-client";
+export { unwrapList } from "./unwrap-list";
 export type { ApiClient, ApiClientOptions, PublicApiClient } from "./types";

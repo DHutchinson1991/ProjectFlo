@@ -9,6 +9,7 @@ import { UpdatePackageDto } from './dto/update-package.dto';
 import { CreatePackageFromBuilderDto } from './dto/create-package-from-builder.dto';
 import { CreatePackageFromEventTypeDto } from './creation/dto/create-package-from-event-type.dto';
 import { CreatePackageVersionDto } from './dto/create-package-version.dto';
+import { CreatePackageDeliverableDto, ReorderPackagesDto, UpdatePackageDeliverableDto } from './dto/package-deliverable.dto';
 import { BrandId } from '../../platform/auth/decorators/brand-id.decorator';
 
 @Controller('api/packages')
@@ -50,6 +51,14 @@ export class PackagesController {
     @Body(new ValidationPipe({ transform: true })) dto: CreatePackageFromEventTypeDto,
   ) {
     return this.packageCreationService.createForCatalog(brandId, packageTemplateId, dto);
+  }
+
+  @Patch('reorder')
+  reorder(
+    @BrandId() brandId: number,
+    @Body(new ValidationPipe({ transform: true })) body: ReorderPackagesDto,
+  ) {
+    return this.servicePackagesService.reorder(brandId, body.ordered_ids);
   }
 
   @Get()
@@ -101,6 +110,52 @@ export class PackagesController {
     @Param('runId') runId: string,
   ) {
     return this.aiRunsService.cancelPlanningRun(id, runId, brandId);
+  }
+
+  @Post(':id/duplicate')
+  @HttpCode(201)
+  duplicate(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.servicePackagesService.duplicate(id, brandId);
+  }
+
+  @Get(':id/deliverables')
+  listDeliverables(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.servicePackagesService.listDeliverables(id, brandId);
+  }
+
+  @Post(':id/deliverables')
+  @HttpCode(201)
+  createDeliverable(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ transform: true })) body: CreatePackageDeliverableDto,
+  ) {
+    return this.servicePackagesService.createDeliverable(id, brandId, body);
+  }
+
+  @Patch(':id/deliverables/:deliverableId')
+  updateDeliverable(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('deliverableId', ParseIntPipe) deliverableId: number,
+    @Body(new ValidationPipe({ transform: true })) body: UpdatePackageDeliverableDto,
+  ) {
+    return this.servicePackagesService.updateDeliverable(id, deliverableId, brandId, body);
+  }
+
+  @Delete(':id/deliverables/:deliverableId')
+  removeDeliverable(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('deliverableId', ParseIntPipe) deliverableId: number,
+  ) {
+    return this.servicePackagesService.removeDeliverable(id, deliverableId, brandId);
   }
 
   @Patch(':id')

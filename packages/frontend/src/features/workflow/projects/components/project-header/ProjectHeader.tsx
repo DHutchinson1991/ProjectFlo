@@ -167,8 +167,11 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
                 {phaseConfig && (
                     <MetricPill label="Phase" value={phaseConfig.name} color={phaseConfig.color} />
                 )}
-                {project.event_type && (
-                    <MetricPill label="Event Type" value={project.event_type.name} />
+                {(project.event_type?.name || project.event_category) && (
+                    <MetricPill
+                        label="Event Type"
+                        value={project.event_type?.name ?? (project.event_category ? project.event_category.charAt(0).toUpperCase() + project.event_category.slice(1) : '')}
+                    />
                 )}
                 {project.source_package && (
                     <MetricPill label="Package" value={project.source_package.name} />

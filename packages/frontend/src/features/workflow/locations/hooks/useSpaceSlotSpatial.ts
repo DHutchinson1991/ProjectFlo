@@ -272,11 +272,17 @@ export function useAimSlotCameras() {
             slotId,
             packageMomentId,
             sceneMomentId,
+            onlyCameraPositionIds,
         }: {
             slotId: number;
             packageMomentId: number;
             sceneMomentId: number;
-        }) => floorPlanApi.spaceSlots.aimCameras(slotId, { packageMomentId, sceneMomentId }),
+            onlyCameraPositionIds?: number[];
+        }) => floorPlanApi.spaceSlots.aimCameras(slotId, {
+            packageMomentId,
+            sceneMomentId,
+            onlyCameraPositionIds,
+        }),
         onSuccess: () => {
             queryClient.invalidateQueries({
                 queryKey: spaceSlotKeys.all(brandId),

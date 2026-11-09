@@ -13,6 +13,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { createSeedLogger, SeedSummary, SeedType, sumSummaries } from '../utils/seed-logger';
+import { ensureMoonriseWeddingPackage } from '../../src/catalog/packages/ensure-moonrise-wedding-package';
 
 let prisma: PrismaClient;
 const logger = createSeedLogger(SeedType.MOONRISE);
@@ -1031,6 +1032,7 @@ async function seedServices(db: PrismaClient): Promise<SeedSummary> {
   const weddingSummary = await seedWeddingTemplates(brand.id);
   const birthdaySummary = await seedBirthdayTemplate(brand.id);
   const setsSummary = await seedPackageSets(brand.id);
+  await ensureMoonriseWeddingPackage(prisma, brand.id);
 
   const aggregate = sumSummaries(sumSummaries(weddingSummary, birthdaySummary), setsSummary);
   logger.summary('Services (total)', aggregate);

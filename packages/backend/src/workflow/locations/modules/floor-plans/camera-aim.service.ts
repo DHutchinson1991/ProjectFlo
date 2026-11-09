@@ -184,6 +184,7 @@ export class CameraAimService {
     spaceSlotId: number,
     packageMomentId: number,
     sceneMomentId: number,
+    onlyCameraPositionIds?: number[],
   ): Promise<AimCamerasResult> {
     const slot = await this.prisma.packageSpaceSlot.findUnique({
       where: { id: spaceSlotId },
@@ -191,7 +192,9 @@ export class CameraAimService {
     });
     if (!slot) return { updatedCameraPositionIds: [] };
 
-    return this.aimCamerasForSceneMoment(sceneMomentId);
+    return this.aimCamerasForSceneMoment(sceneMomentId, {
+      onlyCameraPositionIds,
+    });
   }
 
   private async resolveSpaceSlotIds(

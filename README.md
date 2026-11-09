@@ -179,16 +179,22 @@ pnpm install
 
 Create environment files in each package:
 
+Copy the `env.example` files, or run `pnpm agent:ready` to create them:
+
 **Backend** — `packages/backend/.env`
 ```env
-DATABASE_URL="postgresql://username:password@localhost:5432/projectflo_db"
-JWT_SECRET="your-secret-key-here"
-JWT_REFRESH_SECRET="your-refresh-secret-here"
+DATABASE_URL="postgres://postgres:postgres@localhost:51214/projectflo?sslmode=disable"
+JWT_SECRET="projectflo-local-dev-jwt-secret"
+JWT_REFRESH_SECRET="projectflo-local-dev-refresh-secret"
+ADMIN_SEED_PASSWORD="ProjectFloDev!"
 ```
 
 **Frontend** — `packages/frontend/.env.local`
 ```env
 NEXT_PUBLIC_API_URL="http://localhost:3002"
+NEXT_PUBLIC_DEV_LOGIN_EMAIL="info@dhutchinson.co.uk"
+NEXT_PUBLIC_DEV_LOGIN_PASSWORD="ProjectFloDev!"
+NEXT_PUBLIC_DEV_AUTO_LOGIN="true"
 ```
 
 > **Production:** Backend is hosted on [Render](https://render.com) (web service + managed PostgreSQL). Frontend is deployed to [Vercel](https://vercel.com). See `render.yaml` and `packages/frontend/vercel.json` for deployment configuration.
@@ -198,14 +204,8 @@ NEXT_PUBLIC_API_URL="http://localhost:3002"
 All database commands run from the **project root**:
 
 ```bash
-# Generate Prisma client
-pnpm db:generate
-
-# Push schema to database (creates all tables)
-pnpm db:push
-
-# Seed with initial data
-pnpm db:seed
+# Local Prisma Postgres + schema + Moonrise seed (no Docker)
+pnpm agent:ready
 ```
 
 ### Start Development Servers
@@ -224,9 +224,12 @@ pnpm dev
 ### Default Credentials
 
 ```
-Email:    admin@projectflo.com
-Password: admin123
+Email:    info@dhutchinson.co.uk
+Password: ProjectFloDev!
+Brand:    Moonrise Films (selected automatically)
 ```
+
+In local development the login form prefills and submits those credentials. Add `?manual=1` to `/login` to type them yourself.
 
 ---
 
@@ -299,6 +302,8 @@ All commands run from the **project root**.
 | `pnpm db:seed` | Seed database with initial data |
 | `pnpm db:studio` | Open Prisma Studio at http://localhost:5555 |
 | `pnpm db:reset` | Force-reset DB and re-seed |
+| `pnpm agent:ready` | Start local Prisma Postgres, push schema, seed Moonrise, verify login |
+| `pnpm agent:login` | Print a Moonrise browser auth snippet |
 
 #### Auth (development tokens)
 

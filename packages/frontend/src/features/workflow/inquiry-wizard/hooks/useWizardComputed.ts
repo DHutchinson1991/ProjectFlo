@@ -56,18 +56,18 @@ export function useWizardComputed({ responses, packageSets, allPackages, eventTy
     }, [packageSets]);
 
     const filteredPackages = useMemo(() => {
-        const activeSets = responses.event_type
-            ? packageSets.filter((s: AnyRecord) => {
-                if (selectedEventTypeId != null && s.event_type_id != null) return s.event_type_id === selectedEventTypeId;
-                return (s.event_type?.name ?? '').toLowerCase() === eventType;
+        const eventName = eventType.trim().toLowerCase();
+        return allPackages
+            .filter((pkg) => pkg.is_active !== false)
+            .filter((pkg) => {
+                if (!eventName) return true;
+                const category = (pkg.category || pkg.event_category || '').toLowerCase();
+                if (!category) return false;
+                return category === eventName || category.includes(eventName) || eventName.includes(category);
             })
-            : packageSets;
-        const ids = new Set<number>();
-        for (const set of activeSets)
-            for (const slot of (set.slots ?? []))
-                if (slot.service_package_id != null) ids.add(slot.service_package_id);
-        return allPackages.filter((p) => ids.has(p.id));
-    }, [allPackages, packageSets, responses.event_type, eventType, selectedEventTypeId]);
+            .slice()
+            .sort((a, b) => (a.offer_order ?? 0) - (b.offer_order ?? 0) || a.id - b.id);
+    }, [allPackages, eventType]);
 
     const slotLabels = useMemo(() => {
         const m = new Map<number, string>();

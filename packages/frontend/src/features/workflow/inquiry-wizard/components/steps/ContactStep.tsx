@@ -16,11 +16,23 @@ export default function ContactScreen({ ctx }: { ctx: NACtx }) {
         <Q title={greeting} subtitle="We'll never share your details with anyone">
             <Stack spacing={2} sx={{ width: "100%" }}>
                 <TextField
+                    value={responses.contact_first_name || ""}
+                    placeholder="First name *"
+                    onChange={(e) => handleChange("contact_first_name", e.target.value)}
+                    fullWidth sx={fieldSx} autoFocus
+                />
+                <TextField
+                    value={responses.contact_last_name || ""}
+                    placeholder="Last name"
+                    onChange={(e) => handleChange("contact_last_name", e.target.value)}
+                    fullWidth sx={fieldSx}
+                />
+                <TextField
                     value={responses.contact_email || ""}
                     placeholder="Email address *"
                     type="email"
                     onChange={(e) => handleChange("contact_email", e.target.value)}
-                    fullWidth sx={fieldSx} autoFocus
+                    fullWidth sx={fieldSx}
                 />
                 <TextField
                     value={responses.contact_phone || ""}
@@ -29,7 +41,7 @@ export default function ContactScreen({ ctx }: { ctx: NACtx }) {
                     onKeyDown={(e) => e.key === "Enter" && handleContinue()}
                     fullWidth sx={fieldSx}
                 />
-                <Suc show={!!(responses.contact_email && responses.contact_phone)} />
+                <Suc show={!!(responses.contact_first_name && responses.contact_email && responses.contact_phone)} />
             </Stack>
         </Q>
     );

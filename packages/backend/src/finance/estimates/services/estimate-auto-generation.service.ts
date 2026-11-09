@@ -1,54 +1,29 @@
 import { Injectable } from '@nestjs/common';
-import { ProjectPackageSnapshotService } from '../../../workflow/projects/project-package-snapshot.service';
-import { TaskLibraryService } from '../../../workflow/task-library/task-library.service';
-import { AutoEstimateItem, roundMoney } from '../types/estimate-cost.types';
-import {
-  categorizeCrewSlots,
-  buildCrewItemsFromTasks,
-  buildCrewItemsFallback,
-  buildEquipmentItems,
-} from '../mappers/estimate-auto-generation.mapper';
+import { buildOfferEstimateLines } from '@projectflo/shared';
+import { PricingService } from '../../../catalog/pricing/pricing.service';
+import { AutoEstimateItem } from '../types/estimate-cost.types';
 
 @Injectable()
 export class EstimateAutoGenerationService {
-  constructor(
-    private snapshotService: ProjectPackageSnapshotService,
-    private taskLibraryService: TaskLibraryService,
-  ) {}
+  constructor(private readonly pricingService: PricingService) {}
 
   async buildAutoEstimateItems(
-    inquiryId: number,
+    _inquiryId: number,
     packageId: number,
     brandId: number,
   ): Promise<AutoEstimateItem[]> {
-    const [scheduleFilms, crewSlots, taskPreview] = await Promise.all([
-      this.snapshotService.getFilms({ inquiryId }).catch(() => [] as Record<string, unknown>[]),
-      this.snapshotService.getCrewSlots({ inquiryId }).catch(() => [] as Record<string, unknown>[]),
-      this.taskLibraryService.previewAutoGenerationForSystem(packageId, brandId, inquiryId).catch(() => null),
-    ]);
-
-    const filmNames = scheduleFilms.map(
-      (pf: Record<string, unknown>) =>
-        (pf.film as Record<string, unknown>)?.name || `Film #${pf.film_id}`,
-    ) as string[];
-    const items: AutoEstimateItem[] = [];
-
-    if (taskPreview?.tasks) {
-      items.push(...buildCrewItemsFromTasks(taskPreview, crewSlots, filmNames));
-    } else {
-      const { planningCrew, coverageCrew, postProdCrew } = categorizeCrewSlots(crewSlots);
-      items.push(...buildCrewItemsFallback(planningCrew, coverageCrew, postProdCrew));
-    }
-
-    items.push(...buildEquipmentItems(crewSlots));
-
-    return items
-      .filter((item) => item.description.trim().length > 0)
-      .map((item) => ({
-        ...item,
-        quantity: roundMoney(item.quantity),
-        unit_price: roundMoney(item.unit_price),
-      }));
+    const price = await this.pricingService.estimatePackagePriceForSystem(packageId, brandId);
+    return buildOfferEstimateLines({
+      crewCost: price.summary.crewCost,
+      equipmentCost: price.summary.equipmentCost,
+      taskCost: price.summary.taskCost,
+      deliverables: price.deliverables.items,
+    }).map((line) => ({
+      description: line.description,
+      category: line.description,
+      quantity: line.quantity,
+      unit: 'Qty',
+      unit_price: line.unit_price,
+    }));
   }
 }
-

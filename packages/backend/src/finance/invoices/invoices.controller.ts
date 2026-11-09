@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Headers, ParseIntPipe, UseGuards, ValidationPipe } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { InvoicesService } from './invoices.service';
+import { BookingCloseoutService } from './booking-closeout.service';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
@@ -8,7 +9,10 @@ import { RecordPaymentDto } from './dto/record-payment.dto';
 @UseGuards(AuthGuard('jwt'))
 @Controller('api/inquiries/:inquiryId/invoices')
 export class InvoicesController {
-  constructor(private readonly invoicesService: InvoicesService) { }
+  constructor(
+    private readonly invoicesService: InvoicesService,
+    private readonly bookingCloseout: BookingCloseoutService,
+  ) { }
 
   @Post('regenerate')
   async regenerate(
@@ -20,12 +24,27 @@ export class InvoicesController {
     return { success: true };
   }
 
+  @Post('repair')
+  repair(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.invoicesService.repairUnpaidInvoices(inquiryId);
+  }
+
   @Post()
   create(
     @Param('inquiryId', ParseIntPipe) inquiryId: number,
     @Body(new ValidationPipe({ transform: true })) createInvoiceDto: CreateInvoiceDto
   ) {
     return this.invoicesService.create(inquiryId, createInvoiceDto);
+  }
+
+  @Get('closeout')
+  getCloseout(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.bookingCloseout.getCloseout(inquiryId);
+  }
+
+  @Post('booking-confirmation')
+  sendBookingConfirmation(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.bookingCloseout.sendBookingConfirmation(inquiryId);
   }
 
   @Get()
@@ -56,6 +75,14 @@ export class InvoicesController {
     @Param('id', ParseIntPipe) id: number
   ) {
     return this.invoicesService.remove(inquiryId, id);
+  }
+
+  @Post(':id/receipt')
+  sendReceipt(
+    @Param('inquiryId', ParseIntPipe) inquiryId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.bookingCloseout.sendReceipt(inquiryId, id);
   }
 
   @Post(':id/payments')

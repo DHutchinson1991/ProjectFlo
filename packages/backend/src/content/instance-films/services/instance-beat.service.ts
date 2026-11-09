@@ -60,6 +60,7 @@ export class InstanceBeatService {
         order_index: dto.order_index,
         shot_count: dto.shot_count ?? beat.shot_count,
         duration_seconds: dto.duration_seconds ?? beat.duration_seconds,
+        captured: dto.captured ?? beat.captured,
       },
       include: { recording_setup: true },
     });

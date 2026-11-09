@@ -6,10 +6,11 @@ Content Builder is the visual timeline editor where you plan and organize your f
 
 Think of it like a music production timeline (like Ableton or Logic), but instead of audio samples, you're organizing **camera angles, audio sources, graphics, and music** across your film.
 
-### Spatial panel fallback
-- The Spatial tab first uses the scene's real venue floor plan when one is assigned.
-- If a scene has no venue layout, it falls back to the package's `PackageSpaceSlot` layout.
-- If the scene is not linked to a specific activity, the first package slot is used as a safe fallback instead of showing an empty panel immediately.
+### Floor plan (coverage board)
+- The film builder always uses the package `PackageSpaceSlot` layout — that is the live blocking document.
+- Venue floor plans are room geometry only; they are not a second camera/subject system.
+- Click a camera to see its FOV, who it can see, and who it cannot. Coverage issues are computed live on the canvas.
+- People can be dragged. Use **Aim at targets** when a camera is pointed the wrong way — it does not auto-rotate.
 
 ---
 

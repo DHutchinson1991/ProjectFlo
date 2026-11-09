@@ -13,7 +13,7 @@ import { fadeInUp } from "@/features/workflow/proposals/utils/portal/animations"
 import { formatCurrency } from "@/features/workflow/proposals/utils/portal/formatting";
 import type { PortalDashboardColors } from "@/features/workflow/proposals/utils/portal/themes";
 import type { InvoiceData, BrandData, PaymentMethodData } from "./payments-helpers";
-import { getPaymentMethodIcon } from "./payments-helpers";
+import { bankTransferDetails, getPaymentMethodIcon } from "./payments-helpers";
 
 function getMethodTypeIcon(type: PaymentMethodData["type"]) {
     switch (type) {
@@ -76,7 +76,7 @@ export function PayNowDrawer({
             {hasPaymentMethods ? (
                 <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     {paymentMethods.map((pm) => (
-                        <PaymentMethodCard key={pm.id} method={pm} invoice={invoice} portalToken={portalToken} currency={currency} colors={colors} />
+                        <PaymentMethodCard key={pm.id} method={pm} brand={brand} invoice={invoice} portalToken={portalToken} currency={currency} colors={colors} />
                     ))}
                 </Box>
             ) : (
@@ -116,13 +116,13 @@ export function PayNowDrawer({
 // ── Per-method card renderer ──
 
 function PaymentMethodCard({
-    method, invoice, portalToken, currency, colors,
+    method, brand, invoice, portalToken, currency, colors,
 }: {
-    method: PaymentMethodData; invoice: InvoiceData;
+    method: PaymentMethodData; brand: BrandData | null; invoice: InvoiceData;
     portalToken: string;
     currency: string; colors: PortalDashboardColors;
 }) {
-    const cfg = (method.config || {}) as Record<string, string>;
+    const bank = method.type === "BANK_TRANSFER" ? bankTransferDetails(method, brand) : null;
     const [checkoutLoading, setCheckoutLoading] = React.useState(false);
 
     const handleStripeCheckout = async () => {
@@ -162,15 +162,13 @@ function PaymentMethodCard({
             </Box>
 
             {/* Type-specific details */}
-            {method.type === "BANK_TRANSFER" && cfg.bank_name && (
+            {bank && (
                 <>
                     <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5, mb: 1.5 }}>
-                        {cfg.bank_name && <DetailField label="Bank" value={cfg.bank_name} colors={colors} />}
-                        {cfg.account_name && <DetailField label="Account Name" value={cfg.account_name} colors={colors} />}
-                        {cfg.sort_code && <DetailField label="Sort Code" value={cfg.sort_code} colors={colors} />}
-                        {cfg.account_number && <DetailField label="Account Number" value={cfg.account_number} colors={colors} />}
-                        {cfg.iban && <DetailField label="IBAN" value={cfg.iban} colors={colors} />}
-                        {cfg.swift && <DetailField label="SWIFT/BIC" value={cfg.swift} colors={colors} />}
+                        <DetailField label="Bank" value={bank.bank_name} colors={colors} />
+                        {bank.account_name && <DetailField label="Account Name" value={bank.account_name} colors={colors} />}
+                        {bank.sort_code && <DetailField label="Sort Code" value={bank.sort_code} colors={colors} />}
+                        {bank.account_number && <DetailField label="Account Number" value={bank.account_number} colors={colors} />}
                     </Box>
                     <ReferenceHint invoiceNumber={invoice.invoice_number} colors={colors} />
                 </>

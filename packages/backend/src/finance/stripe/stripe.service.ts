@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { PrismaService } from '../../platform/prisma/prisma.service';
+import { InvoicesService } from '../invoices/invoices.service';
 
 @Injectable()
 export class StripeService {
@@ -18,6 +19,7 @@ export class StripeService {
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly invoices: InvoicesService,
   ) {
     const secretKey = this.config.get<string>('STRIPE_SECRET_KEY');
     if (!secretKey) {
@@ -160,7 +162,7 @@ export class StripeService {
     });
 
     if (!invoice) throw new NotFoundException(`Invoice ${invoiceId} not found`);
-    if (!invoice.brand?.stripe_account_id) {
+    if (!invoice.brand?.stripe_account_id || !invoice.brand.stripe_onboarding_complete) {
       throw new BadRequestException('Studio has not connected a Stripe account');
     }
 
@@ -300,39 +302,18 @@ export class StripeService {
       }
     }
 
-    // Record the payment
-    await this.prisma.payments.create({
-      data: {
-        invoice_id: invoiceId,
-        amount: amountPaid,
-        payment_method: 'Stripe',
-        transaction_id: session.payment_intent as string,
-        stripe_checkout_session_id: session.id,
-        stripe_payment_intent_id: session.payment_intent as string,
-        payment_date: new Date(),
-        receipt_url: receiptUrl,
-        card_brand: cardBrand,
-        card_last4: cardLast4,
-        payer_email: payerEmail,
-        currency: currency?.toUpperCase(),
-      },
+    await this.invoices.recordGatewayPayment({
+      invoiceId,
+      amount: amountPaid,
+      transactionId: (session.payment_intent as string) || null,
+      stripeCheckoutSessionId: session.id,
+      stripePaymentIntentId: (session.payment_intent as string) || null,
+      receiptUrl,
+      cardBrand,
+      cardLast4,
+      payerEmail,
+      currency,
     });
-
-    // Update invoice totals
-    const newAmountPaid = Number(invoice.amount_paid ?? 0) + amountPaid;
-    const fullyPaid = newAmountPaid >= Number(invoice.amount);
-
-    await this.prisma.invoices.update({
-      where: { id: invoiceId },
-      data: {
-        amount_paid: newAmountPaid,
-        status: fullyPaid ? 'Paid' : 'Partially Paid',
-      },
-    });
-
-    this.logger.log(
-      `Payment recorded: invoice=${invoice.invoice_number} amount=${amountPaid} status=${fullyPaid ? 'Paid' : 'Partially Paid'}`,
-    );
   }
 
   private async handleAccountUpdated(account: Stripe.Account): Promise<void> {

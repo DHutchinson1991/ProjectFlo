@@ -149,7 +149,7 @@ const SlotPicker: React.FC<SlotPickerProps> = ({
                                         onClick={() => {
                                             if (!slot.available) return;
                                             setSelectedTime(slot.time);
-                                            setSelectedCrewMember(slot.operator_id);
+                                            setSelectedCrewMember(slot.crew_id);
                                         }}
                                         sx={{
                                             py: 1, px: 0.75, borderRadius: '10px', textAlign: 'center',

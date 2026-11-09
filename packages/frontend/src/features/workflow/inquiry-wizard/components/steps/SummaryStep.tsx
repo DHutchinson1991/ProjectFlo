@@ -8,7 +8,7 @@ import { C, glassSx } from '../../constants/wizard-config';
 import { NACtx, ScreenId } from '../../types';
 import { formatNiceDate } from '../../selectors/wizard-navigation';
 import { Q } from '../QuestionWrapper';
-import type { ServicePackage, ServicePackageItem } from '@/features/catalog/packages/types/service-package.types';
+import type { ServicePackage } from '@/features/catalog/packages/types/service-package.types';
 import type { EventType, EventTypeDay, EventDayActivity } from '@/features/catalog/package-templates/types';
 import { formatCurrency } from '@projectflo/shared';
 import {
@@ -100,10 +100,7 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
     const pkgPrice = (): number => {
         if (!selectedPkg) return 0;
         const epkg = selectedPkg as EnrichedPackage;
-        const backendTax = epkg._tax;
-        const t = backendTax?.totalWithTax ?? Number(epkg._totalCost ?? 0);
-        const it = (selectedPkg.contents?.items ?? []).reduce((s: number, i: ServicePackageItem) => s + (i.price ?? 0), 0);
-        return t > 0 ? t : (it || 0);
+        return Number(epkg._totalCost ?? 0);
     };
 
     return (

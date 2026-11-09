@@ -20,6 +20,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { EquipmentService } from './equipment.service';
 import { EquipmentQueryService } from './equipment-query.service';
 import { EquipmentAvailabilityService } from './equipment-availability.service';
+import { EquipmentOpsService } from './equipment-ops.service';
+import { CreateEquipmentRentalDto } from './dto/create-equipment-rental.dto';
+import { UpdateEquipmentRentalDto } from './dto/update-equipment-rental.dto';
+import { CreateEquipmentMaintenanceDto } from './dto/create-equipment-maintenance.dto';
+import { UpdateEquipmentMaintenanceDto } from './dto/update-equipment-maintenance.dto';
 import { CreateEquipmentDto } from './dto/create-equipment.dto';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto';
 import { CreateEquipmentAvailabilityDto } from './dto/create-equipment-availability.dto';
@@ -36,7 +41,12 @@ export class EquipmentController {
         private readonly equipmentService: EquipmentService,
         private readonly equipmentQueryService: EquipmentQueryService,
         private readonly equipmentAvailabilityService: EquipmentAvailabilityService,
+        private readonly equipmentOpsService: EquipmentOpsService,
     ) { }
+
+    private parseBrandId(brandId?: string) {
+        return brandId ? parseInt(brandId, 10) : undefined;
+    }
 
     @Post()
     create(
@@ -100,6 +110,129 @@ export class EquipmentController {
     ) {
         const parsedBrandId = brandIdHeader ? parseInt(brandIdHeader) : brandId;
         return this.equipmentQueryService.findUnmannedEquipment(parsedBrandId);
+    }
+
+    @Get('rentals')
+    listRentals(
+        @Query('status') status?: string,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.listRentals(this.parseBrandId(brandId), undefined, status);
+    }
+
+    @Post('rentals')
+    createRental(
+        @Body(new ValidationPipe({ transform: true })) dto: CreateEquipmentRentalDto,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.createRental(dto, this.parseBrandId(brandId));
+    }
+
+    @Get('rentals/:id')
+    getRental(
+        @Param('id', ParseIntPipe) id: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.getRental(id, this.parseBrandId(brandId));
+    }
+
+    @Patch('rentals/:id')
+    updateRental(
+        @Param('id', ParseIntPipe) id: number,
+        @Body(new ValidationPipe({ transform: true })) dto: UpdateEquipmentRentalDto,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.updateRental(id, dto, this.parseBrandId(brandId));
+    }
+
+    @Patch('rentals/:id/return')
+    returnRental(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { deposit_returned?: boolean },
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.returnRental(id, body?.deposit_returned !== false, this.parseBrandId(brandId));
+    }
+
+    @Delete('rentals/:id')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    deleteRental(
+        @Param('id', ParseIntPipe) id: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.deleteRental(id, this.parseBrandId(brandId));
+    }
+
+    @Get('maintenance/due')
+    listDueMaintenance(@Headers('x-brand-context') brandId?: string) {
+        return this.equipmentOpsService.listDueMaintenance(this.parseBrandId(brandId));
+    }
+
+    @Get('maintenance')
+    listMaintenance(
+        @Query('status') status?: string,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.listMaintenance(this.parseBrandId(brandId), undefined, status);
+    }
+
+    @Post('maintenance')
+    createMaintenance(
+        @Body(new ValidationPipe({ transform: true })) dto: CreateEquipmentMaintenanceDto,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.createMaintenance(dto, this.parseBrandId(brandId));
+    }
+
+    @Get('maintenance/:id')
+    getMaintenance(
+        @Param('id', ParseIntPipe) id: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.getMaintenance(id, this.parseBrandId(brandId));
+    }
+
+    @Patch('maintenance/:id')
+    updateMaintenance(
+        @Param('id', ParseIntPipe) id: number,
+        @Body(new ValidationPipe({ transform: true })) dto: UpdateEquipmentMaintenanceDto,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.updateMaintenance(id, dto, this.parseBrandId(brandId));
+    }
+
+    @Patch('maintenance/:id/complete')
+    completeMaintenance(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { notes?: string },
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.completeMaintenance(id, body?.notes, this.parseBrandId(brandId));
+    }
+
+    @Delete('maintenance/:id')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    deleteMaintenance(
+        @Param('id', ParseIntPipe) id: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.deleteMaintenance(id, this.parseBrandId(brandId));
+    }
+
+    @Get(':id/rentals')
+    listEquipmentRentals(
+        @Param('id', ParseIntPipe) equipmentId: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.listRentals(this.parseBrandId(brandId), equipmentId);
+    }
+
+    @Get(':id/maintenance')
+    listEquipmentMaintenance(
+        @Param('id', ParseIntPipe) equipmentId: number,
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        return this.equipmentOpsService.listMaintenance(this.parseBrandId(brandId), equipmentId);
     }
 
     @Get(':id')

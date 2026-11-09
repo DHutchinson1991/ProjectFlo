@@ -74,6 +74,9 @@ export function createUserAccountsApi(client: ApiClient) {
 
     delete: (id: number) =>
       client.delete<void>(`/api/user-accounts/${id}`),
+
+    restore: (id: number) =>
+      client.post<Crew>(`/api/user-accounts/${id}/restore`, {}),
   };
 }
 

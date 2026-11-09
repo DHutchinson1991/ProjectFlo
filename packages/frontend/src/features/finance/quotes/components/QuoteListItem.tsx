@@ -64,7 +64,14 @@ const QuoteListItem: React.FC<QuoteListItemProps> = ({
                                 {quote.quote_number}
                             </Typography>
                             <Typography sx={{ fontSize: '0.62rem', color: '#334155' }}>
-                                {new Date(quote.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                {(() => {
+                                    const raw = quote.created_at || quote.issue_date;
+                                    if (!raw) return '—';
+                                    const date = new Date(raw);
+                                    return Number.isNaN(date.getTime())
+                                        ? '—'
+                                        : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                                })()}
                             </Typography>
                         </Box>
                     </Box>

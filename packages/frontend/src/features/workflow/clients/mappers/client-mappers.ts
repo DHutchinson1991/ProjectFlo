@@ -15,6 +15,7 @@ import type {
     ClientDetailApiResponse,
     ClientProjectApiResponse,
 } from '@/features/workflow/clients/types/client-api';
+import type { ClientInvoice } from '@/features/workflow/clients/types';
 import { mapContactResponse } from '@/shared/types/user-mappers';
 import { InquirySource, InquiryStatus } from '@/features/workflow/inquiries/types/inquiry';
 
@@ -49,8 +50,15 @@ export function mapClientListResponse(apiResponse: ClientListApiResponse): Clien
         id: apiResponse.id,
         contact: mapContactResponse(apiResponse.contact),
         contact_id: apiResponse.contact_id,
+        partner_name: apiResponse.partner_name,
+        couple_name: apiResponse.couple_name,
+        inquiry_id: apiResponse.inquiry_id,
+        inquiry_status: apiResponse.inquiry_status,
+        latest_project_id: apiResponse.latest_project_id,
         latest_project_name: apiResponse.latest_project_name,
+        latest_project_status: apiResponse.latest_project_status,
         latest_wedding_date: apiResponse.latest_wedding_date ? new Date(apiResponse.latest_wedding_date) : null,
+        project_count: apiResponse.project_count,
     };
 }
 
@@ -78,6 +86,18 @@ export function mapClientDetailResponse(apiResponse: ClientDetailApiResponse): C
             start_date: apiResponse.projects[0].edit_start_date ? new Date(apiResponse.projects[0].edit_start_date) : null,
             end_date: null,
         } : null,
+        invoices: apiResponse.projects.flatMap((project) =>
+            (project.invoices ?? []).map((invoice): ClientInvoice => ({
+                id: invoice.id,
+                invoice_number: invoice.invoice_number,
+                status: invoice.status,
+                amount: String(invoice.amount),
+                due_date: invoice.due_date,
+                currency: invoice.currency,
+                project_id: project.id,
+                project_name: project.project_name,
+            })),
+        ),
         inquiry: apiResponse.inquiry ? {
             id: apiResponse.inquiry.id,
             source: apiResponse.inquiry.source as InquirySource,

@@ -17,6 +17,11 @@ import { formatCurrency } from '@projectflo/shared';
 type EnrichedPackage = ServicePackage & {
     _tax?: { rate: number; amount: number; totalWithTax: number } | null;
     _totalCost?: number;
+    _equipmentCounts?: { cameras?: number; audio?: number };
+    _crewCount?: number;
+    _crewHours?: number;
+    _deliverableNames?: string[];
+    _missingRateCount?: number;
 };
 
 function StatChip({ icon, label, active }: { icon: React.ReactNode; label: string; active: boolean }) {
@@ -34,7 +39,7 @@ function StatChip({ icon, label, active }: { icon: React.ReactNode; label: strin
 }
 
 export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
-    const { responses, handleChange, filteredPackages, budgetMax, slotLabels, currency, maxCamerasPerOp } = ctx;
+    const { responses, handleChange, filteredPackages, budgetMax, slotLabels, currency } = ctx;
     const selectedPkg = responses.selected_package;
 
     return (
@@ -53,20 +58,17 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                     {filteredPackages.map((pkg) => {
                         const epkg = pkg as EnrichedPackage;
                         const isSel = selectedPkg === String(pkg.id);
-                        const itemsTotal = (pkg.contents?.items ?? []).reduce((s: number, it: { price?: number }) => s + (it.price ?? 0), 0);
-                        const backendTax = epkg._tax;
-                        const totalCost = backendTax?.totalWithTax ?? Number(epkg._totalCost ?? 0);
-                        const price = totalCost > 0 ? totalCost : (itemsTotal || 0);
+                        const price = Number(epkg._totalCost ?? 0);
                         const overBudget = budgetMax !== null && price > budgetMax;
                         const tier = slotLabels.get(pkg.id);
                         const items = pkg.contents?.items ?? [];
-                        const hours = pkg.contents?.coverage_hours;
-                        const cameras = pkg.contents?.equipment_counts?.cameras ?? 0;
-                        const audio = pkg.contents?.equipment_counts?.audio ?? 0;
-                        const crewCount = cameras > 0 ? Math.ceil(cameras / Math.max(1, maxCamerasPerOp || 1)) : 0;
-                        const filmItems = items.filter((it: ServicePackageItem) => it.type === "film");
+                        const hours = Number(epkg._crewHours ?? 0);
+                        const cameras = epkg._equipmentCounts?.cameras ?? 0;
+                        const audio = epkg._equipmentCounts?.audio ?? 0;
+                        const crewCount = epkg._crewCount ?? 0;
+                        const missingRate = epkg._missingRateCount ?? 0;
+                        const filmNames = epkg._deliverableNames ?? [];
                         const serviceItems = items.filter((it: ServicePackageItem) => it.type === "service");
-                        const hasTypedItems = filmItems.length > 0 || serviceItems.length > 0;
 
                         return (
                             <Box key={pkg.id} onClick={() => handleChange("selected_package", String(pkg.id))} sx={{
@@ -104,18 +106,21 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                                     <Typography sx={{ color: C.text, fontSize: "1.05rem", fontWeight: 600, lineHeight: 1.3, mb: 1.5 }}>{pkg.name}</Typography>
 
                                     {/* Stat chips: cameras · crew · audio · hours */}
-                                    {(cameras > 0 || audio > 0 || hours) && (
+                                    {(cameras > 0 || audio > 0 || hours > 0 || crewCount > 0 || missingRate > 0) && (
                                         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.7, mb: 2 }}>
                                             {cameras > 0 && (
                                                 <StatChip icon={<CameraAltOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label={`${cameras} Camera${cameras !== 1 ? "s" : ""}`} active={isSel} />
                                             )}
                                             {crewCount > 0 && (
-                                                <StatChip icon={<PersonOutlineOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label={`${crewCount} Crew${crewCount !== 1 ? " Slots" : " Slot"}`} active={isSel} />
+                                                <StatChip icon={<PersonOutlineOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label={`${crewCount} Crew`} active={isSel} />
+                                            )}
+                                            {missingRate > 0 && (
+                                                <StatChip icon={<PersonOutlineOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label="Missing rate" active={isSel} />
                                             )}
                                             {audio > 0 && (
                                                 <StatChip icon={<MicNoneOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label={`${audio} Audio`} active={isSel} />
                                             )}
-                                            {hours && (
+                                            {hours > 0 && (
                                                 <StatChip icon={<AccessTimeOutlinedIcon sx={{ fontSize: "0.8rem" }} />} label={`${hours} hrs`} active={isSel} />
                                             )}
                                         </Box>
@@ -124,7 +129,7 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                                     <Box sx={{ borderTop: `1px solid ${alpha(C.border, 0.4)}`, mb: 2 }} />
 
                                     {/* WHAT WE FILM – service items */}
-                                    {(hasTypedItems ? serviceItems.length > 0 : false) && (
+                                    {serviceItems.length > 0 && (
                                         <Box sx={{ mb: 2 }}>
                                             <Typography sx={{ color: alpha(C.muted, 0.7), fontSize: "0.59rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", mb: 1 }}>
                                                 What we film
@@ -143,28 +148,26 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                                         </Box>
                                     )}
 
-                                    {/* FILMS DELIVERED – film items */}
-                                    {(hasTypedItems ? filmItems.length > 0 : false) && (
+                                    {filmNames.length > 0 && (
                                         <Box sx={{ mb: 2 }}>
                                             <Typography sx={{ color: alpha(C.muted, 0.7), fontSize: "0.59rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", mb: 1 }}>
                                                 Films delivered
                                             </Typography>
                                             <Stack spacing={0.55}>
-                                                {filmItems.slice(0, 4).map((item: ServicePackageItem, i: number) => (
-                                                    <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 0.9 }}>
+                                                {filmNames.slice(0, 4).map((name) => (
+                                                    <Box key={name} sx={{ display: "flex", alignItems: "center", gap: 0.9 }}>
                                                         <Box sx={{ width: 4, height: 4, borderRadius: "50%", bgcolor: isSel ? alpha(C.gradient2, 0.8) : alpha(C.text, 0.2), flexShrink: 0 }} />
-                                                        <Typography sx={{ color: alpha(C.text, 0.62), fontSize: "0.73rem", lineHeight: 1.4 }}>{item.description}</Typography>
+                                                        <Typography sx={{ color: alpha(C.text, 0.62), fontSize: "0.73rem", lineHeight: 1.4 }}>{name}</Typography>
                                                     </Box>
                                                 ))}
-                                                {filmItems.length > 4 && (
-                                                    <Typography sx={{ color: alpha(C.muted, 0.55), fontSize: "0.66rem", pl: 1.5 }}>+{filmItems.length - 4} more films</Typography>
+                                                {filmNames.length > 4 && (
+                                                    <Typography sx={{ color: alpha(C.muted, 0.55), fontSize: "0.66rem", pl: 1.5 }}>+{filmNames.length - 4} more films</Typography>
                                                 )}
                                             </Stack>
                                         </Box>
                                     )}
 
-                                    {/* Fallback: untypes items (no type field) */}
-                                    {!hasTypedItems && items.length > 0 && (
+                                    {filmNames.length === 0 && serviceItems.length === 0 && items.length > 0 && (
                                         <Box sx={{ mb: 2 }}>
                                             <Stack spacing={0.55}>
                                                 {items.slice(0, 6).map((item: ServicePackageItem, i: number) => (

@@ -55,7 +55,7 @@ export class TaskLibraryPreviewService {
     }
 
     private async _core(packageId: number, brandId: number, inquiryId?: number, projectId?: number) {
-        const pkg = await this.prisma.service_packages.findUnique({ where: { id: packageId }, select: { id: true, name: true, brand_id: true, contents: true } });
+        const pkg = await this.prisma.service_packages.findUnique({ where: { id: packageId }, select: { id: true, name: true, brand_id: true, contents: true, workflow_template_id: true } });
         if (!pkg) throw new NotFoundException(`Package with ID ${packageId} not found`);
         if (pkg.brand_id !== brandId) throw new ForbiddenException('Package does not belong to this brand');
 
@@ -80,7 +80,9 @@ export class TaskLibraryPreviewService {
             this.prisma.brand_finance_settings.findFirst({ where: { brand_id: brandId }, select: { onsite_half_day_max_hours: true, onsite_full_day_max_hours: true } }),
         ]);
 
-        const tasks = await this.prisma.task_library.findMany({ where: { brand_id: brandId, is_active: true }, include: { default_job_role: { select: { id: true, name: true, display_name: true } } }, orderBy: [{ phase: 'asc' }, { order_index: 'asc' }] });
+        const offer = await this.loadOfferTasks(brandId, pkg.workflow_template_id);
+        const tasks = offer.tasks;
+        const workflow = offer.workflow;
         const opInclude = { crew: { include: { contact: { select: { first_name: true, last_name: true } } } }, job_role: { select: { id: true, name: true, display_name: true } } } as const;
         let crewSlots: CrewSlotRow[];
         if (instWhere) {
@@ -263,7 +265,7 @@ export class TaskLibraryPreviewService {
         }
 
         const byPhase = tasksWithCost.reduce((acc, t) => { if (!acc[t.phase]) acc[t.phase] = []; acc[t.phase].push(t); return acc; }, {} as Record<string, typeof tasksWithCost>);
-        return { package: { id: pkg.id, name: pkg.name }, contentCounts: { films: filmCount, films_with_music: filmsWithMusicPrev.length, films_with_graphics: filmsWithGraphicsPrev.length, event_days: eventDayCount, crews: crewCount, locations: locationCount, activities: activityCount, activity_crew_assignments: activityCrewCount, film_scenes: filmSceneCount }, summary: { total_library_tasks: tasks.length, total_generated_tasks: tasksWithCost.reduce((s, t) => s + t.total_instances, 0), total_estimated_hours: roundMoney(tasksWithCost.reduce((s, t) => s + t.total_hours, 0)), total_estimated_cost: roundMoney(tasksWithCost.reduce((s, t) => s + (t.estimated_cost ?? 0), 0)) }, byPhase, tasks: tasksWithCost };
+        return { package: { id: pkg.id, name: pkg.name }, workflow, contentCounts: { films: filmCount, films_with_music: filmsWithMusicPrev.length, films_with_graphics: filmsWithGraphicsPrev.length, event_days: eventDayCount, crews: crewCount, locations: locationCount, activities: activityCount, activity_crew_assignments: activityCrewCount, film_scenes: filmSceneCount }, summary: { total_library_tasks: tasks.length, total_generated_tasks: tasksWithCost.reduce((s, t) => s + t.total_instances, 0), total_estimated_hours: roundMoney(tasksWithCost.reduce((s, t) => s + t.total_hours, 0)), total_estimated_cost: roundMoney(tasksWithCost.reduce((s, t) => s + (t.estimated_cost ?? 0), 0)) }, byPhase, tasks: tasksWithCost };
     }
 
     private _expandFilmScene(task: { id: number; name: string; phase: string; trigger_type: string; effort_hours: unknown }, scenes: Array<{ filmName: string; sceneName: string; durationMinutes: number | null }>, a: { role_name: string | null; assigned_to_name: string | null; hourly_rate: number | null }) {
@@ -288,5 +290,74 @@ export class TaskLibraryPreviewService {
         const crew = roleId ? previewCrewMap.get(roleId) : null;
         if (crew?.length) return days.flatMap(day => crew.map(c => { const rate = lookupRate(bracketRateMap, roleFallbackRate, roleId!, c.bracketLevel) ?? (task.effort_hours ? Number(task.effort_hours) : null); const label = days.length > 1 ? `${task.name} — ${c.name} (${day.dayName})` : `${task.name} — ${c.name}`; return { task_library_id: task.id, name: label, phase: task.phase, trigger_type: task.trigger_type, effort_hours_each: e, multiplier: 1, total_instances: 1, total_hours: e, role_name: a.role_name, assigned_to_name: c.name as string | null, hourly_rate: rate }; }));
         return days.map(day => ({ task_library_id: task.id, name: days.length > 1 ? `${task.name} — ${day.dayName}` : task.name, phase: task.phase, trigger_type: task.trigger_type, effort_hours_each: e, multiplier: 1, total_instances: 1, total_hours: e, ...a }));
+    }
+
+    /** Package template, else the brand default, else every active library task. */
+    private async loadOfferTasks(brandId: number, workflowTemplateId: number | null) {
+        const roleSelect = { id: true, name: true, display_name: true } as const;
+        let templateId = workflowTemplateId;
+        let templateName: string | null = null;
+        if (templateId) {
+            const named = await this.prisma.workflow_templates.findFirst({
+                where: { id: templateId, brand_id: brandId },
+                select: { id: true, name: true },
+            });
+            templateId = named?.id ?? null;
+            templateName = named?.name ?? null;
+        }
+        if (!templateId) {
+            const fallback = await this.prisma.workflow_templates.findFirst({
+                where: { brand_id: brandId, is_default: true, is_active: true },
+                select: { id: true, name: true },
+            });
+            templateId = fallback?.id ?? null;
+            templateName = fallback?.name ?? null;
+        }
+        if (!templateId) {
+            const tasks = await this.prisma.task_library.findMany({
+                where: { brand_id: brandId, is_active: true },
+                include: { default_job_role: { select: roleSelect } },
+                orderBy: [{ phase: 'asc' }, { order_index: 'asc' }],
+            });
+            return { tasks, workflow: null as { id: number; name: string } | null };
+        }
+        const links = await this.prisma.workflow_template_tasks.findMany({
+            where: { workflow_template_id: templateId, is_active: true },
+            orderBy: [{ order_index: 'asc' }, { id: 'asc' }],
+        });
+        const rows = links.length === 0 ? [] : await this.prisma.task_library.findMany({
+            where: { id: { in: links.map((link) => link.task_library_id) }, brand_id: brandId, is_active: true },
+            include: { default_job_role: { select: roleSelect } },
+        });
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        const tasks = links.flatMap((link) => {
+            const row = byId.get(link.task_library_id);
+            if (!row) return [];
+            const overrideRole = link.override_assignee_role && /^\d+$/.test(link.override_assignee_role)
+                ? Number(link.override_assignee_role)
+                : null;
+            return [{
+                ...row,
+                effort_hours: link.override_hours ?? row.effort_hours,
+                default_job_role_id: overrideRole ?? row.default_job_role_id,
+                default_job_role: overrideRole && overrideRole !== row.default_job_role_id ? null : row.default_job_role,
+            }];
+        });
+        const missingRoleIds = [...new Set(tasks.flatMap((task) =>
+            task.default_job_role_id && !task.default_job_role ? [task.default_job_role_id] : [],
+        ))];
+        if (missingRoleIds.length > 0) {
+            const roles = await this.prisma.job_roles.findMany({
+                where: { id: { in: missingRoleIds } },
+                select: roleSelect,
+            });
+            const roleById = new Map(roles.map((role) => [role.id, role]));
+            for (const task of tasks) {
+                if (task.default_job_role_id && !task.default_job_role) {
+                    task.default_job_role = roleById.get(task.default_job_role_id) ?? null;
+                }
+            }
+        }
+        return { tasks, workflow: { id: templateId, name: templateName ?? 'Workflow' } };
     }
 }

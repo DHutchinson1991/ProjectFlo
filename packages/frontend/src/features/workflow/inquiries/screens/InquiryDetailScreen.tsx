@@ -111,6 +111,7 @@ export default function InquiryDetailScreen() {
         // Try loading existing real tasks
         try {
             const inquiryTasks: InquiryTask[] = await inquiriesApi.inquiryTasks.getAll(inquiryId);
+            if (!Array.isArray(inquiryTasks)) return;
             if (inquiryTasks.length > 0) {
                 setInquiryTasksData(inquiryTasks);
                 setPipelineTasks(buildPipelineTasksFromInquiry(inquiryTasks));
@@ -119,9 +120,10 @@ export default function InquiryDetailScreen() {
             }
         } catch (err) {
             console.error('Error loading inquiry tasks:', err);
+            return;
         }
 
-        // No tasks loaded — try auto-generating from task library
+        // Confirmed empty — try auto-generating from task library
         try {
             const generated: InquiryTask[] = await inquiriesApi.inquiryTasks.generate(inquiryId);
             if (generated.length > 0) {
@@ -275,7 +277,11 @@ export default function InquiryDetailScreen() {
             )}
 
             {activeTab === 'schedule' && inquiry.selected_package_id && (
-                <ScheduleTab inquiryId={inquiry.id} sourcePackageId={inquiry.selected_package_id} />
+                <ScheduleTab
+                    inquiryId={inquiry.id}
+                    projectId={inquiry.project_id}
+                    sourcePackageId={inquiry.selected_package_id}
+                />
             )}
 
             {/* --- SNACKBAR --- */}

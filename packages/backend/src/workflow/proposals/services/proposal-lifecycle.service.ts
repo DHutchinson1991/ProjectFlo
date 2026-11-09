@@ -1,16 +1,27 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, ForbiddenException, BadRequestException, forwardRef, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { ProposalCrudService } from './proposal-crud.service';
-import { generateIntroMessageFromTemplate } from './proposal-content-generator.service';
+import { generateIntroMessageFromTemplate, ProposalContentGeneratorService } from './proposal-content-generator.service';
+import type { ContractSigningService } from '../../../finance/contracts/services/contract-signing.service';
+import type { ContractsService } from '../../../finance/contracts/contracts.service';
 import { randomUUID } from 'crypto';
+import { NotificationsService } from '../../../platform/notifications/notifications.service';
 
 @Injectable()
 export class ProposalLifecycleService {
+    private readonly logger = new Logger(ProposalLifecycleService.name);
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly crudService: ProposalCrudService,
+        private readonly contentGen: ProposalContentGeneratorService,
         private readonly inquiryTasksService: InquiryTasksService,
+        @Inject(forwardRef(() => require('../../../finance/contracts/services/contract-signing.service').ContractSigningService))
+        private readonly contractSigningService: ContractSigningService,
+        @Inject(forwardRef(() => require('../../../finance/contracts/contracts.service').ContractsService))
+        private readonly contractsService: ContractsService,
+        private readonly notifications: NotificationsService,
     ) {}
 
     async sendProposal(id: number, inquiryId: number, brandId: number) {
@@ -30,7 +41,28 @@ export class ProposalLifecycleService {
             },
         });
 
+        await this.prisma.estimates.updateMany({
+            where: { inquiry_id: inquiryId, status: 'Draft' },
+            data: { status: 'Sent' },
+        });
+        await this.prisma.quotes.updateMany({
+            where: { inquiry_id: inquiryId, status: 'Draft' },
+            data: { status: 'Sent' },
+        });
+
         await this.inquiryTasksService.autoCompleteByName(inquiryId, 'Send Proposal');
+
+        const inquiry = await this.prisma.inquiries.findUnique({
+            where: { id: inquiryId },
+            select: { status: true },
+        });
+        if (inquiry && inquiry.status !== 'Booked' && inquiry.status !== 'Closed_Lost') {
+            await this.prisma.inquiries.update({
+                where: { id: inquiryId },
+                data: { status: 'Proposal_Sent' },
+            });
+        }
+
         return updated;
     }
 
@@ -90,9 +122,12 @@ export class ProposalLifecycleService {
         const firstName = proposal.inquiry.contact?.first_name || '';
         const eventType = proposal.inquiry.event_category || 'Event';
         const personalMessage = generateIntroMessageFromTemplate(eventType, firstName);
+        const refreshed = brand
+            ? await this.contentGen.rewriteLegacyHero(proposal, brand.id)
+            : proposal;
 
         return {
-            ...proposal,
+            ...refreshed,
             viewed_at: preview ? proposal.viewed_at : (proposal.viewed_at ?? new Date()),
             view_count: preview ? proposal.view_count : proposal.view_count + 1,
             brand,
@@ -161,29 +196,97 @@ export class ProposalLifecycleService {
         if (response === 'Accepted') {
             await this._handleProposalAccepted(proposal.inquiry_id, proposal.inquiry?.contact);
         }
+        if (response === 'Accepted' || response === 'ChangesRequested') {
+            const verb = response === 'Accepted' ? 'accepted the proposal' : 'asked for changes to the proposal';
+            await this.notifications.notifyInquiry(proposal.inquiry_id, (name) => ({
+                message: `${name} ${verb}`,
+                linkUrl: `/inquiries/${proposal.inquiry_id}/proposals/${proposal.id}`,
+            }));
+        }
 
         return updated;
     }
 
     private async _handleProposalAccepted(inquiryId: number, contact?: { email?: string; first_name?: string | null; last_name?: string | null } | null) {
-        const draftContract = await this.prisma.contracts.findFirst({
+        await this.prisma.estimates.updateMany({
+            where: { inquiry_id: inquiryId, status: { in: ['Draft', 'Sent'] } },
+            data: { status: 'Accepted' },
+        });
+        await this.prisma.quotes.updateMany({
+            where: { inquiry_id: inquiryId, status: { in: ['Draft', 'Sent'] } },
+            data: { status: 'Accepted' },
+        });
+        await this.prisma.invoices.updateMany({
             where: { inquiry_id: inquiryId, status: 'Draft' },
+            data: { status: 'Sent' },
+        });
+
+        await this._sendContractForAcceptedProposal(inquiryId, contact);
+    }
+
+    private async _sendContractForAcceptedProposal(
+        inquiryId: number,
+        contact?: { email?: string; first_name?: string | null; last_name?: string | null } | null,
+    ) {
+        const inquiry = await this.prisma.inquiries.findUnique({
+            where: { id: inquiryId },
+            include: { contact: { select: { email: true, first_name: true, last_name: true, brand_id: true } } },
+        });
+        const email = contact?.email || inquiry?.contact?.email;
+        const signerName =
+            [contact?.first_name ?? inquiry?.contact?.first_name, contact?.last_name ?? inquiry?.contact?.last_name]
+                .filter(Boolean)
+                .join(' ') || 'Client';
+        const brandId = inquiry?.contact?.brand_id;
+
+        let contract = await this.prisma.contracts.findFirst({
+            where: { inquiry_id: inquiryId },
             orderBy: { id: 'desc' },
         });
 
-        if (draftContract && contact?.email) {
-            const signerName = [contact.first_name, contact.last_name].filter(Boolean).join(' ') || 'Client';
-            await this.prisma.contract_signers.deleteMany({ where: { contract_id: draftContract.id } });
-            await this.prisma.contract_signers.create({
-                data: { contract_id: draftContract.id, name: signerName, email: contact.email, role: 'client' },
+        let contractId = contract?.id ?? null;
+        let contractStatus = contract?.status ?? null;
+
+        if (contractStatus === 'Sent' || contractStatus === 'Signed') return;
+
+        if (!contractId && brandId) {
+            const defaultTemplate = await this.prisma.contract_templates.findFirst({
+                where: { brand_id: brandId, is_default: true, is_active: true },
             });
-            const now = new Date();
-            const signingDeadline = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
-            await this.prisma.contracts.update({
-                where: { id: draftContract.id },
-                data: { status: 'Sent', sent_at: now, signed_date: signingDeadline },
+            if (defaultTemplate) {
+                try {
+                    const composed = await this.contractsService.composeFromTemplate(inquiryId, brandId, {
+                        template_id: defaultTemplate.id,
+                    });
+                    contractId = composed.id;
+                    contractStatus = composed.status;
+                } catch (err) {
+                    this.logger.error(
+                        `Failed to compose contract after proposal accept for inquiry ${inquiryId}: ${err instanceof Error ? err.message : err}`,
+                    );
+                    return;
+                }
+            }
+        }
+
+        if (!contractId) {
+            this.logger.warn(`No contract available to send after proposal accept for inquiry ${inquiryId}`);
+            return;
+        }
+        if (!email) {
+            this.logger.warn(`No contact email for inquiry ${inquiryId} — contract ${contractId} left as ${contractStatus}`);
+            return;
+        }
+
+        try {
+            await this.contractSigningService.sendContract(inquiryId, contractId, {
+                signers: [{ name: signerName, email, role: 'client' }],
             });
             await this.inquiryTasksService.autoCompleteByName(inquiryId, 'Contract Sent');
+        } catch (err) {
+            this.logger.error(
+                `Failed to send contract ${contractId} after proposal accept for inquiry ${inquiryId}: ${err instanceof Error ? err.message : err}`,
+            );
         }
     }
 

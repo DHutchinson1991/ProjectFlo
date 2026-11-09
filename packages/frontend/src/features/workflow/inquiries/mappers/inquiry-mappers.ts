@@ -20,6 +20,7 @@ import type { ProposalApiResponse } from '@/features/workflow/proposals/types/pr
 import { mapContactResponse } from '@/shared/types/user-mappers';
 import { mapClientProjectResponse } from '@/features/workflow/clients/mappers/client-mappers';
 import type { OutputData } from '@editorjs/editorjs';
+import { readGuestCount, readInquiryEventType } from './read-inquiry-facts';
 
 export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
     return {
@@ -31,8 +32,9 @@ export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
             : apiResponse.wedding_date
                 ? new Date(apiResponse.wedding_date)
                 : null,
-        event_type: apiResponse.event_type?.name ?? null,
+        event_type: readInquiryEventType(apiResponse.event_type),
         event_type_id: apiResponse.event_type_id ?? null,
+        guest_count: readGuestCount(apiResponse.guest_count),
         budget_range: null,
         message: null,
         notes: apiResponse.notes,
@@ -65,6 +67,7 @@ export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
               }
             : null,
         preferred_payment_schedule_template_id: apiResponse.preferred_payment_schedule_template_id ?? null,
+        project_id: apiResponse.project_id ?? null,
         primary_estimate_total: apiResponse.primary_estimate_total ?? null,
         pipeline_stage: apiResponse.pipeline_stage ?? null,
         package_contents_snapshot: apiResponse.package_contents_snapshot ?? null,

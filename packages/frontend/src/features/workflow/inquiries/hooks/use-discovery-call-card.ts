@@ -2,12 +2,13 @@ import { useState, useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi, type BackendCalendarEvent } from '@/features/workflow/calendar/api';
 import { calendarQueryKeys } from '@/features/workflow/calendar/constants/query-keys';
-import { useAuth } from '@/features/platform/auth';
 import { useBrand } from '@/features/platform/brand';
+import { useBrandTimezone } from '@/features/platform/brand/hooks/useBrandTimezone';
 import { useMeetingSettings } from '@/features/platform/settings/hooks';
 import type { Inquiry } from '@/features/workflow/inquiries/types';
 import type { InquiryWizardSubmission } from '@/features/workflow/inquiry-wizard';
 import { mapMethodToMeetingType } from '@/shared/utils/meeting';
+import { zonedWallTimeToUtc } from '@/shared/utils/zoned-wall-time';
 
 interface UseDiscoveryCallCardArgs {
     inquiry: Inquiry;
@@ -15,11 +16,24 @@ interface UseDiscoveryCallCardArgs {
     submission?: InquiryWizardSubmission | null;
 }
 
+function padTime(time: string) {
+    const [hour, minute] = time.split(':');
+    return `${hour.padStart(2, '0')}:${(minute ?? '00').padStart(2, '0')}`;
+}
+
+function readableError(error: unknown, fallback: string) {
+    const raw = error instanceof Error ? error.message : '';
+    if (!raw || raw.startsWith('{') || raw.startsWith('[')) return fallback;
+    return raw.length > 180 ? fallback : raw;
+}
+
 export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDiscoveryCallCardArgs) {
-    const { user } = useAuth();
     const { currentBrand } = useBrand();
+    const timeZone = useBrandTimezone();
     const queryClient = useQueryClient();
     const [rescheduleMode, setRescheduleMode] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [checkingSlot, setCheckingSlot] = useState(false);
 
     const meetingsQueryKey = calendarQueryKeys.discoveryCallMeetings(currentBrand?.id, inquiry.id);
 
@@ -62,6 +76,7 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
     const isLoading =
         meetingsLoading ||
         meetingSettingsLoading ||
+        checkingSlot ||
         createMeetingMutation.isPending ||
         updateMeetingMutation.isPending ||
         deleteMeetingMutation.isPending;
@@ -72,7 +87,6 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
     const defaultMeetingUrl = meetingSettings?.google_meet_link || '';
     const defaultDuration = meetingSettings?.duration_minutes ?? 20;
 
-    // -- Submission data --
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const submissionResponses = (submission?.responses ?? {}) as Record<string, any>;
     const callInterest = submissionResponses.discovery_call_interest;
@@ -88,12 +102,19 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
     const latestMeeting = meetings[0] as BackendCalendarEvent | undefined;
     const isConfirmed = latestMeeting?.is_confirmed === true;
 
-    // -- Handlers --
+    const slotRange = (date: string, time: string) => {
+        const startDate = zonedWallTimeToUtc(date, padTime(time), timeZone);
+        const endDate = new Date(startDate.getTime() + defaultDuration * 60 * 1000);
+        return { startDate, endDate };
+    };
+
     const createEvent = async (date: string, time: string, confirmed: boolean, crewMemberId?: number) => {
+        if (!crewMemberId) {
+            setActionError('That slot has no crew assigned. Pick another time.');
+            return;
+        }
         try {
-            const paddedTime = time.padStart(5, '0');
-            const startDate = new Date(`${date}T${paddedTime}:00`);
-            const endDate = new Date(startDate.getTime() + defaultDuration * 60 * 1000);
+            const { startDate, endDate } = slotRange(date, time);
             const meetingType = mapMethodToMeetingType(reqMethod) || 'VIDEO_CALL';
 
             await createMeetingMutation.mutateAsync({
@@ -102,34 +123,75 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
                 end_time: endDate.toISOString(),
                 event_type: 'DISCOVERY_CALL',
                 meeting_type: meetingType,
-                meeting_url: defaultMeetingUrl,
+                meeting_url: defaultMeetingUrl || undefined,
                 description: defaultDescription,
                 inquiry_id: inquiry.id,
-                crew_id: crewMemberId || user?.id || 1,
+                crew_id: crewMemberId,
                 is_confirmed: confirmed,
             });
+            setActionError(null);
             setRescheduleMode(false);
             if (onRefresh) onRefresh();
         } catch (error) {
-            console.error('Error creating event:', error);
+            setActionError(readableError(error, 'Could not schedule the discovery call.'));
         }
     };
 
-    const handleConfirmClientSlot = () => createEvent(reqDate, reqTime, true);
+    const handleConfirmClientSlot = async () => {
+        setActionError(null);
+        if (!currentBrand?.id || !reqDate || !reqTime) {
+            setActionError('Choose an open time before confirming.');
+            return;
+        }
+        setCheckingSlot(true);
+        try {
+            const res = await calendarApi.getDiscoveryCallSlots(currentBrand.id, reqDate);
+            const wanted = padTime(reqTime);
+            const slot = (res.slots || []).find((item) => item.time === wanted && item.available && item.crew_id);
+            if (!slot?.crew_id) {
+                setActionError('That time is no longer open. Pick another slot.');
+                return;
+            }
+            await createEvent(reqDate, wanted, true, slot.crew_id);
+        } catch (error) {
+            setActionError(readableError(error, 'Could not confirm the discovery call.'));
+        } finally {
+            setCheckingSlot(false);
+        }
+    };
 
     const handleRescheduleSelect = async (date: string, time: string, crewMemberId?: number) => {
-        if (latestMeeting) {
-            try {
-                await deleteMeetingMutation.mutateAsync(latestMeeting.id);
-            } catch (error) {
-                console.error('Error deleting old meeting:', error);
-            }
+        setActionError(null);
+        if (!crewMemberId) {
+            setActionError('That slot has no crew assigned. Pick another time.');
+            return;
         }
-        await createEvent(date, time, true, crewMemberId);
+        if (!latestMeeting) {
+            await createEvent(date, time, true, crewMemberId);
+            return;
+        }
+        try {
+            const { startDate, endDate } = slotRange(date, time);
+            await updateMeetingMutation.mutateAsync({
+                meetingId: latestMeeting.id,
+                payload: {
+                    start_time: startDate.toISOString(),
+                    end_time: endDate.toISOString(),
+                    crew_id: crewMemberId,
+                    meeting_type: mapMethodToMeetingType(reqMethod) || latestMeeting.meeting_type,
+                },
+            });
+            setActionError(null);
+            setRescheduleMode(false);
+            if (onRefresh) onRefresh();
+        } catch (error) {
+            setActionError(readableError(error, 'Could not reschedule the discovery call.'));
+        }
     };
 
     const handleScheduleViaSlots = (date: string, time: string, crewMemberId?: number) => {
-        createEvent(date, time, false, crewMemberId);
+        setActionError(null);
+        void createEvent(date, time, false, crewMemberId);
     };
 
     const handleToggleConfirm = async (meeting: BackendCalendarEvent) => {
@@ -138,30 +200,31 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
                 meetingId: meeting.id,
                 payload: { is_confirmed: !meeting.is_confirmed },
             });
+            setActionError(null);
             if (onRefresh) onRefresh();
         } catch (error) {
-            console.error('Error toggling confirm:', error);
+            setActionError(readableError(error, 'Could not update the discovery call.'));
         }
     };
 
     const handleDeleteMeeting = async (meetingId: number) => {
         try {
             await deleteMeetingMutation.mutateAsync(meetingId);
+            setActionError(null);
             if (onRefresh) onRefresh();
         } catch (error) {
-            console.error('Error deleting meeting:', error);
+            setActionError(readableError(error, 'Could not remove the discovery call.'));
         }
     };
 
     return {
-        // state
         meetings,
         meetingSettings,
         currentBrand,
         rescheduleMode,
         setRescheduleMode,
         isLoading,
-        // derived
+        actionError,
         hasMeetingScheduled,
         showClientBookedState,
         latestMeeting,
@@ -172,7 +235,6 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
         reqMethod,
         reqDate,
         reqTime,
-        // handlers
         handleConfirmClientSlot,
         handleRescheduleSelect,
         handleScheduleViaSlots,

@@ -20,7 +20,10 @@ import type { WorkflowCardProps } from '../../lib';
 
 const ProposalsCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActive, activeColor }) => {
     const { copyShareUrl, openPreview } = useProposalShareLink();
-    const { proposals, reload } = useInquiryProposals(inquiry?.id);
+    const { proposals: fetchedProposals, reload, isLoading, error, isFetched, isError } = useInquiryProposals(inquiry?.id);
+    const proposals = isFetched && !isError
+        ? fetchedProposals
+        : (fetchedProposals.length > 0 ? fetchedProposals : (Array.isArray(inquiry?.proposals) ? inquiry.proposals : []));
     const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -147,21 +150,29 @@ const ProposalsCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActi
                         </Box>
                         <Typography sx={{ fontWeight: 700, fontSize: '1rem', color: '#f1f5f9' }}>Proposal</Typography>
                     </Box>
-                    {!proposal && (
+                    {!proposal && !isLoading && (
                         <Button size="small" startIcon={<Description />} onClick={handleCreate} sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, fontSize: '0.78rem' }}>
                             Generate Proposal
                         </Button>
                     )}
                 </Box>
 
-                {/* Empty state */}
-                {!proposal ? (
+                {/* Empty / loading state */}
+                {!proposal && isLoading ? (
+                    <Box sx={{ textAlign: 'center', py: 3 }}>
+                        <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>Loading proposal…</Typography>
+                    </Box>
+                ) : !proposal ? (
                     <Box sx={{ textAlign: 'center', py: 3 }}>
                         <Box sx={{ width: 44, height: 44, borderRadius: 2.5, mx: 'auto', mb: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.12)' }}>
                             <Description sx={{ fontSize: 22, color: '#8b5cf6' }} />
                         </Box>
-                        <Typography sx={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: 500 }}>No proposal yet</Typography>
-                        <Typography sx={{ color: '#475569', fontSize: '0.72rem', mt: 0.5 }}>Auto-generated from your inquiry data</Typography>
+                        <Typography sx={{ color: '#94a3b8', fontSize: '0.85rem', fontWeight: 500 }}>
+                            {error ? 'Could not load proposal' : 'No proposal yet'}
+                        </Typography>
+                        <Typography sx={{ color: '#475569', fontSize: '0.72rem', mt: 0.5 }}>
+                            {error ?? 'Auto-generated from your inquiry data'}
+                        </Typography>
                     </Box>
                 ) : (
                     <Box>

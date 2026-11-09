@@ -1,18 +1,53 @@
 'use client';
 
-import React from 'react';
-import { Grid, Stack, Typography, Box, Chip } from '@mui/material';
+import React, { useEffect, useState } from 'react';
+import { Grid, Stack, Typography, Box, Chip, TextField } from '@mui/material';
 import type { Project } from '../../types/project.types';
 import { PHASE_CONFIG_MAP } from '../../constants/project-phases';
+import { useUpdateProject } from '../../hooks/useProjectMutations';
 
 interface ProjectTabProps {
     project: Project;
     onRefresh: () => Promise<void>;
 }
 
-export function ProjectTab({ project }: ProjectTabProps) {
+function dateInputValue(value: string | null | undefined): string {
+    if (!value) return '';
+    return value.slice(0, 10);
+}
+
+export function ProjectTab({ project, onRefresh }: ProjectTabProps) {
+    const updateProject = useUpdateProject();
+    const [weddingDate, setWeddingDate] = useState(() => dateInputValue(project.wedding_date));
+    const [guestCount, setGuestCount] = useState(project.guest_count ?? '');
+
+    useEffect(() => {
+        setWeddingDate(dateInputValue(project.wedding_date));
+        setGuestCount(project.guest_count ?? '');
+    }, [project.wedding_date, project.guest_count]);
+
+    async function saveWeddingDate(value: string) {
+        if (!value || value === dateInputValue(project.wedding_date)) return;
+        try {
+            await updateProject.mutateAsync({ id: project.id, data: { wedding_date: value } });
+            await onRefresh();
+        } catch {
+            setWeddingDate(dateInputValue(project.wedding_date));
+        }
+    }
+
+    async function saveGuestCount(value: string) {
+        const next = value.trim();
+        if (next === (project.guest_count ?? '')) return;
+        try {
+            await updateProject.mutateAsync({ id: project.id, data: { guest_count: next } });
+            await onRefresh();
+        } catch {
+            setGuestCount(project.guest_count ?? '');
+        }
+    }
     const contact = project.contact ?? project.client?.contact;
-    const tasks = project.inquiry_tasks ?? [];
+    const tasks = [...(project.inquiry_tasks ?? []), ...(project.project_tasks ?? [])];
     const completedTasks = tasks.filter((t) => t.status === 'Completed');
     const totalTasks = tasks.length;
     const phaseConfig = PHASE_CONFIG_MAP.get(project.phase);
@@ -24,21 +59,36 @@ export function ProjectTab({ project }: ProjectTabProps) {
                 <Stack spacing={3}>
                     <InfoCard title="Project Details">
                         <InfoRow label="Project Name" value={project.project_name ?? '—'} />
-                        <InfoRow label="Event Type" value={project.event_type?.name ?? '—'} />
-                        <InfoRow
-                            label="Wedding Date"
-                            value={
-                                project.wedding_date
-                                    ? new Date(project.wedding_date).toLocaleDateString('en-US', {
-                                        weekday: 'short',
-                                        year: 'numeric',
-                                        month: 'short',
-                                        day: 'numeric',
-                                    })
-                                    : '—'
-                            }
-                        />
-                        <InfoRow label="Guest Count" value={project.guest_count ?? '—'} />
+                        <InfoRow label="Event Type" value={project.event_type?.name ?? (project.event_category ? project.event_category.charAt(0).toUpperCase() + project.event_category.slice(1) : '—')} />
+                        <FieldRow label="Wedding Date">
+                            <TextField
+                                type="date"
+                                size="small"
+                                value={weddingDate}
+                                onChange={(event) => setWeddingDate(event.target.value)}
+                                onBlur={() => saveWeddingDate(weddingDate)}
+                                disabled={updateProject.isPending}
+                                inputProps={{ 'aria-label': 'Wedding date' }}
+                                sx={fieldSx}
+                            />
+                        </FieldRow>
+                        <FieldRow label="Guest Count">
+                            <TextField
+                                size="small"
+                                value={guestCount}
+                                placeholder="Guests"
+                                onChange={(event) => setGuestCount(event.target.value)}
+                                onBlur={() => saveGuestCount(guestCount)}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                        event.currentTarget.blur();
+                                    }
+                                }}
+                                disabled={updateProject.isPending}
+                                inputProps={{ 'aria-label': 'Guest count' }}
+                                sx={fieldSx}
+                            />
+                        </FieldRow>
                         <InfoRow label="Package" value={project.source_package?.name ?? '—'} />
                         {project.booking_date && (
                             <InfoRow
@@ -134,6 +184,28 @@ function InfoCard({ title, children }: { title: string; children: React.ReactNod
             <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', mb: 1.5 }}>
                 {title}
             </Typography>
+            {children}
+        </Box>
+    );
+}
+
+const fieldSx = {
+    width: 168,
+    '& .MuiInputBase-input': {
+        color: '#e2e8f0',
+        fontSize: '0.85rem',
+        py: 0.75,
+    },
+    '& .MuiOutlinedInput-notchedOutline': {
+        borderColor: 'rgba(148, 163, 184, 0.24)',
+    },
+    '& input': { colorScheme: 'dark' },
+};
+
+function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, py: 0.75 }}>
+            <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>{label}</Typography>
             {children}
         </Box>
     );

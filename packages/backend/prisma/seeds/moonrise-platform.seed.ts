@@ -19,7 +19,7 @@ export async function createMoonriseBrand(db: PrismaClient) {
             business_type: "Wedding Videography",
             website: "https://moonrisefilms.com",
             email: "hello@moonrisefilms.com",
-            phone: "+1 (555) 123-4567",
+            phone: "+44 1952 555010",
             address_line1: "2 Brambles Walk",
             address_line2: "Wellington",
             city: "Telford",
@@ -28,6 +28,12 @@ export async function createMoonriseBrand(db: PrismaClient) {
             postal_code: "TF1 2ED",
             timezone: "Europe/London",
             currency: "GBP",
+            default_payment_method: "Bank Transfer",
+            payment_terms_days: 30,
+            bank_name: "Starling Bank",
+            bank_account_name: "Moonrise Films",
+            bank_sort_code: "60-83-71",
+            bank_account_number: "82345678",
             is_active: true,
         },
         create: {
@@ -37,7 +43,7 @@ export async function createMoonriseBrand(db: PrismaClient) {
             business_type: "Wedding Videography",
             website: "https://moonrisefilms.com",
             email: "hello@moonrisefilms.com",
-            phone: "+1 (555) 123-4567",
+            phone: "+44 1952 555010",
             address_line1: "2 Brambles Walk",
             address_line2: "Wellington",
             city: "Telford",
@@ -46,9 +52,22 @@ export async function createMoonriseBrand(db: PrismaClient) {
             postal_code: "TF1 2ED",
             timezone: "Europe/London",
             currency: "GBP",
+            default_payment_method: "Bank Transfer",
+            payment_terms_days: 30,
+            bank_name: "Starling Bank",
+            bank_account_name: "Moonrise Films",
+            bank_sort_code: "60-83-71",
+            bank_account_number: "82345678",
             is_active: true,
         },
     });
+
+    if (!moonriseBrand.logo_url) {
+        await prisma.brands.update({
+            where: { id: moonriseBrand.id },
+            data: { logo_url: "/brand/moonrise-wordmark.svg" },
+        });
+    }
 
     // Create brand settings for Moonrise Films
     const brandSettings = [
@@ -95,6 +114,77 @@ export async function createMoonriseBrand(db: PrismaClient) {
             data_type: "number",
             category: "finance",
             description: "Overtime rate multiplier applied to hourly rate (e.g. 1.5 = time-and-a-half)",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "proposal_defaults",
+            value: JSON.stringify({
+                theme: "cinematic-dark",
+                heroTitleTemplate: "{client_name}'s Wedding",
+                heroSubtitleTemplate: "{event_date}",
+                introMessageTemplate: "Dear {first_name}, thank you for considering Moonrise Films for your {event_type}. We film the day as it happens, from the morning through the last dance.",
+                tagline: "Cinematic wedding films, made in Shropshire",
+                aboutText: "Moonrise Films is a wedding videography studio in Telford. We film the day as it happens and cut it into a film you can keep.",
+                footerText: "Moonrise Films · Telford",
+                termsText: "This proposal is valid for 30 days from the date of issue. A 50% non-refundable deposit is required to secure your date, with the remaining balance due 30 days before the event. Cancellations made within 60 days of the event are subject to the full contract amount.",
+                socialLinks: {
+                    instagram: "https://instagram.com/moonrisefilms",
+                    facebook: "",
+                    youtube: "",
+                    website: "https://moonrisefilms.com",
+                },
+            }),
+            data_type: "json",
+            category: "proposals",
+            description: "Default copy and terms used when a proposal is created",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_duration_minutes",
+            value: "20",
+            data_type: "number",
+            category: "meetings",
+            description: "Default discovery call length",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_description",
+            value: "A short call to talk through the day, the venue, and the film you want.",
+            data_type: "string",
+            category: "meetings",
+            description: "Default discovery call description",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_available_days",
+            value: JSON.stringify([1, 2, 3, 4, 5]),
+            data_type: "json",
+            category: "meetings",
+            description: "Weekdays Moonrise takes discovery calls",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_available_from",
+            value: "09:00",
+            data_type: "string",
+            category: "meetings",
+            description: "Discovery call window start",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_available_to",
+            value: "17:00",
+            data_type: "string",
+            category: "meetings",
+            description: "Discovery call window end",
+        },
+        {
+            brand_id: moonriseBrand.id,
+            key: "discovery_call_google_meet_link",
+            value: "https://meet.google.com/mrf-moon-rise",
+            data_type: "string",
+            category: "meetings",
+            description: "Meeting link copied onto discovery calls",
         },
     ];
 
@@ -179,19 +269,16 @@ export async function createMoonriseTeam(db: PrismaClient, brandId: number) {
     prisma = db;
     logger.sectionHeader('Team Setup');
 
-    // Create Manager role for Moonrise Films
-    const managerRole = await prisma.systemRole.upsert({
-        where: { name: "Manager" },
-        update: {
-            description: "Project and team management. Oversees workflows, schedules, and team coordination.",
-            brand_id: brandId,
-        },
-        create: {
-            name: "Manager",
-            description: "Project and team management. Oversees workflows, schedules, and team coordination.",
-            brand_id: brandId,
-        },
-    });
+    const permissionIds = await ensureStudioPermissions(prisma);
+    await ensureBrandRole(prisma, brandId, "Owner", "Full access to the brand, its settings, and its people.", [
+        "manage_brand", "manage_users", "manage_settings", "manage_work", "view_studio",
+    ], permissionIds);
+    const adminRole = await ensureBrandRole(prisma, brandId, "Admin", "Manages people, studio settings, and the work.", [
+        "manage_users", "manage_settings", "manage_work", "view_studio",
+    ], permissionIds);
+    await ensureBrandRole(prisma, brandId, "Member", "Can look through the studio. Cannot change records, settings, or users.", [
+        "view_studio",
+    ], permissionIds);
 
     // Hash passwords
     const managerPassword = await bcrypt.hash("Manager@2025", 10);
@@ -223,8 +310,8 @@ export async function createMoonriseTeam(db: PrismaClient, brandId: number) {
 
     await prisma.userAccount.upsert({
         where: { contact_id: andyContact.id },
-        update: { system_role_id: managerRole.id, password_hash: managerPassword },
-        create: { contact_id: andyContact.id, system_role_id: managerRole.id, password_hash: managerPassword },
+        update: { system_role_id: adminRole.id, password_hash: managerPassword },
+        create: { contact_id: andyContact.id, system_role_id: adminRole.id, password_hash: managerPassword },
     });
 
     // Associate Andy with Moonrise Films brand
@@ -270,8 +357,8 @@ export async function createMoonriseTeam(db: PrismaClient, brandId: number) {
 
     await prisma.userAccount.upsert({
         where: { contact_id: corriContact.id },
-        update: { system_role_id: managerRole.id, password_hash: managerPassword },
-        create: { contact_id: corriContact.id, system_role_id: managerRole.id, password_hash: managerPassword },
+        update: { system_role_id: adminRole.id, password_hash: managerPassword },
+        create: { contact_id: corriContact.id, system_role_id: adminRole.id, password_hash: managerPassword },
     });
 
     // Associate Corri with Moonrise Films brand
@@ -506,10 +593,54 @@ export async function createMoonriseTeam(db: PrismaClient, brandId: number) {
     logger.info('Global admin (Daniel) has access via admin system');
 
     return {
-        managerRole,
+        adminRole,
         teamMembers: [
             { contact: andyContact, crewMember: andyCrewMember },
             { contact: corriContact, crewMember: corriCrewMember }
         ]
     };
+}
+
+const STUDIO_PERMISSIONS = [
+    { action_name: "manage_brand", description: "Change the brand" },
+    { action_name: "manage_users", description: "Invite, edit, and archive people" },
+    { action_name: "manage_settings", description: "Change studio settings the couple can see" },
+    { action_name: "manage_work", description: "Change weddings, packages, and money" },
+    { action_name: "view_studio", description: "Work in the studio" },
+];
+
+async function ensureStudioPermissions(db: PrismaClient) {
+    const ids = new Map<string, number>();
+    for (const permission of STUDIO_PERMISSIONS) {
+        const row = await db.permissions.upsert({
+            where: { action_name: permission.action_name },
+            update: { description: permission.description },
+            create: permission,
+        });
+        ids.set(permission.action_name, row.id);
+    }
+    return ids;
+}
+
+async function ensureBrandRole(
+    db: PrismaClient,
+    brandId: number,
+    name: string,
+    description: string,
+    permissionNames: string[],
+    permissionIds: Map<string, number>,
+) {
+    const existing = await db.systemRole.findFirst({ where: { brand_id: brandId, name } });
+    const role = existing
+        ? await db.systemRole.update({ where: { id: existing.id }, data: { description } })
+        : await db.systemRole.create({ data: { brand_id: brandId, name, description } });
+
+    await db.role_permissions.deleteMany({ where: { role_id: role.id } });
+    await db.role_permissions.createMany({
+        data: permissionNames.map((permissionName) => ({
+            role_id: role.id,
+            permission_id: permissionIds.get(permissionName)!,
+        })),
+    });
+    return role;
 }

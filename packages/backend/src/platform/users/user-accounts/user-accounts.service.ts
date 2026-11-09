@@ -1,18 +1,45 @@
-import { Injectable, NotFoundException, ConflictException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, ConflictException } from "@nestjs/common";
 import { CreateUserAccountDto } from "./dto/create-user-account.dto";
 import { UpdateUserAccountDto } from "./dto/update-user-account.dto";
 import { PrismaService } from "../../../platform/prisma/prisma.service";
 import * as bcrypt from "bcrypt";
-import { Prisma, contacts_type } from '@prisma/client';
+import { Prisma, contacts_type } from "@prisma/client";
 
 const SALT_ROUNDS = 10;
 
+const crewInclude = {
+  contact: {
+    include: {
+      user_account: { include: { system_role: true } },
+    },
+  },
+  job_role_assignments: {
+    include: {
+      job_role: true,
+      payment_bracket: true,
+    },
+  },
+} satisfies Prisma.CrewInclude;
+
+type CrewRecord = Prisma.CrewGetPayload<{ include: typeof crewInclude }>;
+
+function presentCrew(crew: CrewRecord) {
+  const account = crew.contact.user_account;
+  return {
+    ...crew,
+    role_id: account?.system_role_id ?? null,
+    role: account?.system_role ?? null,
+    archived_at: account?.archived_at ?? null,
+  };
+}
+
 @Injectable()
 export class UserAccountsService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
 
-  async create(createUserAccountDto: CreateUserAccountDto) {
+  async create(createUserAccountDto: CreateUserAccountDto, brandId: number) {
     const { email, password, first_name, last_name, role_id } = createUserAccountDto;
+    await this.assertBrandRole(role_id, brandId);
 
     const existingContact = await this.prisma.contacts.findUnique({
       where: { email },
@@ -23,82 +50,57 @@ export class UserAccountsService {
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
-    return this.prisma.contacts.create({
+    const contact = await this.prisma.contacts.create({
       data: {
         email,
         first_name,
         last_name,
         type: contacts_type.Crew,
+        brand_id: brandId,
         user_account: {
           create: {
             password_hash: hashedPassword,
             system_role_id: role_id,
           },
         },
-        crew: {
-          create: {},
-        },
+        crew: { create: {} },
       },
-      include: {
-        user_account: {
-          include: { system_role: true },
-        },
-        crew: true,
-      },
+      include: { crew: true },
     });
+
+    await this.prisma.brandMember.create({
+      data: { crew_id: contact.crew!.id, brand_id: brandId, is_active: true },
+    });
+
+    return this.findOne(contact.crew!.id, brandId);
   }
 
-  findAll(brandId?: number) {
-    const whereClause = brandId ? {
-      OR: [
-        { contact: { brand_id: brandId } },
-        { contact: { brand_id: null } },
-      ],
-    } : {};
-
-    return this.prisma.crew.findMany({
-      where: whereClause,
-      include: {
-        contact: {
-          include: {
-            user_account: { include: { system_role: true } },
-          },
-        },
-        job_role_assignments: {
-          include: {
-            job_role: true,
-            payment_bracket: true,
-          },
-        },
-      },
+  async findAll(brandId: number) {
+    const rows = await this.prisma.crew.findMany({
+      where: { brand_memberships: { some: { brand_id: brandId } } },
+      include: crewInclude,
     });
+    return rows.map(presentCrew);
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, brandId: number) {
+    await this.assertCrewInBrand(id, brandId);
     const account = await this.prisma.crew.findUnique({
       where: { id },
-      include: {
-        contact: {
-          include: {
-            user_account: { include: { system_role: true } },
-          },
-        },
-        job_role_assignments: {
-          include: {
-            job_role: true,
-            payment_bracket: true,
-          },
-        },
-      },
+      include: crewInclude,
     });
     if (!account) {
       throw new NotFoundException(`User account with ID ${id} not found`);
     }
-    return account;
+    return presentCrew(account);
   }
 
-  async update(id: number, updateUserAccountDto: UpdateUserAccountDto) {
+  async update(id: number, updateUserAccountDto: UpdateUserAccountDto, brandId: number) {
+    await this.assertCrewInBrand(id, brandId);
     const { email, first_name, last_name, role_id, password } = updateUserAccountDto;
+    if (role_id !== undefined) {
+      await this.assertBrandRole(role_id, brandId);
+    }
 
     const crewRecord = await this.prisma.crew.findUnique({
       where: { id },
@@ -136,14 +138,73 @@ export class UserAccountsService {
       }
     });
 
-    return this.findOne(id);
+    return this.findOne(id, brandId);
   }
 
-  async remove(id: number) {
-    const crewRecord = await this.prisma.crew.findUnique({ where: { id } });
-    if (!crewRecord) {
+  async archive(id: number, brandId: number) {
+    const crewRecord = await this.requireAccount(id, brandId);
+    const accountId = crewRecord.contact.user_account!.id;
+    await this.prisma.$transaction([
+      this.prisma.userAccount.update({
+        where: { id: accountId },
+        data: { archived_at: new Date() },
+      }),
+      this.prisma.brandMember.updateMany({
+        where: { crew_id: id },
+        data: { is_active: false },
+      }),
+      this.prisma.authSession.updateMany({
+        where: { user_account_id: accountId, revoked_at: null },
+        data: { revoked_at: new Date() },
+      }),
+    ]);
+    return this.findOne(id, brandId);
+  }
+
+  async restore(id: number, brandId: number) {
+    const crewRecord = await this.requireAccount(id, brandId);
+    await this.prisma.$transaction([
+      this.prisma.userAccount.update({
+        where: { id: crewRecord.contact.user_account!.id },
+        data: { archived_at: null },
+      }),
+      this.prisma.brandMember.updateMany({
+        where: { crew_id: id },
+        data: { is_active: true },
+      }),
+    ]);
+    return this.findOne(id, brandId);
+  }
+
+  private async requireAccount(id: number, brandId: number) {
+    await this.assertCrewInBrand(id, brandId);
+    const crewRecord = await this.prisma.crew.findUnique({
+      where: { id },
+      include: { contact: { include: { user_account: true } } },
+    });
+    if (!crewRecord?.contact.user_account) {
       throw new NotFoundException(`User account with ID ${id} not found`);
     }
-    return this.prisma.contacts.delete({ where: { id: crewRecord.contact_id } });
+    return crewRecord;
+  }
+
+  private async assertCrewInBrand(id: number, brandId: number) {
+    const membership = await this.prisma.brandMember.findUnique({
+      where: { crew_id_brand_id: { crew_id: id, brand_id: brandId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new NotFoundException(`User account with ID ${id} not found`);
+    }
+  }
+
+  private async assertBrandRole(roleId: number, brandId: number) {
+    const role = await this.prisma.systemRole.findFirst({
+      where: { id: roleId, brand_id: brandId },
+      select: { id: true },
+    });
+    if (!role) {
+      throw new BadRequestException("Choose a role from this brand");
+    }
   }
 }

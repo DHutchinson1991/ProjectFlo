@@ -7,12 +7,14 @@ import type { EventNotesSectionProps } from './types';
 
 const EventNotesSection: React.FC<EventNotesSectionProps> = ({
     partnerName,
+    coupleNames,
+    discoverySummary,
     specialRequests,
     birthdayPerson,
     birthdayRelation,
     isBirthdayPerson,
 }) => {
-    const showSection = partnerName || specialRequests || birthdayPerson || isBirthdayPerson === 'yes';
+    const showSection = partnerName || coupleNames || discoverySummary || specialRequests || birthdayPerson || isBirthdayPerson === 'yes';
     if (!showSection) return null;
 
     return (
@@ -25,6 +27,28 @@ const EventNotesSection: React.FC<EventNotesSectionProps> = ({
                         </Typography>
                         <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0' }}>
                             {partnerName}
+                        </Typography>
+                    </Box>
+                )}
+
+                {coupleNames && (
+                    <Box sx={{ p: 1.2, borderRadius: 2, bgcolor: 'rgba(6,182,212,0.05)', border: '1px solid rgba(6,182,212,0.1)' }}>
+                        <Typography sx={{ fontSize: '0.65rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
+                            Couple
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0' }}>
+                            {coupleNames}
+                        </Typography>
+                    </Box>
+                )}
+
+                {discoverySummary && (
+                    <Box sx={{ p: 1.2, borderRadius: 2, bgcolor: 'rgba(6,182,212,0.05)', border: '1px solid rgba(6,182,212,0.1)' }}>
+                        <Typography sx={{ fontSize: '0.65rem', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
+                            Discovery Call
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: '#e2e8f0' }}>
+                            {discoverySummary}
                         </Typography>
                     </Box>
                 )}

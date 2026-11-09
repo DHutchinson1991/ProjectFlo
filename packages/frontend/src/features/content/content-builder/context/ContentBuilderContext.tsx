@@ -203,11 +203,9 @@ interface ContentBuilderContextType {
   setCameraSubjectsByCamNum: (map: Record<number, number[]>) => void;
 
   /**
-   * Phase D: Camera number → geometrically visible subject IDs
-   * (visible_subject_ids, FOV-derived). Floor plan highlight shows the
-   * intersection of editorial (cameraSubjectsByCamNum) ∩ visible
-   * (cameraVisibleSubjectsByCamNum) — the cameras who are both *wanted*
-   * and *in frame*. Mismatches are reported by ConflictListPanel.
+   * Camera number → geometrically visible subject IDs from recording setup.
+   * The floor plan computes live FOV coverage itself; this map is kept for
+   * shot-card metadata and does not drive floor-plan highlighting.
    */
   cameraVisibleSubjectsByCamNum: Record<number, number[]>;
   setCameraVisibleSubjectsByCamNum: (map: Record<number, number[]>) => void;

@@ -128,4 +128,12 @@ export class CreatePackageFromEventTypeDto {
   @ValidateNested({ each: true })
   @Type(() => ScaffoldPackageDayDto)
   scaffoldPackageDays?: ScaffoldPackageDayDto[];
+
+  @IsOptional()
+  @IsInt()
+  workflowTemplateId?: number;
+
+  @IsOptional()
+  @IsInt()
+  equipmentPresetId?: number;
 }

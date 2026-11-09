@@ -8,4 +8,4 @@ export const chipBounce = keyframes`
 `;
 
 /* -- Types -- */
-export type SlotInfo = { time: string; available: boolean; operator_id?: number };
+export type SlotInfo = { time: string; available: boolean; crew_id?: number };

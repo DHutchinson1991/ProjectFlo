@@ -12,11 +12,14 @@ export interface CalendarEvent {
     assignee?: User;
     project?: Project;
     location?: string;
+    meetingUrl?: string;
     attendees?: User[];
     reminders?: Reminder[];
     tags?: string[];
     color?: string;
     recurring?: RecurringPattern;
+    /** Backend calendar_event_type, used when a drag has to move the wedding date. */
+    sourceEventType?: string;
     created_at: Date;
     updated_at: Date;
 }
@@ -59,7 +62,8 @@ export type EventType =
     | 'EXTERNAL_SYNC'
     | 'PERSONAL'
     | 'DISCOVERY_CALL'
-    | 'PROPOSAL_REVIEW';
+    | 'PROPOSAL_REVIEW'
+    | 'WEDDING_DAY';
 
 export type MeetingType =
     | 'ONLINE'

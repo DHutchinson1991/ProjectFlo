@@ -22,7 +22,7 @@ import { DEFAULT_CURRENCY } from "@projectflo/shared";
 import { AcceptedPaymentMethods } from "@/features/finance/stripe/components/AcceptedPaymentMethods";
 
 import type { InvoiceData, PaymentsData, BrandData, PaymentMethodData } from "../components/payments-portal/payments-helpers";
-import { getStatusColor, getUrgencyLabel } from "../components/payments-portal/payments-helpers";
+import { bankTransferDetails, getStatusColor, getUrgencyLabel } from "../components/payments-portal/payments-helpers";
 import { AllPaidCelebration } from "../components/payments-portal/PaymentsEmptyStates";
 import { PaymentsInvoiceCard } from "../components/payments-portal/PaymentsInvoiceCard";
 import { AddNoteSection } from "../components/payments-portal/AddNoteSection";
@@ -114,6 +114,8 @@ export function PaymentsPortalScreen({ token }: { token: string }) {
                 <BackToPortalButton token={token} colors={colors} />
                 <PageHeader brand={brand} contact={data.contact} eventDate={data.event_date} colors={colors} />
 
+                <CloseoutNotices notices={data.notices} colors={colors} />
+
                 {allPaid && <AllPaidCelebration colors={colors} brandName={brandName} />}
 
                 {data.quote && (
@@ -178,7 +180,7 @@ function PaymentSuccessBanner({ onClose }: { onClose: () => void }) {
                     Payment received — thank you!
                 </Typography>
                 <Typography sx={{ color: alpha("#10b981", 0.7), fontSize: "0.72rem" }}>
-                    A receipt has been sent to your email. Your invoice will update shortly.
+                    Your invoice will update shortly. The receipt appears on this page once the studio confirms it.
                 </Typography>
             </Box>
             <Typography onClick={onClose}
@@ -210,6 +212,42 @@ function PaymentCancelledBanner({ onClose }: { onClose: () => void }) {
                 sx={{ color: alpha("#f59e0b", 0.5), fontSize: "0.72rem", cursor: "pointer", "&:hover": { color: "#f59e0b" } }}>
                 ✕
             </Typography>
+        </Box>
+    );
+}
+
+function CloseoutNotices({
+    notices,
+    colors,
+}: {
+    notices: PaymentsData["notices"];
+    colors: ReturnType<typeof getPortalDashboardColors>;
+}) {
+    if (!notices?.length) return null;
+    return (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, mb: 3 }}>
+            {notices.map((notice) => (
+                <Box
+                    key={notice.kind}
+                    sx={{
+                        borderRadius: "16px",
+                        px: 2.5,
+                        py: 2,
+                        bgcolor: alpha(colors.accent, 0.06),
+                        border: `1px solid ${alpha(colors.accent, 0.16)}`,
+                        animation: `${fadeInUp} 0.45s ease both`,
+                    }}
+                >
+                    <Typography sx={{ color: colors.accent, fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", mb: 0.75 }}>
+                        {notice.kind === "receipt" ? "Receipt" : "Booking confirmation"}
+                        {" · "}
+                        {formatDate(notice.sent_at)}
+                    </Typography>
+                    <Typography sx={{ color: colors.text, fontSize: "0.9rem", lineHeight: 1.6, whiteSpace: "pre-line" }}>
+                        {notice.body}
+                    </Typography>
+                </Box>
+            ))}
         </Box>
     );
 }
@@ -490,7 +528,7 @@ function InlinePaymentInstructions({ invoice, brand, balance, paymentMethods, po
             {hasPaymentMethods ? (
                 <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
                     {paymentMethods.map((pm) => (
-                        <InlineMethodCard key={pm.id} method={pm} invoice={invoice} portalToken={portalToken} colors={colors} />
+                        <InlineMethodCard key={pm.id} method={pm} brand={brand} invoice={invoice} portalToken={portalToken} colors={colors} />
                     ))}
                 </Box>
             ) : (
@@ -527,12 +565,12 @@ function InlinePaymentInstructions({ invoice, brand, balance, paymentMethods, po
     );
 }
 
-function InlineMethodCard({ method, invoice, portalToken, colors }: {
-    method: PaymentMethodData; invoice: InvoiceData;
+function InlineMethodCard({ method, brand, invoice, portalToken, colors }: {
+    method: PaymentMethodData; brand: BrandData | null; invoice: InvoiceData;
     portalToken: string;
     colors: ReturnType<typeof getPortalDashboardColors>;
 }) {
-    const cfg = (method.config || {}) as Record<string, string>;
+    const bank = method.type === "BANK_TRANSFER" ? bankTransferDetails(method, brand) : null;
     const [checkoutLoading, setCheckoutLoading] = React.useState(false);
     const iconMap: Record<string, React.ReactNode> = {
         BANK_TRANSFER: <BankIcon sx={{ fontSize: 16 }} />,
@@ -569,13 +607,13 @@ function InlineMethodCard({ method, invoice, portalToken, colors }: {
                 )}
             </Box>
 
-            {method.type === "BANK_TRANSFER" && cfg.bank_name && (
+            {bank && (
                 <>
                     <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5 }}>
-                        {cfg.bank_name && <CopyableField label="Bank" value={cfg.bank_name} colors={colors} />}
-                        {cfg.account_name && <CopyableField label="Account Name" value={cfg.account_name} colors={colors} />}
-                        {cfg.sort_code && <CopyableField label="Sort Code" value={cfg.sort_code} colors={colors} />}
-                        {cfg.account_number && <CopyableField label="Account Number" value={cfg.account_number} colors={colors} />}
+                        <CopyableField label="Bank" value={bank.bank_name} colors={colors} />
+                        {bank.account_name && <CopyableField label="Account Name" value={bank.account_name} colors={colors} />}
+                        {bank.sort_code && <CopyableField label="Sort Code" value={bank.sort_code} colors={colors} />}
+                        {bank.account_number && <CopyableField label="Account Number" value={bank.account_number} colors={colors} />}
                     </Box>
                     <Box sx={{ mt: 1.5, p: 1.25, borderRadius: "8px",
                         bgcolor: alpha("#f59e0b", 0.06), border: `1px solid ${alpha("#f59e0b", 0.12)}` }}>

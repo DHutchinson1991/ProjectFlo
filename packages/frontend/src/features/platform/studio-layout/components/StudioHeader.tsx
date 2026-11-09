@@ -1,27 +1,146 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     AppBar,
     Toolbar,
     Typography,
     Box,
-    IconButton,
     Menu,
     MenuItem,
     Avatar,
     Divider,
     Tooltip,
     CircularProgress,
+    Badge,
+    IconButton,
+    Popover,
+    Stack,
+    Button,
 } from "@mui/material";
 import {
-    Notifications as NotificationIcon,
     Settings as SettingsIcon,
     Logout as LogoutIcon,
+    NotificationsNone as NotificationsNoneIcon,
 } from "@mui/icons-material";
 import { useAuth } from "@/features/platform/auth";
 import { BrandSelector } from "@/features/platform/brand";
+import { apiClient } from "@/shared/api/client";
+
+type StudioNotice = {
+    id: number;
+    message: string;
+    link_url: string | null;
+    is_read: boolean;
+    created_at: string | null;
+};
+
+function noticeTime(value: string | null): string {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+function NotificationBell() {
+    const router = useRouter();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const [count, setCount] = useState(0);
+    const [items, setItems] = useState<StudioNotice[]>([]);
+
+    const load = useCallback(() => {
+        apiClient
+            .get<{ unreadCount: number; items: StudioNotice[] }>("/api/notifications")
+            .then((data) => {
+                setCount(data.unreadCount);
+                setItems(data.items);
+            })
+            .catch(() => {
+                setCount(0);
+                setItems([]);
+            });
+    }, []);
+
+    useEffect(() => {
+        load();
+        const timer = window.setInterval(load, 30_000);
+        return () => window.clearInterval(timer);
+    }, [load]);
+
+    const markAll = async () => {
+        await apiClient.post("/api/notifications/read-all", {});
+        load();
+    };
+
+    return (
+        <>
+            <Tooltip title="Notifications" arrow>
+                <IconButton
+                    onClick={(event) => {
+                        setAnchor(event.currentTarget);
+                        load();
+                    }}
+                    aria-label="Notifications"
+                    sx={{ width: 40, height: 40 }}
+                >
+                    <Badge badgeContent={count} color="error" max={9}>
+                        <NotificationsNoneIcon sx={{ color: "text.secondary" }} />
+                    </Badge>
+                </IconButton>
+            </Tooltip>
+            <Popover
+                open={Boolean(anchor)}
+                anchorEl={anchor}
+                onClose={() => setAnchor(null)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                transformOrigin={{ vertical: "top", horizontal: "right" }}
+                PaperProps={{ sx: { mt: 1 } }}
+            >
+                <Stack sx={{ width: 320, maxHeight: 380, overflow: "auto", py: 1 }}>
+                    {count > 0 && (
+                        <Box sx={{ display: "flex", justifyContent: "flex-end", px: 1 }}>
+                            <Button size="small" onClick={markAll}>
+                                Mark all read
+                            </Button>
+                        </Box>
+                    )}
+                    {items.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
+                            No notifications.
+                        </Typography>
+                    ) : (
+                        items.map((item) => (
+                            <MenuItem
+                                key={item.id}
+                                onClick={async () => {
+                                    if (!item.is_read) {
+                                        await apiClient.post(`/api/notifications/${item.id}/read`, {});
+                                    }
+                                    setAnchor(null);
+                                    if (item.link_url) router.push(item.link_url);
+                                    load();
+                                }}
+                                sx={{
+                                    whiteSpace: "normal",
+                                    alignItems: "flex-start",
+                                    flexDirection: "column",
+                                    fontWeight: item.is_read ? 400 : 700,
+                                    bgcolor: item.is_read ? "transparent" : "action.hover",
+                                }}
+                            >
+                                {item.message}
+                                {item.created_at && (
+                                    <Typography variant="caption" color="text.secondary">{noticeTime(item.created_at)}</Typography>
+                                )}
+                            </MenuItem>
+                        ))
+                    )}
+                </Stack>
+            </Popover>
+        </>
+    );
+}
 
 export default function StudioHeader() {
     const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
@@ -144,6 +263,7 @@ export default function StudioHeader() {
                 </Box>
 
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <NotificationBell />
                     {/* Calendar Button */}
                     <Tooltip title="Go to Calendar" arrow>
                         <Box
@@ -230,15 +350,6 @@ export default function StudioHeader() {
                             </Box>
                         </Box>
                     </Tooltip>
-
-                    <IconButton
-                        size="large"
-                        aria-label="notifications"
-                        color="inherit"
-                        sx={{ color: "text.secondary" }}
-                    >
-                        <NotificationIcon />
-                    </IconButton>
 
                     {/* User Info Section with Clickable Avatar */}
                     {isLoading ? (

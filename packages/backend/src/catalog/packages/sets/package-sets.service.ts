@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { CreatePackageSetDto } from './dto/create-package-set.dto';
 import { UpdatePackageSetDto } from './dto/update-package-set.dto';
+import { ensureMoonriseWeddingPackage } from '../ensure-moonrise-wedding-package';
 
 const MAX_SLOTS_PER_SET = 5;
 const TIER_LABELS = ['Budget', 'Basic', 'Standard', 'Premium', 'Ultimate'] as const;
@@ -57,6 +58,7 @@ export class PackageSetsService {
   }
 
   async findAll(brandId: number) {
+    await ensureMoonriseWeddingPackage(this.prisma, brandId);
     return this.prisma.package_sets.findMany({
       where: { brand_id: brandId, is_active: true },
       include: {

@@ -12,9 +12,11 @@ import { formatCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
 import { PaymentScheduleCard } from "../PaymentScheduleCard";
 
 export default function PaymentTermsScreen({ ctx }: { ctx: NACtx }) {
-    const { responses, handleChange, currentBrand } = ctx;
+    const { responses, handleChange, currentBrand, paymentSchedules } = ctx;
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
-    const { data: templates = [], isLoading: loading } = useWizardPaymentSchedules();
+    const queried = useWizardPaymentSchedules();
+    const templates = paymentSchedules ?? queried.data ?? [];
+    const loading = paymentSchedules ? false : queried.isLoading;
 
     const selected: number | null = responses.payment_schedule_template_id ?? null;
     const totalPrice = resolveTotal(ctx);

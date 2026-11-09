@@ -144,12 +144,22 @@ export class InquiryTaskGeneratorService {
         for (const flat of flatTasks) await createTasksForLibraryEntry(flat, null);
 
         await this.statusService.syncReviewInquiryAutoSubtasks(inquiryId);
+        await this.completeDiscoveryCallSubtaskIfBooked(inquiryId);
 
         return this.prisma.inquiry_tasks.findMany({
             where: { inquiry_id: inquiryId, is_active: true },
             orderBy: [{ order_index: 'asc' }],
             include: TASK_INCLUDE,
         });
+    }
+
+    private async completeDiscoveryCallSubtaskIfBooked(inquiryId: number) {
+        const booked = await this.prisma.calendar_events.findFirst({
+            where: { inquiry_id: inquiryId, event_type: 'DISCOVERY_CALL' },
+            select: { id: true },
+        });
+        if (!booked) return;
+        await this.statusService.setAutoSubtaskStatus(inquiryId, 'schedule_discovery_call', true);
     }
 
     private async buildCrewRoleSet(

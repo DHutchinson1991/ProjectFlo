@@ -137,7 +137,8 @@ const TASK_SECTION_MAP: Record<string, string> = {
   'Confirm Booking': 'qualify-respond-section',
   'Confirm Deposit Received': 'invoices-section',
   'Review Client Proposal Notes': 'proposals-section',
-  'Send Booking Confirmation': 'qualify-respond-section',
+  'Send Receipt': 'invoices-section',
+  'Send Booking Confirmation': 'invoices-section',
 };
 
 // Maps stage (task group) names → section DOM IDs

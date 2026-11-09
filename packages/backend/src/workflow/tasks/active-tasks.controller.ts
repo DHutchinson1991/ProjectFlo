@@ -10,6 +10,7 @@ import {
     ValidationPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { BrandId } from '../../platform/auth/decorators/brand-id.decorator';
 import { ActiveTasksService } from './services/active-tasks.service';
 import { ActiveTasksDateRangeQueryDto } from './dto/active-tasks-date-range-query.dto';
 import { ActiveTasksQueryDto } from './dto/active-tasks-query.dto';
@@ -22,13 +23,17 @@ export class ActiveTasksController {
     @Get('tasks')
     async getTasksForDateRange(
         @Query(new ValidationPipe({ transform: true })) query: ActiveTasksDateRangeQueryDto,
+        @BrandId() brandId?: number,
     ) {
-        return this.activeTasksService.getTasksForDateRange(query.start_date, query.end_date);
+        return this.activeTasksService.getTasksForDateRange(query.start_date, query.end_date, brandId);
     }
 
     @Get('active-tasks')
-    async getActiveTasks(@Query(new ValidationPipe({ transform: true })) query: ActiveTasksQueryDto) {
-        return this.activeTasksService.getActiveTasks(query.status);
+    async getActiveTasks(
+        @Query(new ValidationPipe({ transform: true })) query: ActiveTasksQueryDto,
+        @BrandId() brandId?: number,
+    ) {
+        return this.activeTasksService.getActiveTasks(query.status, brandId);
     }
 
     @Patch('active-tasks/:taskId/assign')

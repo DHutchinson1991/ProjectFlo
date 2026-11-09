@@ -21,6 +21,8 @@ export interface VenueSectionProps {
 
 export interface EventNotesSectionProps {
     partnerName?: string;
+    coupleNames?: string;
+    discoverySummary?: string;
     specialRequests?: string;
     birthdayPerson?: string;
     birthdayRelation?: string;

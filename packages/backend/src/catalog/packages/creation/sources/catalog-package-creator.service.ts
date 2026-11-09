@@ -76,6 +76,23 @@ export class CatalogPackageCreator {
       );
     }
 
+    if (dto.equipmentPresetId) {
+      const preset = await this.prisma.equipmentPreset.findFirst({
+        where: { id: dto.equipmentPresetId, brand_id: brandId },
+        include: { slots: { orderBy: { order_index: 'asc' } } },
+      });
+      const fromPreset = (preset?.slots ?? [])
+        .filter((slot) => slot.equipment_id != null)
+        .map((slot, index) => ({
+          equipmentId: slot.equipment_id as number,
+          slotLabel: `${slot.slot_type === 'AUDIO' ? 'Audio' : 'Camera'} ${index + 1}`,
+          slotType: slot.slot_type,
+          crewId: slot.crew_id ?? undefined,
+          jobRoleId: slot.job_role_id ?? undefined,
+        }));
+      if (fromPreset.length > 0) dto.equipmentSlots = fromPreset;
+    }
+
     const normalizedDto = this.normalizeRequestForBlueprintMode(
       template,
       dto,
@@ -92,7 +109,9 @@ export class CatalogPackageCreator {
         event_category: template.event_category,
         created_from_package_template_id: template.id,
         currency,
-        is_active: true,
+        is_active: false,
+        planning_status: 'CREATED',
+        workflow_template_id: dto.workflowTemplateId ?? null,
       },
     });
     runLogger.attachPackage(servicePackage.id, servicePackage.name);

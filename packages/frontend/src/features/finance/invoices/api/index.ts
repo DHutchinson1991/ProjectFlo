@@ -1,13 +1,13 @@
-import { apiClient } from '@/shared/api/client';
+import { apiClient, unwrapList } from '@/shared/api/client';
 import type { ApiClient } from '@/shared/api/client';
-import type { Invoice, CreateInvoiceData, UpdateInvoiceData, RecordPaymentData } from '../types';
+import type { Invoice, CreateInvoiceData, UpdateInvoiceData, RecordPaymentData, BookingCloseout } from '../types';
 
 export function createInvoicesApi(client: ApiClient) {
     return {
         getById: (inquiryId: number, invoiceId: number) =>
             client.get<Invoice>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}`),
-        getAllByInquiry: (inquiryId: number) =>
-            client.get<Invoice[]>(`/api/inquiries/${inquiryId}/invoices`),
+        getAllByInquiry: async (inquiryId: number) =>
+            unwrapList<Invoice>(await client.get<unknown>(`/api/inquiries/${inquiryId}/invoices`)),
         create: (inquiryId: number, data: CreateInvoiceData) =>
             client.post<Invoice>(`/api/inquiries/${inquiryId}/invoices`, data),
         update: (inquiryId: number, invoiceId: number, data: UpdateInvoiceData) =>
@@ -20,6 +20,12 @@ export function createInvoicesApi(client: ApiClient) {
             client.post<Invoice>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}/payments`, data),
         voidPayment: (inquiryId: number, invoiceId: number, paymentId: number) =>
             client.delete<Invoice>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}/payments/${paymentId}`),
+        getCloseout: (inquiryId: number) =>
+            client.get<BookingCloseout>(`/api/inquiries/${inquiryId}/invoices/closeout`),
+        sendReceipt: (inquiryId: number, invoiceId: number) =>
+            client.post<BookingCloseout['receipt']>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}/receipt`, {}),
+        sendBookingConfirmation: (inquiryId: number) =>
+            client.post<BookingCloseout['confirmation']>(`/api/inquiries/${inquiryId}/invoices/booking-confirmation`, {}),
     };
 }
 

@@ -13,6 +13,7 @@ export function useInquiryInvoices(inquiryId: number) {
         queryKey: invoiceKeys.byInquiry(inquiryId),
         queryFn: () => invoicesApi.getAllByInquiry(inquiryId),
         enabled: !!inquiryId,
+        refetchOnMount: 'always',
     });
     return { invoices, ...rest };
 }
@@ -57,5 +58,31 @@ export function useInvoiceMutations(inquiryId: number) {
         onSuccess: invalidate,
     });
 
-    return { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, voidPayment };
+    const sendReceipt = useMutation({
+        mutationFn: (invoiceId: number) => invoicesApi.sendReceipt(inquiryId, invoiceId),
+        onSuccess: invalidate,
+    });
+
+    const sendBookingConfirmation = useMutation({
+        mutationFn: () => invoicesApi.sendBookingConfirmation(inquiryId),
+        onSuccess: invalidate,
+    });
+
+    return {
+        updateInvoice,
+        deleteInvoice,
+        regenerateInvoices,
+        recordPayment,
+        voidPayment,
+        sendReceipt,
+        sendBookingConfirmation,
+    };
+}
+
+export function useInvoiceCloseout(inquiryId: number) {
+    return useQuery({
+        queryKey: [...invoiceKeys.byInquiry(inquiryId), 'closeout'],
+        queryFn: () => invoicesApi.getCloseout(inquiryId),
+        enabled: !!inquiryId,
+    });
 }

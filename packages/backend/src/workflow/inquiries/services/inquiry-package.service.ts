@@ -1,8 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
-import { ProjectPackageCloneService, parseGuestCountMidpoint } from '../../projects/project-package-clone.service';
+import { CloneOptions, ProjectPackageCloneService } from '../../projects/project-package-clone.service';
+import { WeddingSyncService } from '../../projects/wedding-sync.service';
 import { buildPackageContentsSnapshot } from '../../projects/package-contents-snapshot.util';
+import { InquiryWizardEstimateService } from '../../inquiry-wizard/services/inquiry-wizard-estimate.service';
 import { InquiryScheduleSnapshotService } from './inquiry-schedule-snapshot.service';
 
 /**
@@ -18,6 +20,9 @@ export class InquiryPackageService {
         private readonly prisma: PrismaService,
         private readonly packageCloneService: ProjectPackageCloneService,
         private readonly snapshotService: InquiryScheduleSnapshotService,
+        private readonly weddingSync: WeddingSyncService,
+        @Inject(forwardRef(() => InquiryWizardEstimateService))
+        private readonly estimates: InquiryWizardEstimateService,
     ) {}
 
     /**
@@ -31,11 +36,15 @@ export class InquiryPackageService {
         });
         const hadPrevious = !!inquiry?.source_package_id;
 
+        const context = newPackageId
+            ? await this.packageCloneService.contextForInquiry(inquiryId)
+            : undefined;
+
         if (newPackageId && hadPrevious) {
             const swapResult = await this.prisma.$transaction(async (tx) => {
                 const stash = await this.snapshotService.stashUserData(inquiryId, tx);
                 await this.snapshotService.deleteInquiryScheduleSnapshot(inquiryId, tx);
-                await this._clonePackageToInquiry(inquiryId, newPackageId, tx);
+                await this._clonePackageToInquiry(inquiryId, newPackageId, tx, context);
                 return this.snapshotService.restoreUserData(inquiryId, stash, tx);
             });
             this.logger.log(
@@ -43,13 +52,17 @@ export class InquiryPackageService {
                 `Restored: ${swapResult.subjects.restored} subjects, ${swapResult.locations.restored} locations, ${swapResult.crew.restored} crew`,
             );
             await this._syncPrimaryEstimateTitle(inquiryId, newPackageId);
+            await this._stampWeddingDay(inquiryId);
+            await this._ensureDraftEstimate(inquiryId);
         } else if (newPackageId) {
             await this.prisma.$transaction(async (tx) => {
                 await this.snapshotService.deleteInquiryScheduleSnapshot(inquiryId, tx);
-                await this._clonePackageToInquiry(inquiryId, newPackageId, tx);
+                await this._clonePackageToInquiry(inquiryId, newPackageId, tx, context);
             });
             this.logger.log(`Cloned package ${newPackageId} → inquiry ${inquiryId}`);
             await this._syncPrimaryEstimateTitle(inquiryId, newPackageId);
+            await this._stampWeddingDay(inquiryId);
+            await this._ensureDraftEstimate(inquiryId);
         } else {
             await this.prisma.$transaction(async (tx) => {
                 await this.snapshotService.deleteInquiryScheduleSnapshot(inquiryId, tx);
@@ -62,9 +75,33 @@ export class InquiryPackageService {
         }
     }
 
-    private async _clonePackageToInquiry(inquiryId: number, newPackageId: number, tx: Prisma.TransactionClient) {
-        const inquiry = await tx.inquiries.findUnique({ where: { id: inquiryId }, select: { guest_count: true } });
-        const guestCount = parseGuestCountMidpoint(inquiry?.guest_count) ?? undefined;
+    /** A missing estimate is created. A Draft is rebuilt from the package. Sent and Accepted stay. */
+    private async _ensureDraftEstimate(inquiryId: number) {
+        try {
+            await this.estimates.syncDraftEstimate(inquiryId);
+        } catch (error) {
+            this.logger.warn(
+                `Draft estimate was not created for inquiry ${inquiryId}: ${error instanceof Error ? error.message : error}`,
+            );
+        }
+    }
+
+    private async _stampWeddingDay(inquiryId: number) {
+        try {
+            await this.weddingSync.stampSchedule(inquiryId);
+        } catch (error) {
+            this.logger.warn(
+                `Wedding day stamp failed for inquiry ${inquiryId}: ${error instanceof Error ? error.message : error}`,
+            );
+        }
+    }
+
+    private async _clonePackageToInquiry(
+        inquiryId: number,
+        newPackageId: number,
+        tx: Prisma.TransactionClient,
+        context?: CloneOptions,
+    ) {
         const pkg = await tx.service_packages.findUnique({
             where: { id: newPackageId },
             select: {
@@ -83,7 +120,7 @@ export class InquiryPackageService {
             where: { id: inquiryId },
             data: { source_package_id: newPackageId, package_contents_snapshot: packageContentsSnapshot ?? Prisma.JsonNull },
         });
-        await this.packageCloneService.clonePackageToInquiry(inquiryId, newPackageId, tx, guestCount ? { guestCount } : undefined);
+        await this.packageCloneService.clonePackageToInquiry(inquiryId, newPackageId, tx, context);
     }
 
     private async _syncPrimaryEstimateTitle(inquiryId: number, packageId: number) {

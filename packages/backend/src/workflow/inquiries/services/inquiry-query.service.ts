@@ -1,6 +1,8 @@
 ﻿import { Injectable, NotFoundException } from '@nestjs/common';
+import { InquiryWizardStage } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { computeTaxBreakdown } from '@finance/shared/pricing.utils';
+import { firstFilled, venueFromWizardResponses } from '../wizard-response-facts';
 
 /**
  * InquiryQueryService
@@ -166,6 +168,12 @@ export class InquiryQueryService {
                         crew: { select: { contact: { select: { first_name: true, last_name: true } } } },
                     },
                 },
+                inquiry_wizard_submissions: {
+                    where: { template: { stage: InquiryWizardStage.INTAKE } },
+                    orderBy: { submitted_at: 'desc' },
+                    take: 1,
+                    select: { responses: true },
+                },
             },
             orderBy: { id: 'desc' },
         });
@@ -180,21 +188,28 @@ export class InquiryQueryService {
 
     async findOne(id: number, brandId: number) {
         const inquiry = await this.prisma.inquiries.findFirst({
-            where: { id, archived_at: null },
+            where: { id, contact: { brand_id: brandId } },
             select: {
                 id: true, status: true, wedding_date: true, notes: true, lead_source: true,
                 lead_source_details: true, selected_package_id: true, source_package_id: true,
                 contact_id: true, package_contents_snapshot: true, preferred_payment_schedule_template_id: true,
-                event_category: true, welcome_sent_at: true, created_at: true, updated_at: true,
+                event_category: true, guest_count: true, welcome_sent_at: true, created_at: true, updated_at: true,
                 contact: { select: { id: true, first_name: true, last_name: true, email: true, phone_number: true, company_name: true, brand_id: true } },
                 estimates: { orderBy: { id: 'desc' } },
                 proposals: { orderBy: { id: 'desc' } },
                 quotes: { orderBy: { id: 'desc' } },
                 contracts: { orderBy: { id: 'desc' } },
                 invoices: { include: { items: true }, orderBy: { id: 'desc' } },
+                project: { select: { id: true } },
                 schedule_location_slots: {
                     orderBy: { order_index: 'asc' }, take: 1,
                     include: { location: { select: { name: true, address_line1: true, address_line2: true, city: true, state: true, country: true, postal_code: true, lat: true, lng: true } } },
+                },
+                inquiry_wizard_submissions: {
+                    where: { template: { stage: InquiryWizardStage.INTAKE } },
+                    orderBy: { submitted_at: 'desc' },
+                    take: 1,
+                    select: { responses: true },
                 },
                 schedule_day_crew_slots: {
                     where: {
@@ -254,20 +269,24 @@ export class InquiryQueryService {
         const fullAddress = loc
             ? [loc.address_line1, loc.address_line2, loc.city, loc.state, loc.country, loc.postal_code].filter(Boolean).join(', ') || null
             : (detailSlot?.address ?? null);
+        const wizardVenue = venueFromWizardResponses(inquiry.inquiry_wizard_submissions?.[0]?.responses);
 
         const blueprint_drift = await this._computeBlueprintDrift(inquiry.package_contents_snapshot);
 
         return {
             id: inquiry.id, status: inquiry.status, event_date: inquiry.wedding_date, wedding_date: inquiry.wedding_date,
             source: inquiry.lead_source || 'OTHER', notes: inquiry.notes,
-            venue_details: detailSlot?.location?.name ?? detailSlot?.name ?? null,
-            venue_address: fullAddress,
-            venue_lat: detailSlot?.location?.lat ?? null, venue_lng: detailSlot?.location?.lng ?? null,
+            guest_count: inquiry.guest_count ?? null,
+            venue_details: firstFilled(detailSlot?.location?.name, detailSlot?.name, wizardVenue.name),
+            venue_address: firstFilled(fullAddress, wizardVenue.address),
+            venue_lat: detailSlot?.location?.lat ?? wizardVenue.lat,
+            venue_lng: detailSlot?.location?.lng ?? wizardVenue.lng,
             lead_source: inquiry.lead_source, lead_source_details: inquiry.lead_source_details,
             selected_package_id: inquiry.selected_package_id, source_package_id: inquiry.source_package_id ?? null,
             package_contents_snapshot: inquiry.package_contents_snapshot ?? null,
             blueprint_drift,
             preferred_payment_schedule_template_id: inquiry.preferred_payment_schedule_template_id ?? null,
+            project_id: inquiry.project?.id ?? null, // booked project, when this inquiry has been converted
             created_at: inquiry.created_at, updated_at: inquiry.updated_at,
             contact: { id: inquiry.contact.id, first_name: inquiry.contact.first_name, last_name: inquiry.contact.last_name, email: inquiry.contact.email, phone_number: inquiry.contact.phone_number, company_name: inquiry.contact.company_name, brand_id: inquiry.contact.brand_id },
             brand_id: inquiry.contact.brand_id, contact_id: inquiry.contact_id,
@@ -282,7 +301,7 @@ export class InquiryQueryService {
 
     async getDiscoveryCall(inquiryId: number, brandId: number) {
         const inquiry = await this.prisma.inquiries.findFirst({
-            where: { id: inquiryId, archived_at: null, contact: { brand_id: brandId } },
+            where: { id: inquiryId, contact: { brand_id: brandId } },
             select: { id: true },
         });
         if (!inquiry) throw new NotFoundException(`Inquiry ${inquiryId} not found`);
@@ -311,10 +330,13 @@ export class InquiryQueryService {
         proposals: Array<{ status: string }>;
         contracts: Array<{ status: string }>;
         event_category: string | null;
+        guest_count: string | null;
+        inquiry_wizard_submissions?: Array<{ responses: unknown }>;
         schedule_location_slots: Array<{ name?: string | null; address?: string | null; location?: { name: string | null; address_line1: string | null; lat: unknown; lng: unknown } | null }>;
         schedule_day_crew_slots: Array<{ lead_type: string | null; job_role: { name: string } | null; crew: { contact: { first_name: string | null; last_name: string | null } } | null }>;
     }) {
         const slot = inquiry.schedule_location_slots?.[0];
+        const wizardVenue = venueFromWizardResponses(inquiry.inquiry_wizard_submissions?.[0]?.responses);
         const stages = inquiry.inquiry_tasks;
         let pipeline_stage: string;
         if (stages.length > 0) {
@@ -339,9 +361,11 @@ export class InquiryQueryService {
         return {
             id: inquiry.id, status: inquiry.status, event_date: inquiry.wedding_date, wedding_date: inquiry.wedding_date,
             source: inquiry.lead_source || 'OTHER', notes: inquiry.notes,
-            venue_details: slot?.location?.name ?? (slot as { name?: string | null })?.name ?? null,
-            venue_address: slot?.location?.address_line1 ?? (slot as { address?: string | null })?.address ?? null,
-            venue_lat: slot?.location?.lat ?? null, venue_lng: slot?.location?.lng ?? null,
+            guest_count: inquiry.guest_count ?? null,
+            venue_details: firstFilled(slot?.location?.name, slot?.name, wizardVenue.name),
+            venue_address: firstFilled(slot?.location?.address_line1, slot?.address, wizardVenue.address),
+            venue_lat: slot?.location?.lat ?? wizardVenue.lat,
+            venue_lng: slot?.location?.lng ?? wizardVenue.lng,
             lead_source: inquiry.lead_source, lead_source_details: inquiry.lead_source_details,
             created_at: inquiry.created_at, updated_at: inquiry.updated_at,
             contact: { id: inquiry.contact_id, first_name: inquiry.contact.first_name, last_name: inquiry.contact.last_name, email: inquiry.contact.email, phone_number: inquiry.contact.phone_number },

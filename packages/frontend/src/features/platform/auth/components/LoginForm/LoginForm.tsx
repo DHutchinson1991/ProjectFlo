@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Alert from "@mui/material/Alert";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -14,6 +14,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import EmailOutlined from "@mui/icons-material/EmailOutlined";
 import LockOutlined from "@mui/icons-material/LockOutlined";
+import Link from "next/link";
 import { useAuth } from "@/features/platform/auth";
 
 interface LoginFormProps {
@@ -52,31 +53,70 @@ const inputSx = {
   },
 };
 
+const DEV_LOGIN_EMAIL = process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ?? "";
+const DEV_LOGIN_PASSWORD = process.env.NEXT_PUBLIC_DEV_LOGIN_PASSWORD ?? "";
+const DEV_AUTO_LOGIN = process.env.NEXT_PUBLIC_DEV_AUTO_LOGIN === "true";
+
+function readableLoginError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : "An unknown error occurred";
+  try {
+    const parsed = JSON.parse(raw) as { message?: string | string[] };
+    if (Array.isArray(parsed.message)) return parsed.message.join(", ");
+    if (typeof parsed.message === "string" && parsed.message) return parsed.message;
+  } catch {
+    // Response body was not JSON.
+  }
+  return raw;
+}
+
 export function LoginForm({
   emailFieldId = "email",
   passwordFieldId = "password",
   onSuccess,
 }: LoginFormProps) {
-  const { login } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
+  const [email, setEmail] = useState(DEV_LOGIN_EMAIL);
+  const [password, setPassword] = useState(DEV_LOGIN_PASSWORD);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const autoLoginStarted = useRef(false);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitCredentials = async (nextEmail: string, nextPassword: string) => {
+    const trimmedEmail = nextEmail.trim();
+    if (!trimmedEmail || !nextPassword) {
+      setError("Enter your email and password.");
+      return;
+    }
+
     setIsLoading(true);
     setError("");
     try {
-      await login({ email, password, rememberMe });
+      await login({ email: trimmedEmail, password: nextPassword, rememberMe });
       onSuccess?.();
     } catch (err) {
       console.error("Login error:", err);
-      setError(err instanceof Error ? err.message : "An unknown error occurred");
+      setError(readableLoginError(err));
       setIsLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (authLoading || isAuthenticated) return;
+    if (!DEV_AUTO_LOGIN || autoLoginStarted.current || !DEV_LOGIN_EMAIL || !DEV_LOGIN_PASSWORD) {
+      return;
+    }
+    if (new URLSearchParams(window.location.search).has("manual")) {
+      return;
+    }
+    autoLoginStarted.current = true;
+    void submitCredentials(DEV_LOGIN_EMAIL, DEV_LOGIN_PASSWORD);
+  }, [authLoading, isAuthenticated]);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await submitCredentials(email, password);
   };
 
   return (
@@ -212,6 +252,11 @@ export function LoginForm({
           "Sign In"
         )}
       </Button>
+      <Box sx={{ textAlign: "center", mt: 1 }}>
+        <Link href="/forgot-password" style={{ color: "#90caf9", fontSize: "0.875rem" }}>
+          Forgot password?
+        </Link>
+      </Box>
     </Box>
   );
 }

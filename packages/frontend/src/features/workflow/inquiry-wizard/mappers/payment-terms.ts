@@ -61,12 +61,7 @@ export function resolveTotal(ctx: NACtx): number | null {
         const pkg = ctx.filteredPackages.find((p) => String(p.id) === String(selectedPkgId));
         if (pkg) {
             const epkg = pkg as EnrichedPackage;
-            const backendTax = epkg._tax;
-            const totalCost = backendTax?.totalWithTax ?? Number(epkg._totalCost ?? 0);
-            const itemsTotal = (pkg.contents?.items ?? []).reduce(
-                (s: number, it: { price?: number }) => s + (it.price ?? 0), 0,
-            );
-            const price = totalCost > 0 ? totalCost : (itemsTotal || 0);
+            const price = Number(epkg._totalCost ?? 0);
             if (price > 0) return price;
         }
     }

@@ -21,6 +21,7 @@ export const eventTypeConfig: Record<EventType, { label: string; color: string; 
     'PERSONAL': { label: 'Personal', color: '#95a5a6', icon: '👤' },
     'DISCOVERY_CALL': { label: 'Discovery Call', color: '#3498db', icon: '🔍' },
     'PROPOSAL_REVIEW': { label: 'Proposal Review', color: '#8e44ad', icon: '💬' },
+    'WEDDING_DAY': { label: 'Wedding Day', color: '#c4a574', icon: '💍' },
 };
 
 // Task type configuration

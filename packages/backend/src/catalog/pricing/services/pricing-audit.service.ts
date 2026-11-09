@@ -49,8 +49,10 @@ export class PricingAuditService {
       const { rate, tier, isDayRate } = this.resolveRate(op);
 
       return {
+        slotId: op.id,
         position: op.label ?? 'Unknown',
         crewId: op.crew_id,
+        jobRoleId: op.job_role_id,
         hours,
         rate,
         isDayRate,

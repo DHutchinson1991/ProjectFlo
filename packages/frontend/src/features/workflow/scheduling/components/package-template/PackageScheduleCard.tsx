@@ -15,7 +15,22 @@ interface EventDay {
     name: string;
     order_index: number;
     description?: string | null;
+    date?: string | Date | null;
     _joinId?: number;
+}
+
+function formatUtcCalendarDate(value: string | Date | null | undefined): string {
+    if (!value) return '';
+    const iso = value instanceof Date ? value.toISOString() : String(value);
+    const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return '';
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return date.toLocaleDateString('en-GB', {
+        timeZone: 'UTC',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
 }
 
 interface ActivityRecord {
@@ -201,6 +216,7 @@ export const PackageTimelineCard: React.FC<PackageTimelineCardProps> = ({
     const timelineDays = useMemo<PackageTimelineDay[]>(() => packageEventDays.map(day => ({
         id: day.id,
         name: day.name,
+        dateLabel: formatUtcCalendarDate(day.date),
         activityCount: activities.filter(activity => activity.package_event_day_id === day._joinId).length,
     })), [activities, packageEventDays]);
 

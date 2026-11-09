@@ -185,21 +185,26 @@ async function seedContractClauses(countryCode = 'GB'): Promise<SeedSummary> {
     let skipped = 0;
 
     for (const brand of brands) {
-        const existing = await prisma.contract_clause_categories.count({ where: { brand_id: brand.id } });
-        if (existing > 0) {
-            logger.skipped(`Brand "${brand.name}"`, `already has ${existing} clause categories`);
-            skipped++;
-            continue;
-        }
-
         const defaults = getDefaultClauses(countryCode);
         for (const cat of defaults) {
-            const created_cat = await prisma.contract_clause_categories.create({
-                data: { brand_id: brand.id, name: cat.name, description: cat.description, order_index: cat.order_index, country_code: countryCode, is_default: true },
+            let category = await prisma.contract_clause_categories.findFirst({
+                where: { brand_id: brand.id, name: cat.name },
             });
+            if (!category) {
+                category = await prisma.contract_clause_categories.create({
+                    data: { brand_id: brand.id, name: cat.name, description: cat.description, order_index: cat.order_index, country_code: countryCode, is_default: true },
+                });
+            }
             for (const clause of cat.clauses) {
+                const existingClause = await prisma.contract_clauses.findFirst({
+                    where: { brand_id: brand.id, category_id: category.id, title: clause.title },
+                });
+                if (existingClause) {
+                    skipped++;
+                    continue;
+                }
                 await prisma.contract_clauses.create({
-                    data: { brand_id: brand.id, category_id: created_cat.id, title: clause.title, body: clause.body, clause_type: clause.clause_type, country_code: countryCode, is_default: true, order_index: clause.order_index },
+                    data: { brand_id: brand.id, category_id: category.id, title: clause.title, body: clause.body, clause_type: clause.clause_type, country_code: countryCode, is_default: true, order_index: clause.order_index },
                 });
                 created++;
             }
@@ -291,7 +296,7 @@ async function seedContractTemplates(): Promise<SeedSummary> {
                     brand_id: brand.id,
                     name: def.name,
                     description: def.description,
-                    is_default: true,
+                    is_default: def.name === 'Professional Services Agreement',
                     template_clauses: {
                         create: clauseIds.map((cId, i) => ({ clause_id: cId, order_index: i })),
                     },

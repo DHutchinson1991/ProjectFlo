@@ -106,7 +106,7 @@ export default function WizardLayout({
                 <Box sx={{ position: "sticky", bottom: 0, zIndex: 50, backdropFilter: "blur(16px) saturate(1.8)", bgcolor: alpha(C.card, 0.8), borderTop: `1px solid ${alpha(C.border, 0.4)}`, px: 3, py: 2 }}>
                     <Box sx={{ maxWidth: 680, mx: "auto", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <Button onClick={() => { if (currentScreenId === "builder" && (responses.builder_step || 1) > 1) { handleChange("builder_step", (responses.builder_step || 1) - 1); } else { goBack(); } }}
-                            disabled={screenIdx <= 1 && !(currentScreenId === "builder" && (responses.builder_step || 1) > 1)}
+                            disabled={screenIdx <= 0 && !(currentScreenId === "builder" && (responses.builder_step || 1) > 1)}
                             startIcon={<ArrowBackIcon sx={{ fontSize: "0.85rem !important" }} />}
                             sx={{ color: C.muted, fontSize: "0.82rem", textTransform: "none", borderRadius: "12px", "&:hover": { bgcolor: alpha(C.text, 0.04), color: C.text }, "&:disabled": { color: alpha(C.muted, 0.25) } }}>Back</Button>
                         <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>

@@ -9,6 +9,8 @@ import CloseIcon from "@mui/icons-material/Close";
 import EditIcon from "@mui/icons-material/Edit";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import AssignmentIcon from "@mui/icons-material/Assignment";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
 import PeopleIcon from "@mui/icons-material/People";
@@ -20,7 +22,6 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import MovieIcon from "@mui/icons-material/Movie";
 import BuildIcon from "@mui/icons-material/Build";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
-import ReceiptIcon from "@mui/icons-material/Receipt";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useRouter } from "next/navigation";
@@ -44,6 +45,7 @@ interface PackageDetailPanelProps {
     currencyCode: string;
     onPackageUpdated?: () => void;
     onDelete?: () => void;
+    onDuplicate?: () => void;
 }
 
 export function PackageDetailPanel({
@@ -53,6 +55,7 @@ export function PackageDetailPanel({
     currencyCode,
     onPackageUpdated,
     onDelete,
+    onDuplicate,
 }: PackageDetailPanelProps) {
     const router = useRouter();
     const [editingName, setEditingName] = useState(false);
@@ -89,12 +92,12 @@ export function PackageDetailPanel({
     const catEmoji = getCategoryEmoji(pkg.category);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data = pkg as any;
-    const totalCost = pkg._totalCost ?? 0;
-    const crewCost = pkg._totalCrewCost ?? 0;
-    const equipCost = pkg._totalEquipmentCost ?? 0;
-    const taxAmount = pkg._tax?.amount ?? 0;
+    const totalCost = Number(pkg._totalCost ?? 0);
+    const crewCost = Number(pkg._totalCrewCost ?? 0);
+    const equipCost = Number(pkg._totalEquipmentCost ?? 0);
+    const taskCost = Number(pkg._taskCost ?? 0);
+    const deliverablesCost = Number(pkg._deliverablesCost ?? 0);
     const taxRate = pkg._tax?.rate ?? 0;
-    const subtotal = crewCost + equipCost;
     const contents = pkg.contents;
 
     // Use computed _equipmentCounts from backend (actual crew-slot equipment), fall back to template counts
@@ -471,10 +474,12 @@ export function PackageDetailPanel({
                 <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
                     <CostRow icon={<PeopleIcon sx={{ fontSize: 14, color: "#EC4899" }} />} label="Crew" value={formatCurrency(crewCost, currencyCode)} />
                     <CostRow icon={<BuildIcon sx={{ fontSize: 14, color: "#10b981" }} />} label="Equipment" value={formatCurrency(equipCost, currencyCode)} />
-                    <Divider sx={{ borderColor: "rgba(255,255,255,0.06)", my: 0.5 }} />
-                    <CostRow label="Subtotal" value={formatCurrency(subtotal, currencyCode)} bold />
+                    <CostRow icon={<AssignmentIcon sx={{ fontSize: 14, color: "#60a5fa" }} />} label="Tasks" value={formatCurrency(taskCost, currencyCode)} />
+                    <CostRow icon={<MovieIcon sx={{ fontSize: 14, color: "#a78bfa" }} />} label="Deliverables" value={formatCurrency(deliverablesCost, currencyCode)} />
                     {taxRate > 0 && (
-                        <CostRow icon={<ReceiptIcon sx={{ fontSize: 14, color: "#64748b" }} />} label={`Tax (${(taxRate * 100).toFixed(0)}%)`} value={formatCurrency(taxAmount, currencyCode)} />
+                        <Typography sx={{ fontSize: "0.72rem", color: "#64748b" }}>
+                            Tax {taxRate}% is added on the invoice and is not part of this total.
+                        </Typography>
                     )}
                     <Divider sx={{ borderColor: "rgba(255,255,255,0.08)", my: 0.5 }} />
                     <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -505,6 +510,13 @@ export function PackageDetailPanel({
                     </Typography>
                 </Box>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    {onDuplicate && (
+                        <Tooltip title="Duplicate as an inactive draft" arrow>
+                            <IconButton size="small" onClick={onDuplicate} sx={{ color: "#64748b", "&:hover": { color: "#e2e8f0" } }}>
+                                <ContentCopyIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
                     {onDelete && (
                         <Tooltip title="Delete package" arrow>
                             <IconButton

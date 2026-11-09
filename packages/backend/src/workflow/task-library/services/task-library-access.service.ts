@@ -1,5 +1,6 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
+import { BrandAccessService } from '../../../platform/auth/brand-access.service';
 
 /**
  * Handles brand-access guards and role+bracket resolution helpers shared by
@@ -7,26 +8,13 @@ import { PrismaService } from '../../../platform/prisma/prisma.service';
  */
 @Injectable()
 export class TaskLibraryAccessService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly brandAccess: BrandAccessService,
+    ) {}
 
     async checkBrandAccess(brandId: number, userId: number) {
-        const crew = await this.prisma.crew.findUnique({
-            where: { id: userId },
-            include: {
-                contact: {
-                    include: {
-                        user_account: { include: { system_role: true } },
-                    },
-                },
-            },
-        });
-        if (crew?.contact.user_account?.system_role?.name === 'Global Admin') return true;
-
-        const userBrand = await this.prisma.brandMember.findFirst({
-            where: { crew_id: userId, brand_id: brandId, is_active: true },
-        });
-        if (!userBrand) throw new ForbiddenException('Access denied to this brand');
-        return userBrand;
+        await this.brandAccess.assertMember(userId, brandId);
     }
 
     async getUserBrands(userId: number) {

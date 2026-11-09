@@ -107,6 +107,7 @@ export class InquiryWizardConflictService {
         const conflicts: { crew_id: number; name: string; role: string; event_type: string; event_title: string }[] = [];
 
         for (const ev of events) {
+            if (ev.crew_id == null || !ev.crew) continue;
             const cid = ev.crew_id;
             if (seen.has(cid)) continue;
 

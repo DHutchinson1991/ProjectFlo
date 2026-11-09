@@ -109,7 +109,10 @@ const statusConfig: Record<string, { color: 'default' | 'info' | 'success' | 'wa
 /* ── Component ───────────────────────────────────────────────────── */
 
 const ContractsCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActive, activeColor }) => {
-    const { contracts, isLoading } = useInquiryContracts(inquiry?.id);
+    const { contracts: fetchedContracts, isLoading, isFetched, isError } = useInquiryContracts(inquiry?.id);
+    const contracts = isFetched && !isError
+        ? fetchedContracts
+        : (fetchedContracts.length > 0 ? fetchedContracts : (Array.isArray(inquiry?.contracts) ? inquiry.contracts : []));
     const { sendContract, deleteContract } = useContractListMutations(inquiry?.id);
     const { data: clauseCategories } = useContractClauseCategories();
     const { data: templates } = useContractTemplates();
@@ -142,9 +145,9 @@ const ContractsCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActi
 
     /** All available clauses flat list from categories */
     const allClauses = useMemo(() => {
-        if (!clauseCategories) return [];
+        if (!Array.isArray(clauseCategories)) return [];
         return clauseCategories.flatMap((cat: ContractClauseCategory) =>
-            cat.clauses.map((c: ContractClause) => ({ ...c, categoryName: cat.name }))
+            (cat.clauses ?? []).map((c: ContractClause) => ({ ...c, categoryName: cat.name }))
         );
     }, [clauseCategories]);
 

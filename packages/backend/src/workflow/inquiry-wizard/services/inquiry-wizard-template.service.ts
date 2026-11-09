@@ -2,6 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Prisma, InquiryWizardStage } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
+import { BrandSettingsService } from '../../../platform/brands/services/brand-settings.service';
+import { EMPTY_OFFER_FIELDS, offerPackageFields, PricingService } from '../../../catalog/pricing/pricing.service';
 import { CreateInquiryWizardTemplateDto } from '../dto/create-inquiry-wizard-template.dto';
 import { UpdateInquiryWizardTemplateDto } from '../dto/update-inquiry-wizard-template.dto';
 import { DEFAULT_TEMPLATE_QUESTIONS, DEFAULT_TEMPLATE_STEPS } from '../constants/default-template';
@@ -12,7 +14,11 @@ import {
 
 @Injectable()
 export class InquiryWizardTemplateService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly brandSettings: BrandSettingsService,
+        private readonly pricingService: PricingService,
+    ) {}
 
     async getActiveTemplate(brandId?: number, stage: InquiryWizardStage = InquiryWizardStage.INTAKE) {
         if (stage === InquiryWizardStage.DISCOVERY_CALL) {
@@ -240,11 +246,8 @@ export class InquiryWizardTemplateService {
             throw new NotFoundException('Questionnaire not found or no longer active');
         }
 
-        const [packages, packageSets] = await Promise.all([
-            this.prisma.service_packages.findMany({
-                where: { brand_id: template.brand_id, is_active: true },
-                orderBy: { created_at: 'desc' },
-            }),
+        const [packages, packageSets, paymentSchedules, welcomeSettings] = await Promise.all([
+            this.loadOfferedPackages(template.brand_id),
             this.prisma.package_sets.findMany({
                 where: { brand_id: template.brand_id },
                 include: {
@@ -255,9 +258,51 @@ export class InquiryWizardTemplateService {
                 },
                 orderBy: { order_index: 'asc' },
             }),
+            this.prisma.payment_schedule_templates.findMany({
+                where: { brand_id: template.brand_id, is_active: true },
+                include: { rules: { orderBy: { order_index: 'asc' } } },
+                orderBy: [{ is_default: 'desc' }, { name: 'asc' }],
+            }),
+            this.brandSettings.getWelcomeSettings(template.brand_id),
         ]);
 
-        return { ...template, packages, package_sets: packageSets };
+        return {
+            ...template,
+            packages,
+            package_sets: packageSets,
+            payment_schedules: paymentSchedules.map((schedule) => ({
+                ...schedule,
+                rules: schedule.rules.map((rule) => ({
+                    ...rule,
+                    amount_value: Number(rule.amount_value),
+                })),
+            })),
+            welcome_settings: welcomeSettings,
+        };
+    }
+
+    /** Active packages with the same slot facts the pre-tax total is built from. */
+    private async loadOfferedPackages(brandId: number) {
+        const packages = await this.prisma.service_packages.findMany({
+            where: { brand_id: brandId, is_active: true },
+            orderBy: [{ offer_order: 'asc' }, { id: 'asc' }],
+        });
+        return Promise.all(packages.map(async (pkg) => {
+            try {
+                const price = await this.pricingService.estimatePackagePriceForSystem(pkg.id, brandId);
+                return {
+                    ...pkg,
+                    category: pkg.event_category,
+                    ...offerPackageFields(price),
+                };
+            } catch {
+                return {
+                    ...pkg,
+                    category: pkg.event_category,
+                    ...EMPTY_OFFER_FIELDS,
+                };
+            }
+        }));
     }
 
     private createDefaultTemplate(brandId: number) {

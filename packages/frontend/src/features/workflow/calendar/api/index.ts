@@ -77,11 +77,13 @@ export function createCalendarApi(client: ApiClient) {
             });
             return client.get(`/api/calendar/tasks?${params}`);
         },
+        toggleTask: (id: number, source: 'inquiry' | 'project'): Promise<{ id: number; status: string }> =>
+            client.patch(`/api/calendar/active-tasks/${id}/toggle`, { source }),
         getUserAccounts: (): Promise<BackendUserAccount[]> => client.get('/api/user-accounts'),
         getDiscoveryCallSlots: (brandIdOrDate: number | string, maybeDate?: string): Promise<{
             date: string;
             duration_minutes?: number;
-            slots: { time: string; available: boolean; operator_id?: number }[];
+            slots: { time: string; available: boolean; crew_id?: number }[];
             unavailable_reason?: string;
         }> => {
             const date = typeof brandIdOrDate === 'string' ? brandIdOrDate : maybeDate;

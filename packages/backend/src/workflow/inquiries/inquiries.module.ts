@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { InquiriesController } from './inquiries.controller';
 import { ClientPortalService } from './client-portal.service';
 import { ClientPortalDataService } from './services/client-portal-data.service';
@@ -14,6 +14,7 @@ import { InquiryAvailabilityService } from './inquiry-availability.service';
 import { InquiryAvailabilityController } from './inquiry-availability.controller';
 
 import { ProposalsModule } from '../proposals/proposals.module';
+import { InquiryWizardModule } from '../inquiry-wizard/inquiry-wizard.module';
 import { InquiryCrewAvailabilityService } from './services/inquiry-crew-availability.service';
 
 import { InquiryEquipmentAvailabilityService } from './services/inquiry-equipment-availability.service';
@@ -23,9 +24,18 @@ import { InquiryCrudService } from './services/inquiry-crud.service';
 import { InquiryPackageService } from './services/inquiry-package.service';
 import { InquiryScheduleSnapshotService } from './services/inquiry-schedule-snapshot.service';
 import { InquiryLifecycleService } from './services/inquiry-lifecycle.service';
+import { PricingModule } from '../../catalog/pricing/pricing.module';
 
 @Module({
-    imports: [PrismaModule, ProjectsModule, ScheduleModule, TasksModule, ProposalsModule],
+    imports: [
+        PrismaModule,
+        ProjectsModule,
+        ScheduleModule,
+        TasksModule,
+        forwardRef(() => ProposalsModule),
+        forwardRef(() => InquiryWizardModule),
+        PricingModule,
+    ],
     controllers: [InquiriesController, InquiryAvailabilityController, PublicClientPortalController],
     providers: [
         ClientPortalService,

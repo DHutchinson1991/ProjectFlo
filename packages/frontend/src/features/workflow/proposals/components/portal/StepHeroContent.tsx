@@ -86,6 +86,19 @@ function getStepContent(
 
         /* ── Discovery / crew ─────────────────────────────────── */
         case 'schedule_discovery':
+            if (status === 'waiting' && (step.summary || step.waitingMessage)) {
+                const confirmed = (step.waitingMessage ?? '').startsWith('Confirmed');
+                return (
+                    <HeroMessage
+                        text={step.summary || 'Your discovery call is booked'}
+                        sub={confirmed ? 'This time is confirmed' : 'This time is held and we will confirm it shortly'}
+                        statusColor={statusColor}
+                        colors={colors}
+                        cta={cta}
+                        onCtaClick={handleCtaClick}
+                    />
+                );
+            }
             return status === 'active' ? (
                 <HeroMessage
                     text="Let's find a time to chat about your vision"
@@ -199,7 +212,32 @@ function getStepContent(
                 return (
                     <HeroChip
                         icon={<SparkleIcon sx={{ fontSize: 14, color: colors.green }} />}
-                        text="Payment received — thank you!"
+                        text="Deposit received — thank you!"
+                        colors={colors}
+                    />
+                );
+            }
+            return null;
+
+        case 'balance_due':
+            if (status === 'waiting') {
+                return (
+                    <HeroSignal
+                        eyebrow="Next step"
+                        text="Your remaining balance is due"
+                        sub={step.summary ? `Due ${step.summary}` : 'Pay the balance before the wedding'}
+                        statusColor={statusColor}
+                        colors={colors}
+                        cta={cta}
+                        onCtaClick={handleCtaClick}
+                    />
+                );
+            }
+            if (status === 'completed') {
+                return (
+                    <HeroChip
+                        icon={<SparkleIcon sx={{ fontSize: 14, color: colors.green }} />}
+                        text="Balance received — thank you!"
                         colors={colors}
                     />
                 );

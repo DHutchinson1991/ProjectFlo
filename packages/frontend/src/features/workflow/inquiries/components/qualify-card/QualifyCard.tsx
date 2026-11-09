@@ -122,7 +122,9 @@ export default function QualifyCard({ inquiry, inquiryTasks, submission, onRefre
             setWelcomeDialogOpen(false);
             const subject = encodeURIComponent(welcomeDraft.subject);
             const body = encodeURIComponent(welcomeDraft.body);
-            window.location.href = `mailto:${encodeURIComponent(welcomeDraft.recipientEmail)}?subject=${subject}&body=${body}`;
+            const mailto = `mailto:${encodeURIComponent(welcomeDraft.recipientEmail)}?subject=${subject}&body=${body}`;
+            const opened = window.open(mailto, '_blank');
+            if (!opened) window.location.href = mailto;
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Unable to send welcome response');
         } finally {

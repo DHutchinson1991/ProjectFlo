@@ -169,7 +169,7 @@ export class ContractTemplatesService {
           brand_id: brandId,
           name: def.name,
           description: def.description,
-          is_default: true,
+          is_default: def.name === 'Professional Services Agreement',
           template_clauses: {
             create: clauseIds.map((cId, i) => ({
               clause_id: cId,

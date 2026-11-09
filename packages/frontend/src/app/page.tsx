@@ -1,64 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Typography } from "@mui/material";
-import { authApi } from "@/features/platform/auth/api";
-import { clearAuthTokens, getAuthToken } from "@/shared/api/client";
+import { useAuth } from "@/features/platform/auth";
+import { resolvePostLoginPath } from "@/features/platform/auth/post-login-path";
 
 export default function HomePage() {
   const router = useRouter();
-  const [isChecking, setIsChecking] = useState(true);
+  const { isAuthenticated, isLoading, user } = useAuth();
 
   useEffect(() => {
-    const checkAuthAndRedirect = async () => {
-      try {
-        // Check if there's a stored token
-        const token = getAuthToken();
-
-        if (!token) {
-          // No token, redirect to login
-          router.push("/login");
-          return;
-        }
-
-        // Verify token is still valid by getting user profile
-        const userProfile = await authApi.getProfile();
-
-        // Redirect based on user role
-        if (
-          userProfile.roles.includes("Admin") ||
-          userProfile.roles.includes("Lead Videographer")
-        ) {
-          router.push("/dashboard"); // Studio dashboard (route group doesn't create URL segment)
-        } else if (
-          userProfile.roles.includes("Client Manager") ||
-          userProfile.roles.includes("Client")
-        ) {
-          router.push("/portal"); // Portal for client management
-        } else {
-          router.push("/dashboard"); // Default dashboard
-        }
-      } catch (error) {
-        // Token invalid or other error, redirect to login
-        console.log("Authentication failed:", error);
-        clearAuthTokens();
-        localStorage.removeItem("userProfile");
-        router.push("/login");
-      } finally {
-        setIsChecking(false);
-      }
-    };
-
-    checkAuthAndRedirect();
-  }, [router]);
+    if (isLoading) return;
+    if (!isAuthenticated || !user) {
+      router.replace("/login");
+      return;
+    }
+    router.replace(resolvePostLoginPath(user, null));
+  }, [isAuthenticated, isLoading, router, user]);
 
   // Show loading spinner while checking authentication
   return (
     <>
       {/* Glassmorphic overlay spinner */}
-      {isChecking && (
-        <Box
+      <Box
           sx={{
             position: "fixed",
             top: 0,
@@ -168,7 +133,6 @@ export default function HomePage() {
             Loading
           </Typography>
         </Box>
-      )}
     </>
   );
 }

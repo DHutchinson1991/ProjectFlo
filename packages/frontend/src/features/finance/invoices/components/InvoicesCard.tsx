@@ -11,7 +11,8 @@ import {
     CheckCircle, Schedule, Warning, Send, DeleteOutline,
     PublishedWithChanges, OpenInNew, Payment, Email,
 } from '@mui/icons-material';
-import { useInquiryInvoices, useInvoiceMutations } from '@/features/finance/invoices/hooks';
+import { useInquiryInvoices, useInvoiceCloseout, useInvoiceMutations } from '@/features/finance/invoices/hooks';
+import { pickDepositInvoiceId } from '@/features/finance/invoices/deposit-invoice';
 import { useBrand } from '@/features/platform/brand';
 import { clientPortalApi } from '@/features/workflow/client-portal/api';
 import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
@@ -38,15 +39,36 @@ function formatDate(dateStr: string | null | undefined) {
     return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+function readApiError(err: unknown) {
+    if (!(err instanceof Error) || !err.message) return 'Something went wrong. Please try again.';
+    try {
+        const parsed = JSON.parse(err.message) as { message?: string | string[] };
+        if (Array.isArray(parsed.message)) return parsed.message.join(' ');
+        if (parsed.message) return parsed.message;
+    } catch {
+        return err.message;
+    }
+    return err.message;
+}
+
 const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActive, activeColor }) => {
     const { currentBrand } = useBrand();
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
-    const { invoices } = useInquiryInvoices(inquiry.id);
-    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment } = useInvoiceMutations(inquiry.id);
+    const { invoices: fetchedInvoices, isLoading: invoicesLoading, isFetched, isError } = useInquiryInvoices(inquiry.id);
+    const invoices = isFetched && !isError
+        ? fetchedInvoices
+        : (fetchedInvoices.length > 0 ? fetchedInvoices : (Array.isArray(inquiry.invoices) ? inquiry.invoices : []));
+    const { data: closeout } = useInvoiceCloseout(inquiry.id);
+    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, sendReceipt, sendBookingConfirmation } = useInvoiceMutations(inquiry.id);
 
     const [expandedId, setExpandedId] = useState<number | null>(null);
     const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
     const [recordingInvoice, setRecordingInvoice] = useState<Invoice | null>(null);
+    const [actionMessage, setActionMessage] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+
+    const depositId = pickDepositInvoiceId(invoices);
+    const depositPaid = invoices.some((invoice) => invoice.id === depositId && invoice.status === 'Paid');
 
     const totalAmount = invoices.reduce((sum, inv) => sum + Number(inv.amount), 0);
     const totalPaid = invoices.reduce((sum, inv) => sum + Number(inv.amount_paid ?? 0), 0);
@@ -85,51 +107,26 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
     };
 
     const handleSendReceipt = async (invoice: Invoice) => {
+        setActionError(null);
+        setActionMessage(null);
         try {
-            const payments = [...(invoice.payments ?? [])];
-            if (!payments.length) {
-                window.alert('No payments recorded yet for this invoice.');
-                return;
-            }
-
-            const latestPayment = payments.sort((a, b) => {
-                const aTime = a.payment_date ? new Date(a.payment_date).getTime() : 0;
-                const bTime = b.payment_date ? new Date(b.payment_date).getTime() : 0;
-                return bTime - aTime;
-            })[0];
-
-            let receiptLink = latestPayment.receipt_url || '';
-            if (!receiptLink) {
-                const { portal_token } = await clientPortalApi.generateToken(inquiry.id);
-                receiptLink = `${window.location.origin}/portal/${portal_token}/payments`;
-            }
-
-            const recipient = invoice.inquiry?.contact?.email ?? '';
-            const amount = formatCurrency(Number(latestPayment.amount), currency);
-            const paymentDate = latestPayment.payment_date
-                ? new Date(latestPayment.payment_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-                : 'recently';
-            const method = latestPayment.payment_method || 'Bank Transfer';
-
-            const subject = `Receipt for ${invoice.invoice_number}`;
-            const body = [
-                'Hi,',
-                '',
-                `Thanks for your payment of ${amount} for invoice ${invoice.invoice_number}.`,
-                `Payment method: ${method}`,
-                `Payment date: ${paymentDate}`,
-                '',
-                `View receipt/payment details: ${receiptLink}`,
-                '',
-                'Thank you.',
-            ].join('\n');
-
-            const mailto = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-            window.location.href = mailto;
-            await navigator.clipboard.writeText(body);
+            await sendReceipt.mutateAsync(invoice.id);
+            setActionMessage(`Receipt for ${invoice.invoice_number} is on the couple’s payments page.`);
+            if (onRefresh) await onRefresh();
         } catch (err) {
-            console.error('Failed to prepare receipt email:', err);
-            window.alert('Could not prepare receipt email. Please try again.');
+            setActionError(readApiError(err));
+        }
+    };
+
+    const handleSendConfirmation = async () => {
+        setActionError(null);
+        setActionMessage(null);
+        try {
+            await sendBookingConfirmation.mutateAsync();
+            setActionMessage('Booking confirmation is on the couple’s payments page.');
+            if (onRefresh) await onRefresh();
+        } catch (err) {
+            setActionError(readApiError(err));
         }
     };
 
@@ -243,7 +240,43 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                         )}
                     </Box>
 
-                    {invoices.length === 0 ? (
+                    {depositPaid && (
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 2 }}>
+                            <Typography sx={{ color: '#94a3b8', fontSize: '0.75rem' }}>
+                                {closeout?.confirmation
+                                    ? 'The couple can read their booking confirmation on the payments page.'
+                                    : 'The deposit is paid. Send the couple their booking confirmation.'}
+                            </Typography>
+                            <Button
+                                size="small"
+                                startIcon={<Email sx={{ fontSize: 14 }} />}
+                                onClick={() => { void handleSendConfirmation(); }}
+                                disabled={sendBookingConfirmation.isPending}
+                                sx={{
+                                    textTransform: 'none', fontWeight: 600, fontSize: '0.68rem', flexShrink: 0,
+                                    color: '#a78bfa', borderRadius: '8px',
+                                    border: '1px solid rgba(167, 139, 250, 0.3)',
+                                    '&:hover': { bgcolor: 'rgba(167, 139, 250, 0.08)' },
+                                }}
+                            >
+                                {sendBookingConfirmation.isPending
+                                    ? 'Sending…'
+                                    : closeout?.confirmation ? 'Resend confirmation' : 'Send confirmation'}
+                            </Button>
+                        </Box>
+                    )}
+                    {actionMessage && (
+                        <Typography sx={{ color: '#22c55e', fontSize: '0.75rem', mb: 1.5 }}>{actionMessage}</Typography>
+                    )}
+                    {actionError && (
+                        <Typography sx={{ color: '#f59e0b', fontSize: '0.75rem', mb: 1.5 }}>{actionError}</Typography>
+                    )}
+
+                    {invoices.length === 0 && invoicesLoading ? (
+                        <Box sx={{ textAlign: 'center', py: 3 }}>
+                            <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>Loading invoices…</Typography>
+                        </Box>
+                    ) : invoices.length === 0 ? (
                         <Box sx={{ textAlign: 'center', py: 3 }}>
                             <Box sx={{
                                 width: 44, height: 44, borderRadius: 2.5, mx: 'auto', mb: 1.5,
@@ -372,7 +405,7 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                                                     border: '1px solid rgba(148, 163, 184, 0.06)',
                                                 }}>
                                                     {/* Items */}
-                                                    {invoice.items.length > 0 && (
+                                                    {!!invoice.items?.length && (
                                                         <Box sx={{ mb: 1.5 }}>
                                                             <Typography sx={{ color: '#94a3b8', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', mb: 0.75 }}>
                                                                 Line Items
@@ -459,10 +492,11 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                                                                 Record Payment
                                                             </Button>
                                                         )}
-                                                        {invoice.payments && invoice.payments.length > 0 && (
+                                                        {invoice.id === depositId && invoice.status === 'Paid' && (
                                                             <Button
                                                                 size="small"
                                                                 startIcon={<Email sx={{ fontSize: 14 }} />}
+                                                                disabled={sendReceipt.isPending}
                                                                 onClick={(e) => { e.stopPropagation(); void handleSendReceipt(invoice); }}
                                                                 sx={{
                                                                     textTransform: 'none', fontWeight: 600, fontSize: '0.72rem',
@@ -471,7 +505,7 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                                                                     '&:hover': { bgcolor: 'rgba(167, 139, 250, 0.08)' },
                                                                 }}
                                                             >
-                                                                Send Receipt
+                                                                {closeout?.receipt?.invoiceId === invoice.id ? 'Resend receipt' : 'Send receipt'}
                                                             </Button>
                                                         )}
                                                         <IconButton

@@ -8,6 +8,8 @@ import {
     EquipmentRental,
     EquipmentMaintenance,
     UpdateEquipmentDto,
+    CreateEquipmentRentalDto,
+    CreateEquipmentMaintenanceDto,
 } from "@/features/workflow/equipment/types/equipment.types";
 import type { Crew } from "@/shared/types/users";
 
@@ -34,6 +36,10 @@ export interface EquipmentDetailActions {
     updateEditData: (field: keyof Equipment, value: unknown) => void;
     handleTabChange: (event: React.SyntheticEvent, newValue: number) => void;
     setSnackbarOpen: (open: boolean) => void;
+    createRental: (data: CreateEquipmentRentalDto) => Promise<void>;
+    returnRental: (id: number) => Promise<void>;
+    createMaintenance: (data: CreateEquipmentMaintenanceDto) => Promise<void>;
+    completeMaintenance: (id: number) => Promise<void>;
 }
 
 export function useEquipmentDetail(equipmentId: number): EquipmentDetailState & EquipmentDetailActions {
@@ -128,6 +134,52 @@ export function useEquipmentDetail(equipmentId: number): EquipmentDetailState & 
         setTabValue(newValue);
     }, []);
 
+    const invalidateEquipment = useCallback(() => {
+        queryClient.invalidateQueries({ queryKey: ["equipment", equipmentId, brandId] });
+    }, [queryClient, equipmentId, brandId]);
+
+    const createRental = useCallback(async (data: CreateEquipmentRentalDto) => {
+        try {
+            await equipmentApi.rentals.create(data);
+            invalidateEquipment();
+            showSnackbar("Rental booked");
+        } catch {
+            showSnackbar("Failed to book rental", "error");
+            throw new Error("Failed to book rental");
+        }
+    }, [invalidateEquipment, showSnackbar]);
+
+    const returnRental = useCallback(async (id: number) => {
+        try {
+            await equipmentApi.rentals.returnEquipment(id, true);
+            invalidateEquipment();
+            showSnackbar("Equipment returned");
+        } catch {
+            showSnackbar("Failed to return equipment", "error");
+        }
+    }, [invalidateEquipment, showSnackbar]);
+
+    const createMaintenance = useCallback(async (data: CreateEquipmentMaintenanceDto) => {
+        try {
+            await equipmentApi.maintenance.create(data);
+            invalidateEquipment();
+            showSnackbar("Maintenance logged");
+        } catch {
+            showSnackbar("Failed to log maintenance", "error");
+            throw new Error("Failed to log maintenance");
+        }
+    }, [invalidateEquipment, showSnackbar]);
+
+    const completeMaintenance = useCallback(async (id: number) => {
+        try {
+            await equipmentApi.maintenance.complete(id);
+            invalidateEquipment();
+            showSnackbar("Maintenance completed");
+        } catch {
+            showSnackbar("Failed to complete maintenance", "error");
+        }
+    }, [invalidateEquipment, showSnackbar]);
+
     return {
         equipment,
         rentals,
@@ -148,5 +200,9 @@ export function useEquipmentDetail(equipmentId: number): EquipmentDetailState & 
         updateEditData,
         handleTabChange,
         setSnackbarOpen,
+        createRental,
+        returnRental,
+        createMaintenance,
+        completeMaintenance,
     };
 }

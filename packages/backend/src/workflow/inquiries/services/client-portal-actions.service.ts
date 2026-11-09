@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { ProposalLifecycleService } from '../../proposals/services/proposal-lifecycle.service';
+import { DEFAULT_CURRENCY } from '@projectflo/shared';
+import { EMPTY_OFFER_FIELDS, offerPackageFields, PricingService } from '../../../catalog/pricing/pricing.service';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 
@@ -9,6 +11,7 @@ export class ClientPortalActionsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly proposalLifecycleService: ProposalLifecycleService,
+        private readonly pricingService: PricingService,
     ) {}
 
     async getOrCreatePortalToken(inquiryId: number, brandId: number): Promise<string> {
@@ -31,12 +34,30 @@ export class ClientPortalActionsService {
         });
         if (!inquiry) throw new NotFoundException('Portal not found');
 
+        const brandId = inquiry.contact.brand_id!;
         const packages = await this.prisma.service_packages.findMany({
-            where: { brand_id: inquiry.contact.brand_id!, is_active: true },
-            select: { id: true, name: true, description: true, event_category: true, currency: true, contents: true },
-            orderBy: { name: 'asc' },
+            where: { brand_id: brandId, is_active: true },
+            select: { id: true, name: true, description: true, event_category: true, contents: true, offer_order: true },
+            orderBy: [{ offer_order: 'asc' }, { id: 'asc' }],
         });
-        return { packages };
+        const priced = await Promise.all(packages.map(async (pkg) => {
+            try {
+                const price = await this.pricingService.estimatePackagePriceForSystem(pkg.id, brandId);
+                return {
+                    ...pkg,
+                    category: pkg.event_category,
+                    ...offerPackageFields(price),
+                };
+            } catch {
+                return {
+                    ...pkg,
+                    category: pkg.event_category,
+                    currency: DEFAULT_CURRENCY,
+                    ...EMPTY_OFFER_FIELDS,
+                };
+            }
+        }));
+        return { packages: priced };
     }
 
     async submitPackageRequest(

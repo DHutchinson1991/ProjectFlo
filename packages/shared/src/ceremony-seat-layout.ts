@@ -135,6 +135,10 @@ export function computeSeatCentersForChairRow(
   }));
 }
 
+export function listCeremonyChairSeats(objects: FloorPlanChairObject[]): ChairRowSeat[] {
+  return buildChairSeats(objects);
+}
+
 function buildChairSeats(objects: FloorPlanChairObject[]): ChairRowSeat[] {
   const chairs = objects.filter((o) => o.object_type === 'CHAIR_ROW');
   const withMeta = chairs.map((obj) => {

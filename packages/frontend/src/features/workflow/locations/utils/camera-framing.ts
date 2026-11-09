@@ -23,10 +23,11 @@ export function buildFramingSubjectsFromSlot(
     let sy = subj.y;
     if (packageMomentId) {
       const override = subj.moment_overrides?.find((o) => o.moment_id === packageMomentId);
-      if (!override) continue;
-      if (override.present === false) continue;
-      sx = override.x;
-      sy = override.y;
+      if (override?.present === false) continue;
+      if (override) {
+        sx = override.x;
+        sy = override.y;
+      }
     }
 
     seen.add(daySubjectId);
@@ -67,32 +68,58 @@ export function computeCameraShotBadge(params: {
   );
 }
 
-/** True when any manned camera with targets is not aimed at its focal subjects. */
-export function slotHasMisalignedCameraAiming(params: {
+export interface LiveCoverageIssue {
+  cameraNumber: number;
+  cameraPositionId: number;
+  missedSubjectIds: number[];
+  missedNames: string[];
+  isMisaligned: boolean;
+}
+
+export interface LiveCoverage {
+  issues: LiveCoverageIssue[];
+  missedSubjectIds: number[];
+  misalignedCameraNumbers: number[];
+}
+
+function resolveCameraPose(
+  cam: NonNullable<PackageSpaceSlot['camera_positions']>[number],
+  packageMomentId: number | null | undefined,
+) {
+  const override = packageMomentId
+    ? cam.moment_overrides?.find((o) => o.moment_id === packageMomentId)
+    : undefined;
+  return {
+    x: override?.x ?? cam.x,
+    y: override?.y ?? cam.y,
+    rotation: override?.rotation ?? cam.rotation,
+    fovDegrees: override?.fov_angle ?? cam.fov_angle ?? 60,
+  };
+}
+
+/** Live FOV coverage from the slot canvas. Independent of scene-prep. */
+export function buildLiveCoverageFromSlot(params: {
   spaceSlot: PackageSpaceSlot;
   packageMomentId: number | null | undefined;
   cameraSubjectIdsByCamNum: Record<number, number[]>;
-}): boolean {
+}): LiveCoverage {
   const subjects = buildFramingSubjectsFromSlot(params.spaceSlot, params.packageMomentId);
-  if (subjects.length === 0) return false;
-
   const subjectsById = new Map(subjects.map((s) => [s.id, s]));
+  const issues: LiveCoverageIssue[] = [];
+  const missed = new Set<number>();
+  const misaligned: number[] = [];
 
   for (const cam of params.spaceSlot.camera_positions ?? []) {
-    if (cam.is_unmanned) continue;
-
     const cameraNumber = cam.order_index + 1;
     const subjectIds = params.cameraSubjectIdsByCamNum[cameraNumber] ?? [];
     if (subjectIds.length === 0) continue;
 
-    const override = params.packageMomentId
-      ? cam.moment_overrides?.find((o) => o.moment_id === params.packageMomentId)
-      : undefined;
-
-    const cx = override?.x ?? cam.x;
-    const cy = override?.y ?? cam.y;
-    const rotation = override?.rotation ?? cam.rotation;
-    const fovDegrees = override?.fov_angle ?? cam.fov_angle ?? 60;
+    const pose = resolveCameraPose(cam, params.packageMomentId);
+    const missedIds = subjectIds.filter((id) => {
+      const subject = subjectsById.get(id);
+      if (!subject) return true;
+      return !subjectsFitInFov(pose, [{ x: subject.x, y: subject.y }]);
+    });
 
     const focalIds = resolveFocalSubjectIds(subjectIds, subjectsById);
     const aimIds = focalIds.length > 0 ? focalIds : subjectIds;
@@ -100,12 +127,37 @@ export function slotHasMisalignedCameraAiming(params: {
       .map((id) => subjectsById.get(id))
       .filter((s): s is FramingSubject => s != null)
       .map((s) => ({ x: s.x, y: s.y }));
+    const isMisaligned =
+      !cam.is_unmanned &&
+      aimPoints.length > 0 &&
+      !subjectsFitInFov(pose, aimPoints);
 
-    if (aimPoints.length === 0) continue;
-    if (!subjectsFitInFov({ x: cx, y: cy, rotation, fovDegrees }, aimPoints)) {
-      return true;
-    }
+    if (missedIds.length === 0 && !isMisaligned) continue;
+
+    missedIds.forEach((id) => missed.add(id));
+    if (isMisaligned) misaligned.push(cameraNumber);
+
+    issues.push({
+      cameraNumber,
+      cameraPositionId: cam.id,
+      missedSubjectIds: missedIds,
+      missedNames: missedIds.map((id) => subjectsById.get(id)?.name || `#${id}`),
+      isMisaligned,
+    });
   }
 
-  return false;
+  return {
+    issues,
+    missedSubjectIds: [...missed],
+    misalignedCameraNumbers: misaligned,
+  };
+}
+
+/** True when any manned camera with targets is not aimed at its focal subjects. */
+export function slotHasMisalignedCameraAiming(params: {
+  spaceSlot: PackageSpaceSlot;
+  packageMomentId: number | null | undefined;
+  cameraSubjectIdsByCamNum: Record<number, number[]>;
+}): boolean {
+  return buildLiveCoverageFromSlot(params).misalignedCameraNumbers.length > 0;
 }

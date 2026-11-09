@@ -1,16 +1,22 @@
-import { BadRequestException, Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../platform/prisma/prisma.service';
-import type { ContractsService } from '../../../../finance/contracts/contracts.service';
 import { type InquiryTaskSubtaskKey } from '../constants/inquiry-task-subtasks.constants';
+
+const TERMINAL_INQUIRY_STATUSES = new Set(['Booked', 'Closed_Lost']);
+
+/** Work order: schedule call → qualify → welcome → send proposal → book. */
+const INQUIRY_STATUS_RANK: Record<string, number> = {
+    New: 0,
+    Discovery_Call: 1,
+    Qualified: 2,
+    Contacted: 3,
+    Proposal_Sent: 4,
+    Booked: 5,
+};
 
 @Injectable()
 export class InquiryTaskStatusService {
-    private readonly logger = new Logger(InquiryTaskStatusService.name);
-    constructor(
-        private prisma: PrismaService,
-        @Inject(forwardRef(() => require('../../../../finance/contracts/contracts.service').ContractsService))
-        private contractsService: ContractsService,
-    ) {}
+    constructor(private prisma: PrismaService) {}
 
     async syncTaskStatusFromSubtasks(taskId: number, completedById?: number) {
         const task = await this.prisma.inquiry_tasks.findUnique({
@@ -107,6 +113,7 @@ export class InquiryTaskStatusService {
 
         const nextStatus = isComplete ? 'Completed' : 'To_Do';
         const updatedTaskIds = new Set<number>();
+        let newlyCompleted = false;
 
         for (const subtask of subtasks) {
             if (subtask.status === nextStatus) {
@@ -120,51 +127,33 @@ export class InquiryTaskStatusService {
                     : { status: 'To_Do', completed_at: null, completed_by_id: null },
             });
             updatedTaskIds.add(subtask.inquiry_task_id);
+            if (isComplete) newlyCompleted = true;
         }
 
         for (const taskId of updatedTaskIds) {
             await this.syncTaskStatusFromSubtasks(taskId, completedById);
         }
 
+        if (newlyCompleted) {
+            await this.handleSubtaskCompletionSideEffects(inquiryId, subtaskKey);
+        }
+
         return [...updatedTaskIds];
     }
 
     async handleSubtaskCompletionSideEffects(inquiryId: number, subtaskKey: InquiryTaskSubtaskKey) {
-        if (subtaskKey === 'mark_inquiry_qualified') {
-            const inquiry = await this.prisma.inquiries.update({
-                where: { id: inquiryId },
-                data: { status: 'Qualified' },
-                include: {
-                    contact: { select: { first_name: true, last_name: true, brand_id: true } },
-                },
-            });
+        if (subtaskKey === 'schedule_discovery_call') {
+            await this.setInquiryStatusIfOpen(inquiryId, 'Discovery_Call');
+            return;
+        }
 
-            try {
-                const brandId = inquiry.contact?.brand_id;
-                if (brandId) {
-                    const templates = await this.prisma.contract_templates.findMany({
-                        where: { brand_id: brandId },
-                    });
-                    const psaTemplate = templates.find((t) =>
-                        /professional\s+services\s+agreement|\bpsa\b/i.test(t.name),
-                    );
-                    if (psaTemplate) {
-                        const contactName = [inquiry.contact?.first_name, inquiry.contact?.last_name]
-                            .filter(Boolean).join(' ').trim() || 'Client';
-                        const eventType = inquiry.event_category || 'Event';
-                        const title = `${contactName} ${eventType} Professional Services Agreement`;
-                        await this.contractsService.composeFromTemplate(inquiryId, brandId, {
-                            template_id: psaTemplate.id, title,
-                        });
-                    }
-                }
-            } catch (err) {
-                this.logger.warn(`Failed to auto-create PSA contract for inquiry ${inquiryId}: ${err}`);
-            }
+        if (subtaskKey === 'mark_inquiry_qualified') {
+            await this.setInquiryStatusIfOpen(inquiryId, 'Qualified');
             return;
         }
 
         if (subtaskKey === 'send_welcome_response') {
+            await this.setInquiryStatusIfOpen(inquiryId, 'Contacted');
             const inquiry = await this.prisma.inquiries.findUnique({
                 where: { id: inquiryId },
                 select: { id: true, contact_id: true },
@@ -179,5 +168,20 @@ export class InquiryTaskStatusService {
                 },
             });
         }
+    }
+
+    private async setInquiryStatusIfOpen(inquiryId: number, status: 'Qualified' | 'Contacted' | 'Discovery_Call' | 'Proposal_Sent') {
+        const inquiry = await this.prisma.inquiries.findUnique({
+            where: { id: inquiryId },
+            select: { status: true },
+        });
+        if (!inquiry || TERMINAL_INQUIRY_STATUSES.has(inquiry.status)) return;
+        const currentRank = INQUIRY_STATUS_RANK[inquiry.status] ?? 0;
+        const nextRank = INQUIRY_STATUS_RANK[status] ?? 0;
+        if (nextRank <= currentRank) return;
+        await this.prisma.inquiries.update({
+            where: { id: inquiryId },
+            data: { status },
+        });
     }
 }

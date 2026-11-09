@@ -50,6 +50,7 @@ const MonthHoverTooltip: React.FC<MonthHoverTooltipProps> = ({ hoveredDay, ancho
                                         <Box sx={{ width: 8, height: 8, borderRadius: 1, background: getEventColor(event.type), mr: 1, flexShrink: 0 }} />
                                         <Typography variant="caption" sx={{ color: '#b0b0b0', fontSize: '0.7rem' }}>
                                             {event.title} {event.allDay ? '' : `at ${formatTime(event.start)}`}
+                                            {event.location ? ` · ${event.location}` : ''}
                                         </Typography>
                                     </Box>
                                 ))}

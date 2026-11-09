@@ -46,6 +46,9 @@ import { rolesApi } from "@/features/platform/settings/api";
 import { userAccountsApi } from "@/features/workflow/crew/api";
 import type { Crew, Role } from "@/shared/types/users";
 import { useAuth } from "@/features/platform/auth";
+import { useBrand } from "@/features/platform/brand";
+import { brandsApi } from "@/features/platform/brand/api";
+import { AuditChanges, type AuditChange } from "./AuditChanges";
 
 export function UsersSettings() {
     const [crew, setCrew] = useState<Crew[]>([]);
@@ -54,6 +57,7 @@ export function UsersSettings() {
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
     const { user } = useAuth();
+    const { currentBrandId } = useBrand();
 
     // Dialog states
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -62,7 +66,9 @@ export function UsersSettings() {
     const [selected, setSelected] = useState<Crew | null>(null);
 
     // Invite form
-    const [inviteData, setInviteData] = useState({ email: "", first_name: "", last_name: "", password: "", role_id: 0 });
+    const [inviteData, setInviteData] = useState({ email: "", first_name: "", last_name: "", role_id: 0 });
+    const [inviteLink, setInviteLink] = useState<string | null>(null);
+    const [inviteCopied, setInviteCopied] = useState(false);
     const [inviteErrors, setInviteErrors] = useState<Record<string, string>>({});
 
     // Edit form
@@ -75,10 +81,18 @@ export function UsersSettings() {
 
     // Filters
     const [showArchived, setShowArchived] = useState(false);
+    const [changes, setChanges] = useState<AuditChange[]>([]);
 
     useEffect(() => {
         loadUsers();
     }, []);
+
+    useEffect(() => {
+        if (!currentBrandId) return;
+        brandsApi.audit(currentBrandId)
+            .then((rows) => setChanges(rows.filter((row) => row.action.startsWith("membership."))))
+            .catch(() => setChanges([]));
+    }, [currentBrandId, success]);
 
     const loadUsers = async () => {
         try {
@@ -110,7 +124,7 @@ export function UsersSettings() {
 
     // Invite
     const openInvite = () => {
-        setInviteData({ email: "", first_name: "", last_name: "", password: "", role_id: roles[0]?.id || 0 });
+        setInviteData({ email: "", first_name: "", last_name: "", role_id: roles[0]?.id || 0 });
         setInviteErrors({});
         setInviteOpen(true);
     };
@@ -119,7 +133,6 @@ export function UsersSettings() {
         if (!inviteData.email.trim()) errs.email = "Email is required";
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteData.email)) errs.email = "Invalid email";
         if (!inviteData.first_name.trim()) errs.first_name = "First name is required";
-        if (!inviteData.password || inviteData.password.length < 6) errs.password = "Min 6 characters";
         if (!inviteData.role_id) errs.role_id = "Select a role";
         setInviteErrors(errs);
         return Object.keys(errs).length === 0;
@@ -128,16 +141,23 @@ export function UsersSettings() {
         if (!validateInvite()) return;
         try {
             setSubmitting(true); setError(null);
-            await userAccountsApi.create({
+            if (!currentBrandId) {
+                setError("Choose a brand before inviting someone");
+                return;
+            }
+            const result = await rolesApi.invite(currentBrandId, {
                 email: inviteData.email.trim(),
                 first_name: inviteData.first_name.trim(),
                 last_name: inviteData.last_name.trim() || undefined,
-                password: inviteData.password,
                 role_id: inviteData.role_id,
             });
             await loadUsers();
             setInviteOpen(false);
-            setSuccess("User invited successfully!");
+            setInviteLink(result.acceptUrl ?? null);
+            setInviteCopied(false);
+            setSuccess(result.acceptUrl
+                ? "Invite created. Mail is not configured, so copy the link below."
+                : "Invite sent.");
         } catch {
             setError("Failed to create user");
         } finally {
@@ -190,7 +210,8 @@ export function UsersSettings() {
         if (!selected) return;
         try {
             setSubmitting(true); setError(null);
-            await userAccountsApi.delete(selected.id);
+            if (selected.archived_at) await userAccountsApi.restore(selected.id);
+            else await userAccountsApi.delete(selected.id);
             await loadUsers();
             setArchiveOpen(false); setSelected(null);
             setSuccess(selected.archived_at ? "User restored!" : "User archived!");
@@ -289,10 +310,27 @@ export function UsersSettings() {
                 </Box>
             </Box>
 
+            <AuditChanges changes={changes} empty="No people changes yet." />
+
             {/* Alerts */}
             {success && (
-                <Alert severity="success" sx={{ mb: 2, borderRadius: 2 }} onClose={() => setSuccess(null)}>
+                <Alert severity="success" sx={{ mb: 2, borderRadius: 2 }} onClose={() => { setSuccess(null); setInviteLink(null); }}>
                     {success}
+                    {inviteLink && (
+                        <Box sx={{ mt: 1 }}>
+                            <Typography variant="body2" sx={{ wordBreak: "break-all" }}>{inviteLink}</Typography>
+                            <Button
+                                size="small"
+                                sx={{ mt: 0.5, px: 0 }}
+                                onClick={async () => {
+                                    await navigator.clipboard.writeText(inviteLink);
+                                    setInviteCopied(true);
+                                }}
+                            >
+                                {inviteCopied ? "Copied" : "Copy link"}
+                            </Button>
+                        </Box>
+                    )}
                 </Alert>
             )}
             {error && (
@@ -433,7 +471,6 @@ export function UsersSettings() {
                             </Grid>
                         </Grid>
                         <TextField label="Email" type="email" value={inviteData.email} onChange={(e) => setInviteData({ ...inviteData, email: e.target.value })} error={!!inviteErrors.email} helperText={inviteErrors.email} fullWidth required size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
-                        <TextField label="Password" type="password" value={inviteData.password} onChange={(e) => setInviteData({ ...inviteData, password: e.target.value })} error={!!inviteErrors.password} helperText={inviteErrors.password || "Minimum 6 characters"} fullWidth required size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
                         <FormControl fullWidth size="small" error={!!inviteErrors.role_id}>
                             <InputLabel>Role</InputLabel>
                             <Select value={inviteData.role_id || ""} onChange={(e) => setInviteData({ ...inviteData, role_id: Number(e.target.value) })} label="Role" sx={{ borderRadius: 2 }}>

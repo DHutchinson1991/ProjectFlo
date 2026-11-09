@@ -457,6 +457,10 @@ export function UnifiedPackagesScreen() {
                                     await servicePackagesApi.update(pkg.id, { is_active: !pkg.is_active });
                                     packageLibraryQuery.refetch();
                                 }}
+                                onReorder={statusFilter === "active" && !searchQuery.trim() ? async (orderedIds) => {
+                                    await servicePackagesApi.reorder(orderedIds);
+                                    packageLibraryQuery.refetch();
+                                } : undefined}
                                 currencyCode={currencyCode}
                                 isLoading={isLoading}
                             />
@@ -472,6 +476,12 @@ export function UnifiedPackagesScreen() {
                                     currencyCode={currencyCode}
                                     onPackageUpdated={handlePackageUpdated}
                                     onDelete={() => setDeleteTarget(detailPkg)}
+                                    onDuplicate={async () => {
+                                        const copy = await servicePackagesApi.duplicate(detailPkg.id);
+                                        await packageLibraryQuery.refetch();
+                                        setStatusFilter("inactive");
+                                        setSelectedPackageId(copy.id);
+                                    }}
                                 />
                             ) : null}
                         </Box>

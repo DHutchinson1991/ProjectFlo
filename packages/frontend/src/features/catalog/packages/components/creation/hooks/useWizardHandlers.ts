@@ -828,6 +828,8 @@ export function useWizardHandlers(
         roleSlots: state.roleSlots.map((s) => ({ jobRoleId: s.jobRoleId, quantity: s.quantity })),
         crewAssignments: crewAssignmentsData,
         equipmentSlots: equipmentSlotsData,
+        equipmentPresetId: state.selectedEquipmentPresetId ?? undefined,
+        workflowTemplateId: state.selectedWorkflowTemplateId ?? undefined,
         sourceDayBlueprintVersionId: sourceDayBlueprintVersionId ?? undefined,
         selectedDayBlueprintActivityIds: blueprintMode
           ? selectedDayBlueprintActivityIds

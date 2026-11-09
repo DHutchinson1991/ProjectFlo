@@ -3,6 +3,10 @@ import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { ClientPortalSectionsService } from './client-portal-sections.service';
 import { ClientPortalJourneyService } from './client-portal-journey.service';
+import { describeDepositPosition, formatUtcDay } from '../../../finance/invoices/deposit-schedule';
+import { BOOKING_CONFIRMATION_TYPE, parseReceiptInvoiceId } from '../../../finance/invoices/booking-messages';
+import { formatDiscoveryCallLabel } from '../../calendar/services/discovery-call-label';
+import { safeTimeZone } from '../../calendar/services/zoned-wall-time';
 
 const PORTAL_INCLUDE = {
     contact: {
@@ -284,12 +288,11 @@ export class ClientPortalDataService {
         const packageFilms = await this.resolvePackageFilms(inquiry);
         const brand = await this.fetchBrand(inquiry.contact.brand_id!);
         const payload = this.sectionsService.buildPortalPayload(inquiry, packageFilms, brand as Record<string, unknown>);
+        const discoveryCall = await this.loadDiscoveryCall(inquiryId, brand?.timezone);
 
         // Fetch active payment methods for the brand
-        const paymentMethods = await this.prisma.payment_methods.findMany({
-            where: { brand_id: inquiry.contact.brand_id!, is_active: true },
-            orderBy: [{ is_default: 'desc' }, { order_index: 'asc' }],
-            select: { id: true, type: true, label: true, is_default: true },
+        const paymentMethods = await this.getVisiblePaymentMethods(inquiry.contact.brand_id!, {
+            id: true, type: true, label: true, is_default: true,
         });
 
         // Fetch task library entries grouped by phase for this brand
@@ -333,6 +336,12 @@ export class ClientPortalDataService {
         const contract = inquiry.contracts[0] ?? null;
         const estimate = inquiry.estimates[0] ?? null;
         const activeInvoices = inquiry.invoices.filter((inv) => !['Draft', 'Cancelled', 'Voided'].includes(inv.status));
+        const depositPosition = describeDepositPosition(activeInvoices.map((inv) => ({
+            id: inv.id,
+            status: inv.status,
+            dueDate: inv.due_date,
+            orderIndex: inv.milestone?.order_index ?? null,
+        })));
         const journeySteps = await this.journeyService.buildJourneySteps(inquiry.id, token, {
             questionnaire: inquiry.inquiry_wizard_submissions.length > 0,
             estimate: !!estimate,
@@ -342,17 +351,22 @@ export class ClientPortalDataService {
             contractStatus: contract?.status ?? null,
             contractSigningToken: contract?.signing_token ?? null,
             inquiryStatus: inquiry.status,
-            hasInvoices: activeInvoices.length > 0,
-            allInvoicesPaid: activeInvoices.length > 0 && activeInvoices.every((inv) => inv.status === 'Paid'),
+            hasInvoices: depositPosition.hasInvoices,
+            depositPaid: depositPosition.depositPaid,
+            hasBalance: depositPosition.hasBalance,
+            balanceOutstanding: depositPosition.balanceOutstanding,
+            balanceDueLabel: depositPosition.balanceDueDate ? formatUtcDay(depositPosition.balanceDueDate) : null,
         }, {
             packageName: inquiry.selected_package?.name ?? undefined,
             estimateTotal: estimate?.total_amount ? Number(estimate.total_amount) : undefined,
             currency: inquiry.selected_package?.currency ?? undefined,
             eventDate: inquiry.wedding_date
                 ? inquiry.wedding_date.toISOString() : undefined,
+            discoveryCallLabel: discoveryCall?.label,
+            discoveryCallConfirmed: discoveryCall?.is_confirmed,
         });
 
-        return { ...payload, payment_methods: paymentMethods, journeySteps, projectPhases };
+        return { ...payload, discovery_call: discoveryCall, payment_methods: paymentMethods, journeySteps, projectPhases };
     }
 
     private async resolvePackageFilms(inquiry: PortalInquiry): Promise<{ id: number; name: string }[]> {
@@ -382,6 +396,37 @@ export class ClientPortalDataService {
         return project?.inquiry_id ?? null;
     }
 
+    private async loadDiscoveryCall(inquiryId: number, timeZone: string | null | undefined) {
+        const select = {
+            start_time: true,
+            end_time: true,
+            meeting_type: true,
+            meeting_url: true,
+            is_confirmed: true,
+        } as const;
+        const now = new Date();
+        const upcoming = await this.prisma.calendar_events.findFirst({
+            where: { inquiry_id: inquiryId, event_type: 'DISCOVERY_CALL', start_time: { gte: now } },
+            orderBy: { start_time: 'asc' },
+            select,
+        });
+        const event = upcoming ?? await this.prisma.calendar_events.findFirst({
+            where: { inquiry_id: inquiryId, event_type: 'DISCOVERY_CALL' },
+            orderBy: { start_time: 'desc' },
+            select,
+        });
+        if (!event) return null;
+        const zone = safeTimeZone(timeZone);
+        return {
+            start_time: event.start_time.toISOString(),
+            end_time: event.end_time.toISOString(),
+            meeting_type: event.meeting_type,
+            meeting_url: event.meeting_url,
+            is_confirmed: event.is_confirmed,
+            label: formatDiscoveryCallLabel(event.start_time, zone, event.meeting_type),
+        };
+    }
+
     private async fetchBrand(brandId: number) {
         return this.prisma.brands.findUnique({
             where: { id: brandId },
@@ -389,11 +434,31 @@ export class ClientPortalDataService {
                 id: true, name: true, display_name: true, description: true, website: true,
                 email: true, phone: true, address_line1: true, city: true, state: true,
                 country: true, postal_code: true, logo_url: true, currency: true,
+                timezone: true,
                 tax_number: true, bank_name: true, bank_account_name: true,
                 bank_sort_code: true, bank_account_number: true,
                 default_payment_method: true,
             },
         });
+    }
+
+    private async getVisiblePaymentMethods<T extends Prisma.payment_methodsSelect>(
+        brandId: number,
+        select: T,
+    ) {
+        const [methods, brand] = await Promise.all([
+            this.prisma.payment_methods.findMany({
+                where: { brand_id: brandId, is_active: true },
+                orderBy: [{ is_default: 'desc' }, { order_index: 'asc' }],
+                select,
+            }),
+            this.prisma.brands.findUnique({
+                where: { id: brandId },
+                select: { stripe_account_id: true, stripe_onboarding_complete: true },
+            }),
+        ]);
+        const stripeReady = Boolean(brand?.stripe_account_id && brand?.stripe_onboarding_complete);
+        return (methods as Array<{ type: string }>).filter((method) => method.type !== 'STRIPE' || stripeReady);
     }
 
     async getPaymentScheduleOptions(token: string) {
@@ -511,6 +576,7 @@ export class ClientPortalDataService {
                 id: true,
                 status: true,
                 wedding_date: true,
+                contact_id: true,
                 contact: {
                     select: { first_name: true, last_name: true, email: true, phone_number: true, brand_id: true },
                 },
@@ -553,16 +619,25 @@ export class ClientPortalDataService {
         });
         if (!inquiry) throw new NotFoundException('Portal not found');
 
-        const brand = await this.fetchBrand(inquiry.contact.brand_id!);
+        const [brand, closeoutLogs] = await Promise.all([
+            this.fetchBrand(inquiry.contact.brand_id!),
+            this.prisma.communications_log.findMany({
+                where: {
+                    contact_id: inquiry.contact_id,
+                    OR: [
+                        { type: { startsWith: 'receipt:' } },
+                        { type: BOOKING_CONFIRMATION_TYPE },
+                    ],
+                },
+                orderBy: { communication_date: 'desc' },
+                select: { type: true, notes: true, communication_date: true },
+            }),
+        ]);
 
         // Fetch active payment methods for the brand
-        const paymentMethods = await this.prisma.payment_methods.findMany({
-            where: { brand_id: inquiry.contact.brand_id!, is_active: true },
-            orderBy: [{ is_default: 'desc' }, { order_index: 'asc' }],
-            select: {
-                id: true, type: true, label: true, is_default: true,
-                instructions: true, config: true, order_index: true,
-            },
+        const paymentMethods = await this.getVisiblePaymentMethods(inquiry.contact.brand_id!, {
+            id: true, type: true, label: true, is_default: true,
+            instructions: true, config: true, order_index: true,
         });
 
         // Fetch primary quote for the "What You're Paying For" section
@@ -605,6 +680,15 @@ export class ClientPortalDataService {
                 schedule_name: primaryQuote.schedule_template?.name ?? null,
                 items: primaryQuote.items,
             } : null,
+            notices: closeoutLogs.flatMap((log) => {
+                const kind = log.type === BOOKING_CONFIRMATION_TYPE
+                    ? 'booking_confirmation' as const
+                    : parseReceiptInvoiceId(log.type) != null
+                        ? 'receipt' as const
+                        : null;
+                if (!kind || !log.notes) return [];
+                return [{ kind, sent_at: log.communication_date, body: log.notes }];
+            }).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'receipt' ? -1 : 1)),
             invoices: inquiry.invoices.map((inv) => ({
                 id: inv.id,
                 invoice_number: inv.invoice_number,

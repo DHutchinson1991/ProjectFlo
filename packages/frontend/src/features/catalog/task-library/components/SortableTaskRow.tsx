@@ -110,6 +110,18 @@ export function SortableTaskRow({
         return resolveHighestBracket(task.default_job_role_id, allMappings, task.skills_needed ?? []);
     }, [task.skills_needed, task.default_job_role_id, allMappings]);
 
+    const billed = useMemo(() => {
+        const skills = (task.skills_needed ?? []).map((skill) => skill.toLowerCase().trim()).filter(Boolean);
+        if (skills.length === 0) return null;
+        const matches = allMappings.filter((mapping) => mapping.is_active && skills.includes(mapping.skill_name.toLowerCase()));
+        if (matches.length === 0) return null;
+        const top = matches.toSorted((a, b) => b.priority - a.priority)[0];
+        return {
+            role: top.job_role?.display_name || top.job_role?.name || 'Role',
+            bracket: top.payment_bracket?.name ?? resolvedBracket?.name ?? null,
+        };
+    }, [allMappings, resolvedBracket?.name, task.skills_needed]);
+
     return (
         <>
         {/* ── Main row ── */}
@@ -179,7 +191,8 @@ export function SortableTaskRow({
             </Box>
 
             {/* Role */}
-            <Box sx={{ px: 0.5, display: 'flex', alignItems: 'center', gap: 0.25, overflow: 'hidden' }}>
+            <Box sx={{ px: 0.5, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.25, overflow: 'hidden' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, overflow: 'hidden' }}>
                 <FormControl size="small" sx={{ minWidth: 0, flex: 1 }}>
                     <Select
                         value={task.default_job_role_id ?? ''} displayEmpty
@@ -211,6 +224,12 @@ export function SortableTaskRow({
                 }}>
                     {isExpanded ? <ExpandLessIcon sx={{ fontSize: 14 }} /> : <ExpandMoreIcon sx={{ fontSize: 14 }} />}
                 </IconButton>
+                </Box>
+                {billed && (
+                    <Typography sx={{ fontSize: '0.6rem', color: '#94a3b8', lineHeight: 1.2, px: 0.25 }}>
+                        Bills {billed.role}{billed.bracket ? ` · ${billed.bracket}` : ''}
+                    </Typography>
+                )}
             </Box>
 
             {/* Tier */}

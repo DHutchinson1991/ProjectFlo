@@ -68,6 +68,7 @@ export interface ProjectTask {
         name: string;
         display_name: string | null;
     } | null;
+    task_source?: 'inquiry' | 'project';
     children?: ProjectTask[];
 }
 
@@ -86,6 +87,7 @@ export interface Project {
     inquiry_id: number | null;
     source_package_id: number | null;
     event_type_id: number | null;
+    event_category: string | null;
     guest_count: string | null;
     notes: string | null;
     portal_token: string | null;
@@ -135,6 +137,7 @@ export interface Project {
     invoices?: import('@/features/finance/invoices/types').Invoice[];
     estimates?: import('@/features/finance/estimates/types').Estimate[];
     inquiry_tasks?: ProjectTask[];
+    project_tasks?: ProjectTask[];
     documents?: Array<{
         id: number;
         file_name: string;

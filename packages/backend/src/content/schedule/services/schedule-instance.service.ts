@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
+import { ProjectPackageCloneService } from '../../../workflow/projects/project-package-clone.service';
+import { WeddingSyncService } from '../../../workflow/projects/wedding-sync.service';
 import {
   InstanceOwner,
   CreateProjectEventDayDto,
@@ -9,16 +11,28 @@ import {
   UpdateInstanceActivityMomentDto,
   UpdateProjectEventDayDto,
 } from '../dto';
+import { resolveReadableScheduleOwner } from '../resolve-schedule-owner';
 
 @Injectable()
 export class ScheduleInstanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ScheduleInstanceService.name);
+  private readonly ensuring = new Set<string>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => ProjectPackageCloneService))
+    private readonly packageClone: ProjectPackageCloneService,
+    @Inject(forwardRef(() => WeddingSyncService))
+    private readonly weddingSync: WeddingSyncService,
+  ) {}
 
   // ─── Instance Event Days ─────────────────────────────────────────────
 
   async getInstanceEventDays(owner: InstanceOwner) {
+    await this.ensureWeddingDay(owner);
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectEventDay.findMany({
-      where: { ...owner },
+      where: { ...readable },
       include: {
         event_day_template: true,
         activities: { orderBy: { order_index: 'asc' } },
@@ -28,6 +42,67 @@ export class ScheduleInstanceService {
       },
       orderBy: { order_index: 'asc' },
     });
+  }
+
+  /** A selected package with no days still gets the Wedding Day, once. */
+  private async ensureWeddingDay(owner: InstanceOwner): Promise<void> {
+    const key = owner.inquiry_id ? `inquiry:${owner.inquiry_id}` : `project:${owner.project_id}`;
+    if (this.ensuring.has(key)) return;
+
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
+    const existing = await this.prisma.projectEventDay.count({ where: readable });
+    if (existing > 0) return;
+
+    const inquiryId = owner.inquiry_id ?? await this.inquiryIdForProject(owner.project_id);
+    if (!inquiryId) return;
+
+    const inquiry = await this.prisma.inquiries.findUnique({
+      where: { id: inquiryId },
+      select: { selected_package_id: true, source_package_id: true },
+    });
+    const projectPackage = owner.project_id
+      ? await this.prisma.projects.findUnique({
+          where: { id: owner.project_id },
+          select: { source_package_id: true },
+        })
+      : null;
+    if (!inquiry?.selected_package_id && !inquiry?.source_package_id && !projectPackage?.source_package_id) return;
+
+    this.ensuring.add(key);
+    try {
+      if (inquiry?.selected_package_id || inquiry?.source_package_id) {
+        await this.packageClone.syncInquiryScheduleFromPackage(inquiryId);
+      } else if (owner.project_id) {
+        await this.packageClone.syncProjectScheduleFromPackage(owner.project_id);
+      }
+      await this.safeStamp(inquiryId);
+    } catch (error) {
+      this.logger.warn(
+        `Could not build the wedding day for inquiry ${inquiryId}: ${error instanceof Error ? error.message : error}`,
+      );
+    } finally {
+      this.ensuring.delete(key);
+    }
+  }
+
+  private async safeStamp(inquiryId: number | null): Promise<void> {
+    if (!inquiryId) return;
+    try {
+      await this.weddingSync.stampSchedule(inquiryId);
+    } catch (error) {
+      this.logger.warn(
+        `Could not stamp the wedding day for inquiry ${inquiryId}: ${error instanceof Error ? error.message : error}`,
+      );
+    }
+  }
+
+  private async inquiryIdForProject(projectId?: number): Promise<number | null> {
+    if (!projectId) return null;
+    const project = await this.prisma.projects.findUnique({
+      where: { id: projectId },
+      select: { inquiry_id: true },
+    });
+    return project?.inquiry_id ?? null;
   }
 
   async createInstanceEventDay(owner: InstanceOwner, dto: CreateProjectEventDayDto) {
@@ -65,16 +140,18 @@ export class ScheduleInstanceService {
   };
 
   async getInstanceActivities(owner: InstanceOwner, projectEventDayId: number) {
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectActivity.findMany({
-      where: { ...owner, project_event_day_id: projectEventDayId },
+      where: { ...readable, project_event_day_id: projectEventDayId },
       include: this.instanceActivityInclude,
       orderBy: { order_index: 'asc' },
     });
   }
 
   async getInstanceAllActivities(owner: InstanceOwner) {
+    const readable = await resolveReadableScheduleOwner(this.prisma, owner);
     return this.prisma.projectActivity.findMany({
-      where: { ...owner },
+      where: { ...readable },
       include: this.instanceActivityInclude,
       orderBy: [{ project_event_day_id: 'asc' }, { order_index: 'asc' }],
     });

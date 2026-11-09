@@ -28,6 +28,7 @@ export interface Role {
     name: string;
     description?: string;
     brand_id?: number;
+    permissions?: string[];
 }
 
 export interface Crew {

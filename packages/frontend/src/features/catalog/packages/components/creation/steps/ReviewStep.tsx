@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
-import { Box, Typography, Chip, Stack, TextField } from '@mui/material';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Box, Typography, Chip, Stack, TextField, MenuItem } from '@mui/material';
 import { useDayBlueprintVersion, usePublishedDayBlueprintVersions } from '@/features/content/day-blueprints/hooks';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import PlaceIcon from '@mui/icons-material/Place';
@@ -18,6 +18,7 @@ import {
   matchesRoleKeywords, CAMERA_ROLE_KEYWORDS, AUDIO_ROLE_KEYWORDS,
 } from '../helpers/wizard-helpers';
 import { buildReviewDaySummaries } from '../helpers/review-day-summaries';
+import { workflowsApi, type WorkflowTemplate } from '@/features/catalog/workflows/api/workflows.api';
 
 interface ReviewStepProps {
   state: WizardState;
@@ -42,8 +43,19 @@ export default function ReviewStep({ state, data, derived, handlers }: ReviewSte
     sourceDayBlueprintId,
     sourceDayBlueprintVersionId,
   );
-  const { availableJobRoles, equipmentItems } = data;
+  const { availableJobRoles, equipmentItems, crewPresets, equipmentPresets } = data;
+  const [workflowTemplates, setWorkflowTemplates] = useState<WorkflowTemplate[]>([]);
   const { selectedDays, stats, accent } = derived;
+
+  useEffect(() => {
+    workflowsApi.getAll().then((rows) => {
+      setWorkflowTemplates(rows);
+      if (state.selectedWorkflowTemplateId == null) {
+        const fallback = rows.find((row) => row.is_default) ?? rows[0];
+        if (fallback) state.setSelectedWorkflowTemplateId(fallback.id);
+      }
+    }).catch(() => setWorkflowTemplates([]));
+  }, [state.selectedWorkflowTemplateId]);
 
   useEffect(() => {
     if (packageName || !selectedEventType) return;
@@ -177,8 +189,50 @@ export default function ReviewStep({ state, data, derived, handlers }: ReviewSte
           }}
         />
         <Typography sx={{ color: '#64748b', fontSize: '0.72rem', mt: 0.75 }}>
-          Visible to clients — you can change this later.
+          Visible to clients — you can change this later. The package is saved inactive.
         </Typography>
+      </Box>
+
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, mb: 2.5 }}>
+        <TextField select size="small" label="Day design" value={sourceDayBlueprintVersionId ?? ''} InputLabelProps={{ shrink: true }}
+          sx={{ '& .MuiInputBase-input': { color: '#e2e8f0', fontSize: '0.8rem' } }}>
+          <MenuItem value={sourceDayBlueprintVersionId ?? ''}>
+            {blueprintSelection?.row ? `${blueprintSelection.row.blueprintName} v${blueprintSelection.row.versionNumber}` : (dayDesignSource === 'manual' ? 'Manual day' : 'Chosen day design')}
+          </MenuItem>
+        </TextField>
+        <TextField select size="small" label="Crew preset" value={state.selectedCrewPresetId ?? ''}
+          onChange={(event) => {
+            const id = Number(event.target.value);
+            const preset = crewPresets.find((item) => item.id === id);
+            if (!preset) return;
+            handlers.applyCrewPreset(preset);
+            state.setSelectedCrewPresetId(id);
+          }}
+          sx={{ '& .MuiInputBase-input': { color: '#e2e8f0', fontSize: '0.8rem' } }}>
+          {crewPresets.map((preset) => (
+            <MenuItem key={preset.id} value={preset.id}>{preset.name}{preset.is_default ? ' · default' : ''}</MenuItem>
+          ))}
+        </TextField>
+        <TextField select size="small" label="Equipment preset" value={state.selectedEquipmentPresetId ?? ''}
+          onChange={(event) => {
+            const id = Number(event.target.value);
+            const preset = equipmentPresets.find((item) => item.id === id);
+            if (!preset) return;
+            handlers.applyEquipmentPreset(preset);
+            state.setSelectedEquipmentPresetId(id);
+          }}
+          sx={{ '& .MuiInputBase-input': { color: '#e2e8f0', fontSize: '0.8rem' } }}>
+          {equipmentPresets.map((preset) => (
+            <MenuItem key={preset.id} value={preset.id}>{preset.name}{preset.is_default ? ' · default' : ''}</MenuItem>
+          ))}
+        </TextField>
+        <TextField select size="small" label="Workflow" value={state.selectedWorkflowTemplateId ?? ''}
+          onChange={(event) => state.setSelectedWorkflowTemplateId(Number(event.target.value))}
+          sx={{ '& .MuiInputBase-input': { color: '#e2e8f0', fontSize: '0.8rem' } }}>
+          {workflowTemplates.map((template) => (
+            <MenuItem key={template.id} value={template.id}>{template.name}{template.is_default ? ' · default' : ''}</MenuItem>
+          ))}
+        </TextField>
       </Box>
 
       {/* Summary stat cards */}

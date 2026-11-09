@@ -5,20 +5,39 @@ import {
     Patch,
     Body,
     Param,
+    Query,
     ParseIntPipe,
     ValidationPipe,
 } from '@nestjs/common';
 import { InquiryWizardTemplateService } from './services/inquiry-wizard-template.service';
 import { InquiryWizardSubmissionService } from './services/inquiry-wizard-submission.service';
+import { CalendarDiscoveryService } from '../calendar/services/calendar-discovery.service';
 import { PublicSubmissionDto } from './dto/public-submission.dto';
 import { UpdateSubmissionResponsesDto } from './dto/update-submission-responses.dto';
+import { PublicDiscoveryCallSlotsQueryDto } from './dto/public-discovery-call-slots-query.dto';
 
 @Controller('api/inquiry-wizard/share')
 export class PublicInquiryWizardController {
     constructor(
         private readonly templateService: InquiryWizardTemplateService,
         private readonly submissionService: InquiryWizardSubmissionService,
+        private readonly calendarDiscoveryService: CalendarDiscoveryService,
     ) {}
+
+    @Get(':token/discovery-call-slots')
+    async getDiscoveryCallSlots(
+        @Param('token') token: string,
+        @Query(new ValidationPipe({ transform: true })) query: PublicDiscoveryCallSlotsQueryDto,
+    ) {
+        const template = await this.templateService.findByShareToken(token);
+        const result = await this.calendarDiscoveryService.getDiscoveryCallSlots(template.brand_id, query.date);
+        return {
+            date: result.date,
+            duration_minutes: result.duration_minutes,
+            unavailable_reason: result.unavailable_reason,
+            slots: (result.slots ?? []).map((slot) => ({ time: slot.time, available: slot.available })),
+        };
+    }
 
     @Get(':token')
     async getByShareToken(@Param('token') token: string) {

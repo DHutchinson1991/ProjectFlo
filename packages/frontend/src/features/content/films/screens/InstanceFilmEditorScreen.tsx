@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Alert, Link, Stack } from "@mui/material";
+import { Alert, Box, Link, Stack, Typography } from "@mui/material";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ContentBuilder } from "@/features/content/content-builder";
 import { FilmApiProvider, createProjectFilmApi, createInquiryFilmApi, type FilmContentApi } from "../components/FilmApiContext";
@@ -14,6 +14,9 @@ import type { Film } from "@/features/content/films/types";
 import { useBrand } from "@/features/platform/brand";
 import type { FilmEquipmentAssignmentsBySlot } from "../types/film-equipment.types";
 import { filmsApi } from "@/features/content/films/api";
+import { scheduleApi } from "@/features/workflow/scheduling/api";
+import { WeddingShotList } from "@/features/workflow/scheduling/components/instance/WeddingShotList";
+import { weddingFilmDisplayTitle } from "@/features/workflow/scheduling/components/instance/wedding-film-display";
 import { instanceFilmsApi } from "@/features/content/films/api/instance-films.api";
 import { buildAssignmentsBySlot } from "@/features/content/films/utils/equipmentAssignments";
 import { transformBackendTrack } from "@/features/content/films/utils/trackUtils";
@@ -110,13 +113,13 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
     const handleSaveFilm = useCallback(async (newName: string) => {
         if (!film) return;
         try {
-            const updated = await filmsApi.films.update(film.id, { name: newName });
-            setFilm({ ...film, name: updated.name });
+            await scheduleApi.renameFilm(projectFilmId, newName);
+            setFilm({ ...film, name: newName.trim() || film.name });
         } catch (err) {
             console.error("Failed to update film name:", err);
             throw err;
         }
-    }, [film, setFilm]);
+    }, [film, setFilm, projectFilmId]);
 
     // ── Subject handlers ────────────────────────────────────────────
     const handleAddSubject = useCallback(async (name: string, roleTemplateId?: number) => {
@@ -163,6 +166,26 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
                         filmData = await filmsApi.films.getById(libraryFilmId) as Film;
                     } catch {
                         console.warn("Could not load library film — using synthetic object");
+                    }
+                }
+                if (filmData && (inquiryId || projectId)) {
+                    try {
+                        const rows = inquiryId
+                            ? await scheduleApi.inquiryFilms.getAll(Number(inquiryId))
+                            : await scheduleApi.projectFilms.getAll(Number(projectId));
+                        const row = (rows as Array<{ id: number; title?: string | null; camera_count?: number | null; film?: { name?: string } }>).find((item) => item.id === projectFilmId);
+                        if (row) {
+                            filmData = {
+                                ...filmData,
+                                name: weddingFilmDisplayTitle({
+                                    name: row.film?.name || filmData.name,
+                                    title: row.title,
+                                    camera_count: row.camera_count,
+                                }),
+                            };
+                        }
+                    } catch {
+                        console.warn("Could not load this wedding's film title");
                     }
                 }
 
@@ -324,6 +347,7 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
             onAddSubject={handleAddSubject}
             onDeleteSubject={handleDeleteSubject}
             onSaveFilm={handleSaveFilm}
+            libraryLocked
         />
     ) : null;
 
@@ -350,6 +374,12 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
             packageAlert={packageAlert}
         >
             <FilmApiProvider filmApi={filmApi}>
+                <Box sx={{ px: 2, pt: 2 }}>
+                    <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#94a3b8', mb: 0.5 }}>
+                        Shot list
+                    </Typography>
+                    <WeddingShotList projectFilmId={projectFilmId} />
+                </Box>
                 <ContentBuilder
                     filmId={projectFilmId}
                     film={film!}

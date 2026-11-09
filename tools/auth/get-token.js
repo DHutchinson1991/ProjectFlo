@@ -14,6 +14,7 @@
  */
 
 require('dotenv').config();
+require('../dev/load-env').loadEnv();
 
 const { ScriptAuthService, environments } = require('./auth-service.js');
 const readline = require('readline');

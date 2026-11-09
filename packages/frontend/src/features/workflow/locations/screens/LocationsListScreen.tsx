@@ -174,11 +174,17 @@ export function LocationsListScreen() {
                     emptyMessage="No locations yet — add your first venue"
                 />
 
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, position: 'sticky', top: 24 }}>
-                    {(hoveredId ?? selectedId) ? (
+                <Box sx={{
+                    position: 'sticky',
+                    top: 24,
+                    maxHeight: 'calc(100vh - 120px)',
+                    minHeight: 0,
+                }}>
+                    {selectedId ? (
                         <LocationDetailPanel
-                            key={hoveredId ?? selectedId}
-                            locationId={(hoveredId ?? selectedId)!}
+                            key={selectedId}
+                            locationId={selectedId}
+                            highlightedId={hoveredId ?? selectedId}
                             locations={locations}
                             onDelete={(loc) => {
                                 if (window.confirm(`Delete "${loc.name}"? This will soft-delete the location.`)) {
@@ -195,7 +201,7 @@ export function LocationsListScreen() {
                         }}>
                             <LocationIcon sx={{ fontSize: 28, color: 'rgba(255,255,255,0.12)', mb: 1 }} />
                             <Typography sx={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.25)' }}>
-                                Hover or click a row to view location details
+                                Click a venue to inspect it
                             </Typography>
                         </Box>
                     )}

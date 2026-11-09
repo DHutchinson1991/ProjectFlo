@@ -77,6 +77,7 @@ export interface PaymentsData {
     brand: BrandData | null;
     payment_methods: PaymentMethodData[];
     quote: QuoteData | null;
+    notices?: Array<{ kind: 'receipt' | 'booking_confirmation'; sent_at: string; body: string }>;
     invoices: InvoiceData[];
 }
 
@@ -99,6 +100,36 @@ export function getStatusIcon(status: string) {
         case "Overdue": return <WarningIcon sx={{ fontSize: 14 }} />;
         default: return <ScheduleIcon sx={{ fontSize: 14 }} />;
     }
+}
+
+export interface BankDetails {
+    bank_name: string;
+    account_name?: string;
+    sort_code?: string;
+    account_number?: string;
+}
+
+/** Bank rows from the method config, or the brand fields when that config is empty. */
+export function bankTransferDetails(
+    method: PaymentMethodData | null,
+    brand: BrandData | null,
+): BankDetails | null {
+    const cfg = (method?.config || {}) as Record<string, string>;
+    if (method?.type === 'BANK_TRANSFER' && cfg.bank_name) {
+        return {
+            bank_name: cfg.bank_name,
+            account_name: cfg.account_name || undefined,
+            sort_code: cfg.sort_code || undefined,
+            account_number: cfg.account_number || undefined,
+        };
+    }
+    if (!brand?.bank_name) return null;
+    return {
+        bank_name: brand.bank_name,
+        account_name: brand.bank_account_name || undefined,
+        sort_code: brand.bank_sort_code || undefined,
+        account_number: brand.bank_account_number || undefined,
+    };
 }
 
 export function getPaymentMethodIcon(method: string | null) {

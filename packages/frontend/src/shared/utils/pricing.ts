@@ -13,7 +13,10 @@ export {
   computeEquipmentBreakdown,
   computeTaskCostBreakdown,
   computeCrewCost,
+  computeOfferCrewCost,
   computePackagePricing,
+  buildOfferEstimateLines,
+  countSlotsMissingRate,
 } from '@projectflo/shared';
 export type {
   PricingEquipmentRel,
@@ -23,6 +26,7 @@ export type {
   TaskCostBreakdown,
   PricingCrewSlotForDayRate,
   PackagePricingSummary,
+  OfferEstimateLine,
 } from '@projectflo/shared';
 
 /** @deprecated Use computeItemsTotal instead. Kept for backward compat. */

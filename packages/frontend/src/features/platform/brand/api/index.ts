@@ -19,6 +19,12 @@ export function createBrandsApi(client: ApiClient) {
     delete: (id: number) =>
       client.delete<void>(`/api/brands/${id}`, { skipBrandContext: true }),
 
+    audit: (id: number) =>
+      client.get<Array<{ id: number; action: string; timestamp: string; actor: string }>>(
+        `/api/brands/${id}/audit`,
+        { skipBrandContext: true },
+      ),
+
     getBrandMembers: (userId: number) =>
       client.get<BrandMember[]>(`/api/brands/users/${userId}/brands`, { skipBrandContext: true }),
 

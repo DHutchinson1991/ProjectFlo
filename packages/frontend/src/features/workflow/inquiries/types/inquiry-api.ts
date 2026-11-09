@@ -15,6 +15,7 @@ export interface InquiryApiResponse {
     event_date: string | null;
     wedding_date: string | null;
     notes: string | null;
+    guest_count?: string | null;
     venue_details: string | null;
     venue_address?: string | null;
     venue_lat?: number | null;
@@ -22,7 +23,7 @@ export interface InquiryApiResponse {
     lead_source: string | null;
     lead_source_details: string | null;
     event_type_id?: number | null;
-    event_type?: { id: number; name: string } | null;
+    event_type?: string | { id: number; name: string } | null;
     contact: ContactApiResponse;
     contact_id: number;
     brand_id: number;
@@ -33,6 +34,7 @@ export interface InquiryApiResponse {
         currency: string;
     } | null;
     preferred_payment_schedule_template_id?: number | null;
+    project_id?: number | null;
     primary_estimate_total?: number | null;
     pipeline_stage?: string | null;
     package_contents_snapshot?: {

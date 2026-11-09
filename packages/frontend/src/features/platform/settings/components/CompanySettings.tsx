@@ -31,6 +31,7 @@ import {
     FormHelperText,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
+import { AuditChanges } from "./AuditChanges";
 import {
     Business as CompanyIcon,
     Tune as WorkflowIcon,
@@ -121,6 +122,7 @@ export default function CompanySettings() {
 
     const [brand, setBrand] = useState<Brand | null>(null);
     const [loading, setLoading] = useState(true);
+    const [changes, setChanges] = useState<Array<{ id: number; action: string; timestamp: string; actor: string }>>([]);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
@@ -199,6 +201,7 @@ export default function CompanySettings() {
             const data = await brandsApi.getById(currentBrand.id);
             setBrand(data);
             populateForm(data);
+            setChanges(await brandsApi.audit(currentBrand.id).catch(() => []));
         } catch {
             setLoadError('Failed to load brand details.');
         } finally {
@@ -397,6 +400,8 @@ export default function CompanySettings() {
                 </Button>
             </Box>
 
+            <AuditChanges changes={changes} empty="No settings changes yet." />
+
             {/* ─── Two-column layout ─── */}
             <Grid container spacing={3}>
                 <Grid item xs={12} md={8}>
@@ -569,6 +574,11 @@ export default function CompanySettings() {
                                         {CURRENCIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
                                     </Select>
                                 </FormControl>
+                                <TextField label="Payment method" value={formData.default_payment_method || ''} onChange={(e) => handleFormChange("default_payment_method", e.target.value)} fullWidth size="small" helperText="Shown on the contract" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                                <TextField label="Bank" value={formData.bank_name || ''} onChange={(e) => handleFormChange("bank_name", e.target.value)} fullWidth size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                                <TextField label="Account name" value={formData.bank_account_name || ''} onChange={(e) => handleFormChange("bank_account_name", e.target.value)} fullWidth size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                                <TextField label="Sort code" value={formData.bank_sort_code || ''} onChange={(e) => handleFormChange("bank_sort_code", e.target.value)} fullWidth size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                                <TextField label="Account number" value={formData.bank_account_number || ''} onChange={(e) => handleFormChange("bank_account_number", e.target.value)} fullWidth size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
                                 <FormControlLabel
                                     control={<Switch checked={formData.is_active} onChange={(e) => handleFormChange("is_active", e.target.checked)} />}
                                     label={<Typography variant="body2" fontWeight={500}>Brand is Active</Typography>}

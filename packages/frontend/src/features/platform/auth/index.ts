@@ -1,3 +1,4 @@
+export { authApi } from "./api";
 export { AuthProvider, useAuth } from "./components/AuthProvider";
 export { ProtectedRoute } from "./components/ProtectedRoute";
 export { AdminRoute, AuthenticatedRoute } from "./components/ProtectedRoute";

@@ -9,6 +9,8 @@ import {
   CreateProjectActivityDto, UpdateProjectActivityDto,
 } from '../dto';
 import { ResolvedScheduleQueryDto } from '../dto/resolved-schedule-query.dto';
+import { PlaceWeddingFilmDto } from '../dto/place-wedding-film.dto';
+import { WeddingFilmPlacementService } from '../services/wedding-film-placement.service';
 
 @Controller('api/schedule')
 @UseGuards(AuthGuard('jwt'))
@@ -17,6 +19,7 @@ export class ScheduleProjectController {
     private readonly projectService: ScheduleProjectService,
     private readonly filmService: ScheduleFilmService,
     private readonly diffService: ScheduleDiffService,
+    private readonly weddingFilms: WeddingFilmPlacementService,
   ) {}
 
   @Get('projects/:projectId/event-days')
@@ -47,6 +50,24 @@ export class ScheduleProjectController {
   @Post('projects/:projectId/films')
   createProjectFilm(@Param('projectId', ParseIntPipe) projectId: number, @Body(new ValidationPipe({ transform: true })) dto: CreateProjectFilmDto) {
     return this.projectService.createProjectFilm(projectId, dto);
+  }
+
+  @Get('projects/:projectId/film-templates')
+  listProjectFilmTemplates(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.weddingFilms.listTemplates({ projectId });
+  }
+
+  @Post('projects/:projectId/films/place-booked')
+  placeBookedProjectFilms(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.weddingFilms.placeBooked({ projectId });
+  }
+
+  @Post('projects/:projectId/films/from-template')
+  placeProjectFilmTemplate(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: PlaceWeddingFilmDto,
+  ) {
+    return this.weddingFilms.placeTemplate({ projectId }, dto.key, dto.camera_count);
   }
 
   @Post('projects/:projectId/initialize-from-package/:packageId')

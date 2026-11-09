@@ -71,6 +71,10 @@ export function EquipmentDetailScreen({ equipmentId }: EquipmentDetailScreenProp
         updateEditData,
         handleTabChange,
         setSnackbarOpen,
+        createRental,
+        returnRental,
+        createMaintenance,
+        completeMaintenance,
     } = useEquipmentDetail(equipmentId);
 
     if (loading) {
@@ -159,11 +163,24 @@ export function EquipmentDetailScreen({ equipmentId }: EquipmentDetailScreenProp
                 </TabPanel>
 
                 <TabPanel value={tabValue} index={1}>
-                    <EquipmentRentalTab rentals={rentals} currency={currencyCode} />
+                    <EquipmentRentalTab
+                        equipmentId={equipment.id}
+                        rentals={rentals}
+                        currency={currencyCode}
+                        dailyRate={equipment.rental_price_per_day}
+                        onCreate={createRental}
+                        onReturn={returnRental}
+                    />
                 </TabPanel>
 
                 <TabPanel value={tabValue} index={2}>
-                    <EquipmentMaintenanceTab maintenance={maintenance} currency={currencyCode} />
+                    <EquipmentMaintenanceTab
+                        equipmentId={equipment.id}
+                        maintenance={maintenance}
+                        currency={currencyCode}
+                        onCreate={createMaintenance}
+                        onComplete={completeMaintenance}
+                    />
                 </TabPanel>
             </Box>
 

@@ -17,6 +17,15 @@ Tokens are stored in `.auth/tokens/`:
 
 ## Usage
 
+Local credentials live in `.env` / `packages/backend/.env` (created by `pnpm agent:ready`):
+
+```
+ADMIN_EMAIL=info@dhutchinson.co.uk
+ADMIN_PASSWORD=ProjectFloDev!
+```
+
+`pnpm agent:login` prints a browser snippet that sets tokens, Moonrise brand, and user profile, then opens `/inquiries`.
+
 ```bash
 # API token (dev)
 node tools/auth/get-token.js

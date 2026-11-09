@@ -27,11 +27,14 @@ export function useInquiryContracts(inquiryId: number | null | undefined) {
         queryFn: () => contractsApi.getAllByInquiry(id!),
         enabled: !!brandId && !!id,
         staleTime: 1000 * 60 * 2,
+        refetchOnMount: 'always',
     });
 
     return {
         contracts: query.data ?? [],
         isLoading: query.isPending,
+        isFetched: query.isFetched,
+        isError: query.isError,
         error: query.error instanceof Error ? query.error.message : null,
     };
 }

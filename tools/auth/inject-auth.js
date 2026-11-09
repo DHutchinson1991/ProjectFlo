@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 require("dotenv").config();
+require("../dev/load-env").loadEnv();
 
 const { ScriptAuthService, environments } = require("./auth-service.js");
 
@@ -128,16 +129,27 @@ function escapeSingleQuoted(value) {
     return String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-function buildInjectionSnippet(tokens, brandId) {
+function buildInjectionSnippet(tokens, brandId, user) {
     const access = escapeSingleQuoted(tokens.access_token);
     const refresh = escapeSingleQuoted(tokens.refresh_token || "");
     const brand = escapeSingleQuoted(brandId);
+    const profile = escapeSingleQuoted(JSON.stringify({
+        id: user?.id,
+        email: user?.email,
+        first_name: user?.first_name || "Daniel",
+        last_name: user?.last_name || "Hutchinson",
+        roles: user?.roles || ["Global Admin"],
+        role: user?.roles?.[0] || user?.role || "Global Admin",
+    }));
 
     return [
         `localStorage.setItem('authToken','${access}');`,
         `localStorage.setItem('refreshToken','${refresh}');`,
         `localStorage.setItem('projectflo_current_brand','${brand}');`,
-        "location.reload();",
+        `localStorage.setItem('userProfile','${profile}');`,
+        "localStorage.removeItem('projectflo_session_only_flag');",
+        "document.cookie='projectflo_session_only=; Path=/; Max-Age=0; SameSite=Lax';",
+        "location.assign('/inquiries');",
     ].join(" ");
 }
 
@@ -163,7 +175,7 @@ async function main() {
 
     const authData = await authService.login({ email, password });
     const moonriseBrandId = await fetchMoonriseBrandId(authService.getBaseURL(), authData.access_token);
-    const snippet = buildInjectionSnippet(authData, moonriseBrandId);
+    const snippet = buildInjectionSnippet(authData, moonriseBrandId, authData.user);
 
     console.log("\nBrowser injection snippet:\n");
     console.log(snippet);

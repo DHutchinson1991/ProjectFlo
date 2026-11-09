@@ -670,15 +670,15 @@ async function seedEquipment(): Promise<SeedSummary | void> {
     return summary;
 }
 
-// Export the seed function for use in other modules
 export { seedEquipment };
 
-// Run the seed function
-seedEquipment()
-    .catch((e) => {
-        console.error('Error seeding equipment:', e);
-        process.exit(1);
-    })
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+if (require.main === module) {
+    seedEquipment()
+        .catch((e) => {
+            console.error('Error seeding equipment:', e);
+            process.exit(1);
+        })
+        .finally(async () => {
+            await prisma.$disconnect();
+        });
+}

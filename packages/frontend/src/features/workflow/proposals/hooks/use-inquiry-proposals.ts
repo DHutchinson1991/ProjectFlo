@@ -16,6 +16,7 @@ export function useInquiryProposals(inquiryId: number | null | undefined) {
     queryKey: proposalKeys.byInquiry(brandId, normalizedInquiryId),
     queryFn: () => proposalsApi.getAllByInquiry(normalizedInquiryId!),
     enabled: !!brandId && !!normalizedInquiryId && !Number.isNaN(normalizedInquiryId),
+    refetchOnMount: 'always',
   });
 
   const reload = () =>
@@ -25,7 +26,9 @@ export function useInquiryProposals(inquiryId: number | null | undefined) {
 
   return {
     proposals: query.data ?? ([] as Proposal[]),
-    isLoading: query.isPending,
+    isLoading: query.isLoading,
+    isFetched: query.isFetched,
+    isError: query.isError,
     error: query.error instanceof Error ? query.error.message : null,
     reload,
   };

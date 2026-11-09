@@ -26,6 +26,9 @@ import {
     MenuItem,
     ListItemIcon,
     ListItemText,
+    Checkbox,
+    FormControlLabel,
+    FormGroup,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import {
@@ -42,14 +45,50 @@ import {
 } from "@mui/icons-material";
 import { rolesApi } from "@/features/platform/settings/api";
 import { userAccountsApi } from "@/features/workflow/crew/api";
+import { useBrand } from "@/features/platform/brand";
+import { brandsApi } from "@/features/platform/brand/api";
 import { Role } from "@/shared/types/users";
+import { AuditChanges, type AuditChange } from "./AuditChanges";
 
 interface RoleWithUserCount extends Role {
     userCount?: number;
 }
 
+const ROLE_PERMISSIONS = [
+    { id: "manage_brand", label: "Manage brand" },
+    { id: "manage_users", label: "Manage users" },
+    { id: "manage_settings", label: "Manage settings" },
+    { id: "manage_work", label: "Change weddings, packages, and money" },
+    { id: "view_studio", label: "View studio" },
+];
+
+function PermissionFields({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+    return (
+        <FormGroup>
+            {ROLE_PERMISSIONS.map((permission) => (
+                <FormControlLabel
+                    key={permission.id}
+                    control={
+                        <Checkbox
+                            checked={value.includes(permission.id)}
+                            onChange={(event) => {
+                                onChange(event.target.checked
+                                    ? [...value, permission.id]
+                                    : value.filter((id) => id !== permission.id));
+                            }}
+                        />
+                    }
+                    label={permission.label}
+                />
+            ))}
+        </FormGroup>
+    );
+}
+
 export default function RolesSettings() {
+    const { currentBrandId } = useBrand();
     const [roles, setRoles] = useState<RoleWithUserCount[]>([]);
+    const [changes, setChanges] = useState<AuditChange[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
@@ -59,7 +98,7 @@ export default function RolesSettings() {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
-    const [roleFormData, setRoleFormData] = useState({ name: "", description: "" });
+    const [roleFormData, setRoleFormData] = useState({ name: "", description: "", permissions: [] as string[] });
     const [roleFormErrors, setRoleFormErrors] = useState<{ name?: string; description?: string }>({});
     const [submitting, setSubmitting] = useState(false);
 
@@ -67,6 +106,13 @@ export default function RolesSettings() {
     const [menuRoleId, setMenuRoleId] = useState<number | null>(null);
 
     useEffect(() => { loadRoles(); }, []);
+
+    useEffect(() => {
+        if (!currentBrandId) return;
+        brandsApi.audit(currentBrandId)
+            .then((rows) => setChanges(rows.filter((row) => row.action.startsWith("role."))))
+            .catch(() => setChanges([]));
+    }, [currentBrandId, success]);
 
     const loadRoles = async () => {
         try {
@@ -81,8 +127,8 @@ export default function RolesSettings() {
     const handleMenuOpen = (event: React.MouseEvent<HTMLElement>, roleId: number) => { setAnchorEl(event.currentTarget); setMenuRoleId(roleId); };
     const handleMenuClose = () => { setAnchorEl(null); setMenuRoleId(null); };
 
-    const handleCreateRole = () => { setRoleFormData({ name: "", description: "" }); setRoleFormErrors({}); setCreateDialogOpen(true); };
-    const handleEditRole = (role: Role) => { setSelectedRole(role); setRoleFormData({ name: role.name, description: role.description || "" }); setRoleFormErrors({}); setEditDialogOpen(true); handleMenuClose(); };
+    const handleCreateRole = () => { setRoleFormData({ name: "", description: "", permissions: ["view_studio"] }); setRoleFormErrors({}); setCreateDialogOpen(true); };
+    const handleEditRole = (role: Role) => { setSelectedRole(role); setRoleFormData({ name: role.name, description: role.description || "", permissions: role.permissions ?? [] }); setRoleFormErrors({}); setEditDialogOpen(true); handleMenuClose(); };
     const handleDeleteRole = (role: Role) => { setSelectedRole(role); setDeleteDialogOpen(true); handleMenuClose(); };
 
     const validateRoleForm = () => {
@@ -96,13 +142,13 @@ export default function RolesSettings() {
 
     const handleSubmitCreate = async () => {
         if (!validateRoleForm()) return;
-        try { setSubmitting(true); setError(null); await rolesApi.create({ name: roleFormData.name.trim(), description: roleFormData.description.trim() || undefined }); await loadRoles(); setCreateDialogOpen(false); setSuccess("Role created successfully!"); }
+        try { setSubmitting(true); setError(null); await rolesApi.create({ name: roleFormData.name.trim(), description: roleFormData.description.trim() || undefined, permissions: roleFormData.permissions }); await loadRoles(); setCreateDialogOpen(false); setSuccess("Role created successfully!"); }
         catch { setError("Failed to create role"); } finally { setSubmitting(false); }
     };
 
     const handleSubmitEdit = async () => {
         if (!selectedRole || !validateRoleForm()) return;
-        try { setSubmitting(true); setError(null); await rolesApi.update(selectedRole.id, { name: roleFormData.name.trim(), description: roleFormData.description.trim() || undefined }); await loadRoles(); setEditDialogOpen(false); setSelectedRole(null); setSuccess("Role updated successfully!"); }
+        try { setSubmitting(true); setError(null); await rolesApi.update(selectedRole.id, { name: roleFormData.name.trim(), description: roleFormData.description.trim() || undefined, permissions: roleFormData.permissions }); await loadRoles(); setEditDialogOpen(false); setSelectedRole(null); setSuccess("Role updated successfully!"); }
         catch { setError("Failed to update role"); } finally { setSubmitting(false); }
     };
 
@@ -137,6 +183,8 @@ export default function RolesSettings() {
 
             {success && <Alert severity="success" sx={{ mb: 2, borderRadius: 2 }} onClose={() => setSuccess(null)}>{success}</Alert>}
             {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }} onClose={() => setError(null)}>{error}</Alert>}
+
+            <AuditChanges changes={changes} empty="No role changes yet." />
 
             <Box sx={{ borderRadius: 2.5, border: 1, borderColor: "divider", overflow: "hidden", bgcolor: (theme) => alpha(theme.palette.background.paper, 0.6) }}>
                 <TableContainer>
@@ -196,6 +244,7 @@ export default function RolesSettings() {
                 <DialogContent><Stack spacing={2.5} sx={{ mt: 1 }}>
                     <TextField label="Role Name" value={roleFormData.name} onChange={(e) => setRoleFormData({ ...roleFormData, name: e.target.value })} error={!!roleFormErrors.name} helperText={roleFormErrors.name} fullWidth required size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
                     <TextField label="Description" value={roleFormData.description} onChange={(e) => setRoleFormData({ ...roleFormData, description: e.target.value })} error={!!roleFormErrors.description} helperText={roleFormErrors.description} fullWidth multiline rows={3} size="small" placeholder="Describe the role's responsibilities…" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                    <PermissionFields value={roleFormData.permissions} onChange={(permissions) => setRoleFormData({ ...roleFormData, permissions })} />
                 </Stack></DialogContent><Divider />
                 <DialogActions sx={{ px: 3, py: 2 }}>
                     <Button onClick={() => setCreateDialogOpen(false)} disabled={submitting}>Cancel</Button>
@@ -209,6 +258,7 @@ export default function RolesSettings() {
                 <DialogContent><Stack spacing={2.5} sx={{ mt: 1 }}>
                     <TextField label="Role Name" value={roleFormData.name} onChange={(e) => setRoleFormData({ ...roleFormData, name: e.target.value })} error={!!roleFormErrors.name} helperText={roleFormErrors.name} fullWidth required size="small" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
                     <TextField label="Description" value={roleFormData.description} onChange={(e) => setRoleFormData({ ...roleFormData, description: e.target.value })} error={!!roleFormErrors.description} helperText={roleFormErrors.description} fullWidth multiline rows={3} size="small" placeholder="Describe the role's responsibilities…" sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2 } }} />
+                    <PermissionFields value={roleFormData.permissions} onChange={(permissions) => setRoleFormData({ ...roleFormData, permissions })} />
                 </Stack></DialogContent><Divider />
                 <DialogActions sx={{ px: 3, py: 2 }}>
                     <Button onClick={() => setEditDialogOpen(false)} disabled={submitting}>Cancel</Button>

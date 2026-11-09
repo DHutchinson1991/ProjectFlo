@@ -44,6 +44,33 @@ import {
     Settings as ActionsIcon,
 } from '@mui/icons-material';
 import { clientsApi } from '@/features/workflow/clients/api';
+
+function formatCalendarDate(value: Date | string | null | undefined): string {
+    if (!value) return '';
+    const iso = value instanceof Date ? value.toISOString() : String(value);
+    const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return '';
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return date.toLocaleDateString('en-GB', {
+        timeZone: 'UTC',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
+function relationshipLabel(type: string | undefined): string | null {
+    if (type === 'Client_Lead') return 'Lead';
+    if (type === 'Client') return 'Client';
+    return null;
+}
+
+function contactLabel(client: { couple_name?: string | null; contact: { full_name?: string; first_name?: string; last_name?: string; email?: string } }): string {
+    if (client.couple_name) return client.couple_name;
+    if (client.contact.full_name) return client.contact.full_name;
+    const name = [client.contact.first_name, client.contact.last_name].filter(Boolean).join(' ');
+    return name || client.contact.email || 'Client';
+}
 import type { Client, ClientListItem, CreateClientData, UpdateClientData } from '@/features/workflow/clients/types';
 import { useBrand } from '@/features/platform/brand';
 
@@ -237,7 +264,7 @@ export function ClientsListScreen() {
             {/* Header */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>
-                    Clients
+                    Customers
                 </Typography>
                 <Button
                     variant="contained"
@@ -256,7 +283,7 @@ export function ClientsListScreen() {
             <Card>
                 <CardContent>
                     <Typography variant="h6" sx={{ mb: 2, fontWeight: 500 }}>
-                        All Clients
+                        All customers
                     </Typography>
 
                     {isLoading ? (
@@ -268,10 +295,10 @@ export function ClientsListScreen() {
                     ) : clients.length === 0 ? (
                         <Box sx={{ textAlign: 'center', py: 4 }}>
                             <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-                                No clients found
+                                No customers found
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                                Clients are automatically created when inquiries are converted to won status.
+                                A couple appears here when an inquiry is submitted.
                             </Typography>
                         </Box>
                     ) : (
@@ -283,11 +310,18 @@ export function ClientsListScreen() {
                                     label: 'Contact',
                                     flex: 3,
                                     headerIcon: <PersonIcon />,
-                                    render: (client) => (
+                                    render: (client) => {
+                                        const relationship = relationshipLabel(client.contact.type);
+                                        return (
                                         <Box>
-                                            <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                                                {client.contact.full_name}
-                                            </Typography>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                                    {contactLabel(client)}
+                                                </Typography>
+                                                {relationship ? (
+                                                    <Chip label={relationship} size="small" variant="outlined" />
+                                                ) : null}
+                                            </Box>
                                             {client.contact.email && (
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
                                                     <EmailIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }} />
@@ -313,30 +347,63 @@ export function ClientsListScreen() {
                                                 </Box>
                                             )}
                                         </Box>
-                                    ),
+                                        );
+                                    },
                                 },
                                 {
                                     key: 'latest_project',
                                     label: 'Latest Project',
                                     flex: 2,
                                     headerIcon: <ProjectIcon />,
-                                    render: (client) =>
-                                        client.latest_project_name ? (
-                                            <Box>
-                                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                                                    {client.latest_project_name}
-                                                </Typography>
-                                                {client.latest_wedding_date && (
-                                                    <Typography variant="caption" color="text.secondary">
-                                                        {client.latest_wedding_date.toLocaleDateString()}
-                                                    </Typography>
-                                                )}
-                                            </Box>
-                                        ) : (
+                                    render: (client) => {
+                                        const recordLinkSx = {
+                                            textDecoration: 'none',
+                                            color: 'primary.main',
+                                            fontWeight: 500,
+                                            '&:hover': { textDecoration: 'underline' },
+                                        };
+                                        if (client.latest_project_id && client.latest_project_name) {
+                                            return (
+                                                <Box>
+                                                    <Link
+                                                        href={`/projects/${client.latest_project_id}`}
+                                                        onClick={(event) => event.stopPropagation()}
+                                                        sx={recordLinkSx}
+                                                    >
+                                                        {client.latest_project_name}
+                                                    </Link>
+                                                    {client.latest_wedding_date ? (
+                                                        <Typography variant="caption" color="text.secondary" display="block">
+                                                            {formatCalendarDate(client.latest_wedding_date)}
+                                                        </Typography>
+                                                    ) : null}
+                                                </Box>
+                                            );
+                                        }
+                                        if (client.inquiry_id) {
+                                            return (
+                                                <Box>
+                                                    {client.latest_wedding_date ? (
+                                                        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                                            {formatCalendarDate(client.latest_wedding_date)}
+                                                        </Typography>
+                                                    ) : null}
+                                                    <Link
+                                                        href={`/inquiries/${client.inquiry_id}`}
+                                                        onClick={(event) => event.stopPropagation()}
+                                                        sx={recordLinkSx}
+                                                    >
+                                                        View inquiry
+                                                    </Link>
+                                                </Box>
+                                            );
+                                        }
+                                        return (
                                             <Typography variant="body2" color="text.secondary">
                                                 No projects
                                             </Typography>
-                                        ),
+                                        );
+                                    },
                                 },
                                 {
                                     key: 'total_projects',
@@ -344,9 +411,9 @@ export function ClientsListScreen() {
                                     width: 130,
                                     headerIcon: <CountIcon />,
                                     align: 'center',
-                                    render: () => (
+                                    render: (client) => (
                                         <Typography variant="body2" color="text.secondary">
-                                            View Details
+                                            {client.project_count ?? '—'}
                                         </Typography>
                                     ),
                                 },
@@ -388,7 +455,7 @@ export function ClientsListScreen() {
                             rows={clients}
                             getRowKey={(c) => c.id}
                             onRowClick={(c) => openViewDialog(c.id)}
-                            emptyMessage="No clients found"
+                            emptyMessage="No customers found"
                         />
                     )}
                 </CardContent>
@@ -397,7 +464,7 @@ export function ClientsListScreen() {
             {/* View Client Dialog - Unified Client Hub */}
             <Dialog open={viewDialogOpen} onClose={() => { setViewDialogOpen(false); setCurrentTab(0); }} maxWidth="lg" fullWidth>
                 <DialogTitle>
-                    {selectedClient ? `${selectedClient.contact.full_name} - Client Hub` : 'Client Details'}
+                    {selectedClient ? `${contactLabel(selectedClient)} — Client` : 'Client Details'}
                 </DialogTitle>
                 <DialogContent>
                     {selectedClient && (
@@ -408,6 +475,7 @@ export function ClientsListScreen() {
                                     <Tab label="Details" />
                                     <Tab label={`Projects (${selectedClient.projects.length})`} />
                                     <Tab label="Inquiry History" />
+                                    <Tab label={`Invoices (${selectedClient.invoices?.length ?? 0})`} />
                                 </Tabs>
                             </Box>
 
@@ -443,6 +511,14 @@ export function ClientsListScreen() {
                                             </Box>
                                         </Grid>
                                     )}
+                                    {selectedClient.partner_name && (
+                                        <Grid item xs={12} sm={6}>
+                                            <Typography variant="body2" color="text.secondary">Partner</Typography>
+                                            <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                                                {selectedClient.partner_name}
+                                            </Typography>
+                                        </Grid>
+                                    )}
                                     {selectedClient.contact.company_name && (
                                         <Grid item xs={12}>
                                             <Typography variant="body2" color="text.secondary">Company</Typography>
@@ -452,12 +528,14 @@ export function ClientsListScreen() {
                                             </Box>
                                         </Grid>
                                     )}
+                                    {selectedClient.created_at && (
                                     <Grid item xs={12}>
                                         <Typography variant="body2" color="text.secondary">Client Since</Typography>
                                         <Typography variant="body1">
-                                            {selectedClient.created_at.toLocaleDateString()}
+                                            {formatCalendarDate(selectedClient.created_at)}
                                         </Typography>
                                     </Grid>
+                                    )}
                                 </Grid>
                             </Box>
 
@@ -503,7 +581,7 @@ export function ClientsListScreen() {
                                                     <TableRow key={project.id}>
                                                         <TableCell>
                                                             <Link
-                                                                href={`/projects/active?id=${project.id}`}
+                                                                href={`/projects/${project.id}`}
                                                                 sx={{
                                                                     textDecoration: 'none',
                                                                     color: 'primary.main',
@@ -511,31 +589,31 @@ export function ClientsListScreen() {
                                                                     '&:hover': { textDecoration: 'underline' }
                                                                 }}
                                                             >
-                                                                {project.name}
+                                                                {project.name || (project as { project_name?: string }).project_name || 'Project'}
                                                             </Link>
                                                         </TableCell>
                                                         <TableCell>
                                                             <Chip
-                                                                label={project.status}
+                                                                label={project.status || 'Active'}
                                                                 size="small"
-                                                                color={getProjectStatusColor(project.status) as 'success' | 'primary' | 'warning' | 'error' | 'default'}
+                                                                color={getProjectStatusColor(String(project.status || 'active')) as 'success' | 'primary' | 'warning' | 'error' | 'default'}
                                                             />
                                                         </TableCell>
                                                         <TableCell>
-                                                            {project.start_date
-                                                                ? project.start_date.toLocaleDateString()
-                                                                : '-'
-                                                            }
+                                                            {formatCalendarDate(
+                                                                (project as { wedding_date?: string | Date | null }).wedding_date
+                                                                || project.start_date
+                                                            ) || '—'}
                                                         </TableCell>
                                                         <TableCell>
-                                                            {project.created_at.toLocaleDateString()}
+                                                            {formatCalendarDate(project.created_at) || '—'}
                                                         </TableCell>
                                                         <TableCell>
                                                             <Button
                                                                 size="small"
                                                                 variant="outlined"
                                                                 onClick={() => {
-                                                                    window.open(`/projects/active?id=${project.id}`, '_blank');
+                                                                    window.open(`/projects/${project.id}`, '_blank');
                                                                 }}
                                                             >
                                                                 View
@@ -551,7 +629,18 @@ export function ClientsListScreen() {
 
                             {/* Tab 3: Inquiry History */}
                             <Box hidden={currentTab !== 2} sx={{ p: 3 }}>
-                                <Typography variant="h6" sx={{ mb: 2 }}>Original Inquiry</Typography>
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                                    <Typography variant="h6">Original Inquiry</Typography>
+                                    {selectedClient.inquiry?.id ? (
+                                        <Button
+                                            href={`/inquiries/${selectedClient.inquiry.id}`}
+                                            variant="outlined"
+                                            size="small"
+                                        >
+                                            Open inquiry
+                                        </Button>
+                                    ) : null}
+                                </Box>
                                 {selectedClient.inquiry ? (
                                     <Grid container spacing={3}>
                                         <Grid item xs={12} sm={6}>
@@ -559,7 +648,9 @@ export function ClientsListScreen() {
                                                 Lead Source
                                             </Typography>
                                             <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                                {selectedClient.inquiry.source || 'Not specified'}
+                                                {(selectedClient.inquiry as { lead_source?: string | null }).lead_source
+                                                    || selectedClient.inquiry.source
+                                                    || 'Not specified'}
                                             </Typography>
                                         </Grid>
                                         <Grid item xs={12} sm={6}>
@@ -577,10 +668,10 @@ export function ClientsListScreen() {
                                                 Event Date
                                             </Typography>
                                             <Typography variant="body1">
-                                                {selectedClient.inquiry.event_date
-                                                    ? selectedClient.inquiry.event_date.toLocaleDateString()
-                                                    : 'Not specified'
-                                                }
+                                                {formatCalendarDate(
+                                                    (selectedClient.inquiry as { wedding_date?: string | Date | null }).wedding_date
+                                                    || selectedClient.inquiry.event_date
+                                                ) || 'Not specified'}
                                             </Typography>
                                         </Grid>
                                         <Grid item xs={12} sm={6}>
@@ -588,7 +679,7 @@ export function ClientsListScreen() {
                                                 Inquiry Date
                                             </Typography>
                                             <Typography variant="body1">
-                                                {selectedClient.inquiry.created_at.toLocaleDateString()}
+                                                {formatCalendarDate(selectedClient.inquiry.created_at) || '—'}
                                             </Typography>
                                         </Grid>
                                         {selectedClient.inquiry.notes && (
@@ -615,7 +706,8 @@ export function ClientsListScreen() {
                                             </Typography>
                                             <Box sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
                                                 <Typography variant="body2">
-                                                    <strong>Name:</strong> {selectedClient.inquiry.contact.full_name}
+                                                    <strong>Name:</strong> {selectedClient.inquiry.contact.full_name
+                                                        || [selectedClient.inquiry.contact.first_name, selectedClient.inquiry.contact.last_name].filter(Boolean).join(' ')}
                                                 </Typography>
                                                 <Typography variant="body2">
                                                     <strong>Email:</strong> {selectedClient.inquiry.contact.email}
@@ -637,6 +729,48 @@ export function ClientsListScreen() {
                                             This client may have been created directly or the inquiry data is not linked.
                                         </Typography>
                                     </Box>
+                                )}
+                            </Box>
+
+                            <Box hidden={currentTab !== 3} sx={{ p: 3 }}>
+                                <Typography variant="h6" sx={{ mb: 2 }}>Invoices</Typography>
+                                {(selectedClient.invoices?.length ?? 0) === 0 ? (
+                                    <Typography variant="body1" color="text.secondary">
+                                        No invoices for this client yet.
+                                    </Typography>
+                                ) : (
+                                    <TableContainer>
+                                        <Table>
+                                            <TableHead>
+                                                <TableRow>
+                                                    <TableCell>Invoice</TableCell>
+                                                    <TableCell>Project</TableCell>
+                                                    <TableCell>Status</TableCell>
+                                                    <TableCell>Amount</TableCell>
+                                                    <TableCell>Due</TableCell>
+                                                </TableRow>
+                                            </TableHead>
+                                            <TableBody>
+                                                {selectedClient.invoices?.map((invoice) => (
+                                                    <TableRow key={invoice.id}>
+                                                        <TableCell>{invoice.invoice_number}</TableCell>
+                                                        <TableCell>
+                                                            <Link href={`/projects/${invoice.project_id}`}>
+                                                                {invoice.project_name || 'Project'}
+                                                            </Link>
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Chip label={invoice.status} size="small" />
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {invoice.currency ? `${invoice.currency} ` : ''}{invoice.amount}
+                                                        </TableCell>
+                                                        <TableCell>{formatCalendarDate(invoice.due_date) || '—'}</TableCell>
+                                                    </TableRow>
+                                                ))}
+                                            </TableBody>
+                                        </Table>
+                                    </TableContainer>
                                 )}
                             </Box>
                         </Box>

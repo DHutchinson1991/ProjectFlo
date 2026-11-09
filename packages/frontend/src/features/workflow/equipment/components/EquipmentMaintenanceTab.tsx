@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
     Box,
+    Button,
     Card,
     CardContent,
     Typography,
@@ -14,18 +15,75 @@ import {
     TableRow,
     TableCell,
     Paper,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    TextField,
+    MenuItem,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { Build as MaintenanceIcon } from "@mui/icons-material";
-import { EquipmentMaintenance } from "@/features/workflow/equipment/types/equipment.types";
+import { Build as MaintenanceIcon, Add as AddIcon } from "@mui/icons-material";
+import {
+    CreateEquipmentMaintenanceDto,
+    EquipmentMaintenance,
+    MaintenanceType,
+} from "@/features/workflow/equipment/types/equipment.types";
 import { DEFAULT_CURRENCY, formatCurrency } from "@projectflo/shared";
 
 interface EquipmentMaintenanceTabProps {
+    equipmentId: number;
     maintenance: EquipmentMaintenance[];
     currency: string;
+    onCreate: (data: CreateEquipmentMaintenanceDto) => Promise<void>;
+    onComplete: (id: number) => Promise<void>;
 }
 
-export function EquipmentMaintenanceTab({ maintenance, currency }: EquipmentMaintenanceTabProps) {
+export function EquipmentMaintenanceTab({
+    equipmentId,
+    maintenance,
+    currency,
+    onCreate,
+    onComplete,
+}: EquipmentMaintenanceTabProps) {
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [form, setForm] = useState({
+        maintenance_type: MaintenanceType.ROUTINE,
+        description: "",
+        scheduled_date: "",
+        performed_by: "",
+        cost: "",
+        notes: "",
+    });
+
+    const handleCreate = async () => {
+        if (!form.description.trim() || !form.scheduled_date) return;
+        setSaving(true);
+        try {
+            await onCreate({
+                equipment_id: equipmentId,
+                maintenance_type: form.maintenance_type,
+                description: form.description.trim(),
+                scheduled_date: form.scheduled_date,
+                performed_by: form.performed_by || undefined,
+                cost: form.cost ? Number(form.cost) : undefined,
+                notes: form.notes || undefined,
+            });
+            setOpen(false);
+            setForm({
+                maintenance_type: MaintenanceType.ROUTINE,
+                description: "",
+                scheduled_date: "",
+                performed_by: "",
+                cost: "",
+                notes: "",
+            });
+        } finally {
+            setSaving(false);
+        }
+    };
+
     return (
         <Card
             sx={{
@@ -39,9 +97,17 @@ export function EquipmentMaintenanceTab({ maintenance, currency }: EquipmentMain
             <CardContent sx={{ p: 3 }}>
                 <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
                     <MaintenanceIcon sx={{ mr: 2, color: "#6b7280", fontSize: 24 }} />
-                    <Typography variant="h6" sx={{ fontWeight: 700, color: "#f3f4f6" }}>
+                    <Typography variant="h6" sx={{ fontWeight: 700, color: "#f3f4f6", flex: 1 }}>
                         Maintenance History
                     </Typography>
+                    <Button
+                        size="small"
+                        startIcon={<AddIcon />}
+                        onClick={() => setOpen(true)}
+                        sx={{ textTransform: "none", fontWeight: 600 }}
+                    >
+                        Log maintenance
+                    </Button>
                 </Box>
                 {maintenance.length > 0 ? (
                     <TableContainer
@@ -74,6 +140,7 @@ export function EquipmentMaintenanceTab({ maintenance, currency }: EquipmentMain
                                     <TableCell>Completed Date</TableCell>
                                     <TableCell>Cost</TableCell>
                                     <TableCell>Status</TableCell>
+                                    <TableCell />
                                 </TableRow>
                             </TableHead>
                             <TableBody>
@@ -113,6 +180,13 @@ export function EquipmentMaintenanceTab({ maintenance, currency }: EquipmentMain
                                                 }}
                                             />
                                         </TableCell>
+                                        <TableCell>
+                                            {record.status !== "Completed" && (
+                                                <Button size="small" onClick={() => onComplete(record.id)} sx={{ textTransform: "none", fontSize: "0.72rem" }}>
+                                                    Complete
+                                                </Button>
+                                            )}
+                                        </TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -122,10 +196,39 @@ export function EquipmentMaintenanceTab({ maintenance, currency }: EquipmentMain
                     <Box sx={{ textAlign: "center", py: 6, background: "rgba(30, 41, 59, 0.4)", borderRadius: 2, border: "2px dashed rgba(52, 58, 68, 0.6)" }}>
                         <MaintenanceIcon sx={{ fontSize: 48, color: "#6b7280", mb: 2 }} />
                         <Typography variant="h6" sx={{ color: "#9ca3af", fontWeight: 600 }}>No maintenance history available</Typography>
-                        <Typography variant="body2" sx={{ color: "#6b7280" }}>This equipment has no recorded maintenance activities</Typography>
+                        <Typography variant="body2" sx={{ color: "#6b7280" }}>Log servicing, repairs, and inspections here</Typography>
                     </Box>
                 )}
             </CardContent>
+
+            <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth
+                PaperProps={{ sx: { bgcolor: "#0d1629", border: "1px solid rgba(148,163,184,0.12)" } }}>
+                <DialogTitle sx={{ color: "#f1f5f9", fontWeight: 700 }}>Log maintenance</DialogTitle>
+                <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 1.5, pt: 1 }}>
+                    <TextField
+                        select
+                        label="Type"
+                        value={form.maintenance_type}
+                        onChange={(e) => setForm((f) => ({ ...f, maintenance_type: e.target.value as MaintenanceType }))}
+                        size="small"
+                    >
+                        {Object.values(MaintenanceType).map((type) => (
+                            <MenuItem key={type} value={type}>{type}</MenuItem>
+                        ))}
+                    </TextField>
+                    <TextField label="Description" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} fullWidth size="small" />
+                    <TextField label="Scheduled date" type="date" InputLabelProps={{ shrink: true }} value={form.scheduled_date} onChange={(e) => setForm((f) => ({ ...f, scheduled_date: e.target.value }))} fullWidth size="small" />
+                    <TextField label="Performed by" value={form.performed_by} onChange={(e) => setForm((f) => ({ ...f, performed_by: e.target.value }))} fullWidth size="small" />
+                    <TextField label="Cost" type="number" value={form.cost} onChange={(e) => setForm((f) => ({ ...f, cost: e.target.value }))} fullWidth size="small" />
+                    <TextField label="Notes" value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} fullWidth size="small" multiline rows={2} />
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setOpen(false)} sx={{ textTransform: "none" }}>Cancel</Button>
+                    <Button variant="contained" disabled={saving || !form.description.trim() || !form.scheduled_date} onClick={handleCreate} sx={{ textTransform: "none" }}>
+                        Save log
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Card>
     );
 }

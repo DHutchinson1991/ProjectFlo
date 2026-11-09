@@ -39,6 +39,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { Inquiry, CreateInquiryData, InquiryStatus } from '@/features/workflow/inquiries/types';
+import { humanize } from '@/features/workflow/inquiries/lib/helpers';
 import { useBrand } from '@/features/platform/brand';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { formatCurrency } from '@/shared/utils/formatUtils';
@@ -454,13 +455,42 @@ export default function InquiriesListScreen() {
                             },
                         },
                         {
+                            key: 'status',
+                            label: 'Status',
+                            width: 120,
+                            render: (inquiry) => (
+                                <Chip
+                                    label={(inquiry.status || 'New').replace(/_/g, ' ')}
+                                    size="small"
+                                    sx={{ fontWeight: 600, fontSize: '0.7rem' }}
+                                />
+                            ),
+                        },
+                        {
                             key: 'event_date',
                             label: 'Event Date',
-                            width: 120,
+                            width: 130,
                             headerIcon: <EventIcon />,
                             render: (inquiry) => (
-                                <Typography variant="body2" color={inquiry.event_date ? 'text.primary' : 'text.secondary'}>
-                                    {inquiry.event_date ? new Date(inquiry.event_date).toLocaleDateString() : '-'}
+                                <Box>
+                                    <Typography variant="body2" color={inquiry.event_date ? 'text.primary' : 'text.secondary'}>
+                                        {inquiry.event_date ? new Date(inquiry.event_date).toLocaleDateString() : '-'}
+                                    </Typography>
+                                    {inquiry.event_type ? (
+                                        <Typography variant="caption" color="text.secondary">
+                                            {humanize(inquiry.event_type)}
+                                        </Typography>
+                                    ) : null}
+                                </Box>
+                            ),
+                        },
+                        {
+                            key: 'guests',
+                            label: 'Guests',
+                            width: 110,
+                            render: (inquiry) => (
+                                <Typography variant="body2" color={inquiry.guest_count ? 'text.primary' : 'text.secondary'}>
+                                    {inquiry.guest_count || '-'}
                                 </Typography>
                             ),
                         },

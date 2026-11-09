@@ -11,14 +11,22 @@ export class ActiveTasksService {
         private inquiryTasksService: InquiryTasksService,
     ) { }
 
-    async getTasksForDateRange(startDate: string, endDate: string) {
+    async getTasksForDateRange(startDate: string, endDate: string, brandId?: number) {
         const start = this.parseDate(startDate, 'start');
         const end = this.parseDate(endDate, 'end');
         const dueDateFilter = { gte: start, lte: end };
+        const inquiryBrand = brandId
+            ? {
+                AND: [
+                    { inquiry: { contact: { brand_id: brandId } } },
+                    { OR: [{ project_id: { not: null } }, { inquiry: { archived_at: null } }] },
+                ],
+            }
+            : {};
 
         const [inquiryTasks, projectTasks] = await Promise.all([
             this.prisma.inquiry_tasks.findMany({
-                where: { is_active: true, due_date: dueDateFilter },
+                where: { is_active: true, due_date: dueDateFilter, ...inquiryBrand },
                 include: {
                     inquiry: {
                         select: {
@@ -30,7 +38,11 @@ export class ActiveTasksService {
                 orderBy: { due_date: 'asc' },
             }),
             this.prisma.project_tasks.findMany({
-                where: { is_active: true, due_date: dueDateFilter },
+                where: {
+                    is_active: true,
+                    due_date: dueDateFilter,
+                    ...(brandId ? { project: { brand_id: brandId } } : {}),
+                },
                 include: {
                     project: { select: { id: true, project_name: true } },
                     assigned_to: {
@@ -95,14 +107,27 @@ export class ActiveTasksService {
         return unified;
     }
 
-    async getActiveTasks(status?: string) {
+    async getActiveTasks(status?: string, brandId?: number) {
         const statusFilter = status
             ? { status: status as tasks_status }
             : { status: { not: tasks_status.Archived } };
 
+        const inquiryWhere = {
+            is_active: true,
+            ...statusFilter,
+            ...(brandId
+                ? {
+                    AND: [
+                        { inquiry: { contact: { brand_id: brandId } } },
+                        { OR: [{ project_id: { not: null } }, { inquiry: { archived_at: null } }] },
+                    ],
+                }
+                : {}),
+        };
+
         const [inquiryTasks, projectTasks] = await Promise.all([
             this.prisma.inquiry_tasks.findMany({
-                where: { is_active: true, ...statusFilter },
+                where: inquiryWhere,
                 include: {
                     inquiry: {
                         select: {
@@ -132,7 +157,11 @@ export class ActiveTasksService {
                 orderBy: [{ phase: 'asc' }, { order_index: 'asc' }],
             }),
             this.prisma.project_tasks.findMany({
-                where: { is_active: true, ...statusFilter },
+                where: {
+                    is_active: true,
+                    ...statusFilter,
+                    ...(brandId ? { project: { brand_id: brandId } } : {}),
+                },
                 include: {
                     project: { select: { id: true, project_name: true, wedding_date: true } },
                     assigned_to: {

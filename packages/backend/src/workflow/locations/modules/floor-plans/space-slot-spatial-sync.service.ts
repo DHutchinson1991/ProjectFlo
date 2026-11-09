@@ -1,15 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EquipmentCategory, TrackType } from '@prisma/client';
 import {
+    assignCeremonySyntheticSeats,
     buildCeremonyBlueprintSubjectRoleInstances,
     computeCeremonyGuestSeatCapacity,
     CeremonySeatLayoutMode,
     floorPlanSubjectLabel,
+    shouldSkipCeremonySeatSnap,
 } from '@projectflo/shared';
 import { PrismaService } from '../../../../platform/prisma/prisma.service';
 import { spaceSlotSpatialInclude } from './space-slot-spatial.service';
 
 type SlotSeedObject = {
+    id?: number;
     object_type: string;
     label: string | null;
     x: number;
@@ -32,6 +35,13 @@ type CeremonyCameraGeometry = {
     seatingTop: number;
     seatingBottom: number;
 };
+
+const CEREMONY_DEFAULT_ROLES = [
+    'Bride', 'Groom', 'Best Man', 'Maid of Honor',
+    'Father of Bride', 'Mother of Bride', 'Father of Groom', 'Mother of Groom',
+    'Bridesmaids', 'Groomsmen', 'Flower Girl', 'Ring Bearer',
+    'Guests', 'Officiant',
+];
 
 @Injectable()
 export class SpaceSlotSpatialSyncService {
@@ -159,7 +169,7 @@ export class SpaceSlotSpatialSyncService {
 
         const objects = await this.prisma.spaceSlotObject.findMany({
             where: { package_space_slot_id: slotId },
-            select: { object_type: true, label: true, x: true, y: true, width: true, height: true, metadata: true },
+            select: { id: true, object_type: true, label: true, x: true, y: true, width: true, height: true, metadata: true },
         });
         const focalPoint = this.findFocalPoint(objects);
         this.logger.log(
@@ -199,15 +209,17 @@ export class SpaceSlotSpatialSyncService {
         });
 
         const desiredCameras = await this.buildDesiredCameraPositions(activityId, focalPoint, crewAssignments, objects);
-        const staleCameraIds = existingCameras.slice(desiredCameras.length).map((camera) => camera.id);
+        const staleCameraIds = desiredCameras.length > 0
+            ? existingCameras.slice(desiredCameras.length).map((camera) => camera.id)
+            : [];
         this.logger.log(
             `[syncCamerasAndSubjects] slot=${slotId} activity=${activityId} ` +
             `crewAssignments=${crewAssignments.length} existingCameras=${existingCameras.length} desiredCameras=${desiredCameras.length}`,
         );
-        if (crewAssignments.length === 0) {
+        if (crewAssignments.length === 0 && desiredCameras.length === 0) {
             this.logger.warn(
                 `[syncCamerasAndSubjects] slot=${slotId} activity=${activityId} has no crew-slot assignments. ` +
-                `No camera positions will be seeded.`,
+                `Existing camera positions will be kept.`,
             );
         }
 
@@ -271,7 +283,7 @@ export class SpaceSlotSpatialSyncService {
             }
         }
 
-        const subjectAssignments = await this.prisma.packageDaySubjectActivity.findMany({
+        let subjectAssignments = await this.prisma.packageDaySubjectActivity.findMany({
             where: { package_activity_id: activityId },
             include: {
                 package_day_subject: {
@@ -279,10 +291,32 @@ export class SpaceSlotSpatialSyncService {
                 },
             },
         });
+        if (subjectAssignments.length === 0) {
+            const seeded = await this.ensureDefaultCeremonySubjectAssignments(activityId);
+            if (seeded) {
+                changed = true;
+                subjectAssignments = await this.prisma.packageDaySubjectActivity.findMany({
+                    where: { package_activity_id: activityId },
+                    include: {
+                        package_day_subject: {
+                            select: { id: true, name: true, order_index: true, count: true },
+                        },
+                    },
+                });
+            }
+        }
 
         const existingSubjects = await this.prisma.spaceSlotSubjectPosition.findMany({
             where: { package_space_slot_id: slotId },
-            select: { id: true, day_subject_id: true, order_index: true },
+            select: {
+                id: true,
+                day_subject_id: true,
+                order_index: true,
+                x: true,
+                y: true,
+                bound_object_id: true,
+                seated: true,
+            },
             orderBy: { order_index: 'asc' },
         });
         const existingByDaySubjectId = new Map<number, typeof existingSubjects>();
@@ -313,8 +347,9 @@ export class SpaceSlotSpatialSyncService {
                 height: object.height,
                 metadata: (object.metadata as Record<string, unknown> | null) ?? null,
             }));
+        const seatLayout = CeremonySeatLayoutMode.DISTRIBUTED;
         const guestSeatCapacity = chairObjects.length > 0
-            ? computeCeremonyGuestSeatCapacity(chairObjects, CeremonySeatLayoutMode.FLUID)
+            ? computeCeremonyGuestSeatCapacity(chairObjects, seatLayout)
             : 0;
 
         const subjectInstances = buildCeremonyBlueprintSubjectRoleInstances(
@@ -362,7 +397,15 @@ export class SpaceSlotSpatialSyncService {
 
         const refreshedSubjects = await this.prisma.spaceSlotSubjectPosition.findMany({
             where: { package_space_slot_id: slotId },
-            select: { id: true, day_subject_id: true, order_index: true },
+            select: {
+                id: true,
+                day_subject_id: true,
+                order_index: true,
+                x: true,
+                y: true,
+                bound_object_id: true,
+                seated: true,
+            },
             orderBy: { order_index: 'asc' },
         });
         const refreshedByDaySubjectId = new Map<number, typeof refreshedSubjects>();
@@ -373,33 +416,90 @@ export class SpaceSlotSpatialSyncService {
             refreshedByDaySubjectId.set(subject.day_subject_id, entries);
         }
 
+        const seatInputs = subjectInstances.map((instance) => ({
+            roleId: instance.role.assignment.package_day_subject.id,
+            copyIndex: instance.copyIndex,
+            copyCount: instance.copyCount,
+            roleLink: { order_index: instance.role.assignment.package_day_subject.order_index },
+            roleLabel: instance.role.assignment.package_day_subject.name,
+            skipSeatSnap: shouldSkipCeremonySeatSnap(instance.role.assignment.package_day_subject.name, ''),
+        }));
+        const seatResult = chairObjects.length > 0
+            ? assignCeremonySyntheticSeats(chairObjects, seatInputs, { seatLayout })
+            : null;
+        if (seatResult) {
+            this.logger.log(
+                `[syncCamerasAndSubjects] seat assignment slot=${slotId} seated=${seatResult.seatedSubjectCount} ` +
+                `overflow=${seatResult.overflowSubjectCount} capacity=${seatResult.totalSeatCapacity}`,
+            );
+        }
+
         for (const instance of subjectInstances) {
             const daySubject = instance.role.assignment.package_day_subject;
             const existingForSubject = refreshedByDaySubjectId.get(daySubject.id) ?? [];
-            if (existingForSubject[instance.copyIndex]) continue;
+            const existing = existingForSubject[instance.copyIndex];
+            const skipSeatSnap = shouldSkipCeremonySeatSnap(daySubject.name, '');
+            const seatKey = `${daySubject.id}:${instance.copyIndex}`;
+            const snapped = !skipSeatSnap ? seatResult?.seatByInstanceKey.get(seatKey) : undefined;
+            const seatMeta = !skipSeatSnap ? seatResult?.seatMetaByInstanceKey.get(seatKey) : undefined;
+            if (!skipSeatSnap && !snapped) {
+                continue;
+            }
 
-            const isGroup = instance.copyCount > 1;
-            const frontRowPos = instance.copyIndex === 0
-                ? this.computeFrontRowSeatPosition(daySubject.name, objects)
+            const standing = skipSeatSnap
+                ? this.computeAltarStandingPosition(daySubject.name, focalPoint)
                 : null;
-            const subjectPosition = frontRowPos
+            const subjectPosition = snapped
+                ?? standing
                 ?? this.computeSubjectPosition(focalPoint, instance.instanceOrdinal, subjectInstances.length);
-            const isSeated = isGroup || frontRowPos !== null;
-            await this.prisma.spaceSlotSubjectPosition.create({
-                data: {
-                    package_space_slot_id: slotId,
-                    day_subject_id: daySubject.id,
-                    label: floorPlanSubjectLabel(daySubject.name, instance.copyIndex, instance.copyCount) || daySubject.name,
-                    x: subjectPosition.x,
-                    y: subjectPosition.y,
-                    rotation: subjectPosition.rotation,
-                    order_index: daySubject.order_index * 1000 + instance.copyIndex,
-                    seated: isSeated,
-                },
+            const chair = seatMeta ? this.findChairRowForSeat(objects, seatMeta) : null;
+            const payload = {
+                label: floorPlanSubjectLabel(daySubject.name, instance.copyIndex, instance.copyCount) || daySubject.name,
+                x: subjectPosition.x,
+                y: subjectPosition.y,
+                rotation: subjectPosition.rotation,
+                order_index: daySubject.order_index * 1000 + instance.copyIndex,
+                seated: Boolean(snapped),
+                bound_object_id: chair?.id ?? null,
+                bound_offset_x: chair ? subjectPosition.x - chair.x : 0,
+                bound_offset_y: chair ? subjectPosition.y - chair.y : 0,
+            };
+
+            if (!existing) {
+                await this.prisma.spaceSlotSubjectPosition.create({
+                    data: {
+                        package_space_slot_id: slotId,
+                        day_subject_id: daySubject.id,
+                        ...payload,
+                    },
+                });
+                this.logger.log(
+                    `[syncCamerasAndSubjects] seeded subject slot=${slotId} daySubject=${daySubject.id} copy=${instance.copyIndex + 1}/${instance.copyCount} ` +
+                    `label="${daySubject.name}" pos=(${Math.round(subjectPosition.x)},${Math.round(subjectPosition.y)}) seated=${payload.seated}`,
+                );
+                changed = true;
+                continue;
+            }
+
+            const legacyFan = this.computeSubjectPosition(
+                focalPoint,
+                instance.instanceOrdinal,
+                subjectInstances.length,
+            );
+            const matchesLegacyFan =
+                Math.abs(existing.x - legacyFan.x) <= 4 && Math.abs(existing.y - legacyFan.y) <= 4;
+            const shouldReseat = snapped
+                ? existing.bound_object_id == null || !existing.seated
+                : matchesLegacyFan;
+            if (!shouldReseat) continue;
+
+            await this.prisma.spaceSlotSubjectPosition.update({
+                where: { id: existing.id },
+                data: payload,
             });
             this.logger.log(
-                `[syncCamerasAndSubjects] seeded subject slot=${slotId} daySubject=${daySubject.id} copy=${instance.copyIndex + 1}/${instance.copyCount} ` +
-                `label="${daySubject.name}" pos=(${Math.round(subjectPosition.x)},${Math.round(subjectPosition.y)}) rot=${Math.round(subjectPosition.rotation)}`,
+                `[syncCamerasAndSubjects] reseated subject slot=${slotId} daySubject=${daySubject.id} copy=${instance.copyIndex + 1} ` +
+                `label="${daySubject.name}" pos=(${Math.round(subjectPosition.x)},${Math.round(subjectPosition.y)}) seated=${payload.seated}`,
             );
             changed = true;
         }
@@ -407,6 +507,71 @@ export class SpaceSlotSpatialSyncService {
         this.logger.log(`[syncCamerasAndSubjects] COMPLETE slot=${slotId} activity=${activityId} changed=${changed}`);
 
         return changed;
+    }
+
+    private async ensureDefaultCeremonySubjectAssignments(activityId: number): Promise<boolean> {
+        const activity = await this.prisma.packageActivity.findUnique({
+            where: { id: activityId },
+            select: {
+                id: true,
+                name: true,
+                package_id: true,
+                package: { select: { brand_id: true } },
+                package_event_day: { select: { event_day_template_id: true } },
+            },
+        });
+        if (!activity) return false;
+
+        const name = activity.name.toLowerCase();
+        if (!name.includes('ceremony') && !name.includes('reception')) return false;
+
+        const eventDayTemplateId = activity.package_event_day.event_day_template_id;
+        let subjects = await this.prisma.packageDaySubject.findMany({
+            where: { package_id: activity.package_id, event_day_template_id: eventDayTemplateId },
+            select: { id: true },
+        });
+
+        if (subjects.length === 0) {
+            const roles = await this.prisma.subjectRole.findMany({
+                where: {
+                    brand_id: activity.package.brand_id,
+                    role_name: { in: CEREMONY_DEFAULT_ROLES },
+                },
+                orderBy: { order_index: 'asc' },
+            });
+            for (const role of roles) {
+                const isGuests = role.role_name.trim().toLowerCase() === 'guests';
+                const created = await this.prisma.packageDaySubject.create({
+                    data: {
+                        package_id: activity.package_id,
+                        event_day_template_id: eventDayTemplateId,
+                        role_template_id: role.id,
+                        name: role.role_name,
+                        order_index: role.order_index,
+                        count: role.is_group ? (isGuests ? 100 : 4) : undefined,
+                    },
+                    select: { id: true },
+                });
+                subjects.push(created);
+            }
+            this.logger.log(
+                `[ensureDefaultCeremonySubjectAssignments] activity=${activityId} created ${subjects.length} default wedding subjects`,
+            );
+        }
+
+        if (subjects.length === 0) return false;
+
+        const assigned = await this.prisma.packageDaySubjectActivity.createMany({
+            data: subjects.map((subject) => ({
+                package_day_subject_id: subject.id,
+                package_activity_id: activityId,
+            })),
+            skipDuplicates: true,
+        });
+        this.logger.log(
+            `[ensureDefaultCeremonySubjectAssignments] activity=${activityId} assigned ${assigned.count} subject(s)`,
+        );
+        return assigned.count > 0;
     }
 
     private async buildDesiredCameraPositions(
@@ -462,7 +627,16 @@ export class SpaceSlotSpatialSyncService {
             });
         }
 
-        const desired = videographerSlots.map((assignment, index) => {
+        const desired: Array<{
+            label: string;
+            x: number;
+            y: number;
+            rotation: number;
+            fovAngle: number;
+            orderIndex: number;
+            crewSlotId: number | null;
+            isUnmanned: boolean;
+        }> = videographerSlots.map((assignment, index) => {
             const cameraPosition = this.computeCameraPosition(focalPoint, index, videographerSlots.length, ceremonyGeometry);
             return {
                 label: `Camera ${index + 1}`,
@@ -501,6 +675,23 @@ export class SpaceSlotSpatialSyncService {
                     fovAngle: cameraPosition.fovAngle,
                     orderIndex,
                     crewSlotId: assignment.package_crew_slot_id,
+                    isUnmanned: true,
+                });
+            }
+        }
+
+        if (desired.length === 0 && ceremonyGeometry) {
+            const count = 2;
+            for (let index = 0; index < count; index++) {
+                const cameraPosition = this.computeCameraPosition(focalPoint, index, count, ceremonyGeometry);
+                desired.push({
+                    label: `Camera ${index + 1}`,
+                    x: cameraPosition.x,
+                    y: cameraPosition.y,
+                    rotation: cameraPosition.rotation,
+                    fovAngle: cameraPosition.fovAngle,
+                    orderIndex: index,
+                    crewSlotId: null,
                     isUnmanned: true,
                 });
             }
@@ -548,6 +739,36 @@ export class SpaceSlotSpatialSyncService {
             crewId: track.crew_id ?? null,
             isUnmanned: track.is_unmanned,
         }));
+    }
+
+    private findChairRowForSeat(
+        objects: SlotSeedObject[],
+        meta: { side: 'L' | 'R'; rowIndex: number },
+    ): SlotSeedObject | null {
+        return objects.find((object) => {
+            if (object.object_type !== 'CHAIR_ROW') return false;
+            const rowMeta = (object.metadata as Record<string, unknown> | null) ?? {};
+            const side = String(rowMeta.side ?? '');
+            const rowIndex = Number(rowMeta.row_index);
+            return side === meta.side && rowIndex === meta.rowIndex;
+        }) ?? null;
+    }
+
+    private computeAltarStandingPosition(
+        subjectName: string,
+        focal: { x: number; y: number },
+    ): { x: number; y: number; rotation: number } | null {
+        const name = subjectName.trim().toLowerCase();
+        if (name === 'bride') {
+            return { x: Math.round(focal.x - 36), y: Math.round(focal.y + 28), rotation: 180 };
+        }
+        if (name === 'groom') {
+            return { x: Math.round(focal.x + 36), y: Math.round(focal.y + 28), rotation: 180 };
+        }
+        if (/\b(officiant|celebrant|minister|priest|vicar|rabbi|imam|registrar)\b/.test(name)) {
+            return { x: Math.round(focal.x), y: Math.round(Math.max(24, focal.y - 6)), rotation: 180 };
+        }
+        return null;
     }
 
     /**

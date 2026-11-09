@@ -194,7 +194,11 @@ export const createFloorPlanApi = (client: ApiClient) => ({
 
         aimCameras: (
             slotId: number,
-            data: { packageMomentId: number; sceneMomentId: number },
+            data: {
+                packageMomentId: number;
+                sceneMomentId: number;
+                onlyCameraPositionIds?: number[];
+            },
         ): Promise<{ updatedCameraPositionIds: number[] }> =>
             client.post(`/api/space-slots/${slotId}/aim-cameras`, data),
 

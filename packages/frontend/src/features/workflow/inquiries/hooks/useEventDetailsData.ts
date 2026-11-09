@@ -180,11 +180,13 @@ export function useEventDetailsData(
 
     const venueAddressText = useMemo(
         () => inquiry.venue_address
+            || (responses.venue_address as string | undefined)
             || inquiry.venue_details
+            || (responses.venue_name as string | undefined)
             || (responses.ceremony_location as string | undefined)
             || (responses.venue_details as string | undefined)
             || null,
-        [inquiry.venue_address, inquiry.venue_details, responses.ceremony_location, responses.venue_details],
+        [inquiry.venue_address, inquiry.venue_details, responses.venue_address, responses.venue_name, responses.ceremony_location, responses.venue_details],
     );
 
     const venueCoordsQuery = useQuery({

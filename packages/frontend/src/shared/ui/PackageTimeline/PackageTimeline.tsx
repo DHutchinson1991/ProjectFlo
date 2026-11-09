@@ -11,6 +11,8 @@ export interface PackageTimelineDay {
   id: number;
   name: string;
   activityCount?: number;
+  /** Calendar day, already formatted. Shown beside the day name. */
+  dateLabel?: string;
 }
 
 export interface PackageTimelineActivity {
@@ -322,6 +324,11 @@ export function PackageTimeline({
                   <Typography sx={{ fontSize: '0.7rem', fontWeight: 600, color: isActive ? '#f1f5f9' : '#94a3b8', lineHeight: 1 }}>
                     {day.name}
                   </Typography>
+                  {day.dateLabel ? (
+                    <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, color: isActive ? '#cbd5e1' : '#64748b', lineHeight: 1 }}>
+                      {day.dateLabel}
+                    </Typography>
+                  ) : null}
                   {typeof day.activityCount === 'number' && (
                     <Typography sx={{ color: '#64748b', fontSize: '0.68rem' }}>
                       {day.activityCount} act

@@ -1,4 +1,5 @@
 import { Rect, Circle, Line, Polygon, FabricText, Group, type FabricObject } from 'fabric';
+import { computeSeatCentersForChairRow } from '@projectflo/shared';
 import type { FloorPlanObject, FloorPlanObjectType, SpaceSlotZone } from '../../../../types/floor-plan.types';
 
 /* ─── Floor-plan palette ─── */
@@ -65,6 +66,96 @@ const TYPE_COLORS: Record<FloorPlanObjectType, string> = {
     DECORATIVE: '#C4A86A',
     LABEL: 'transparent',
 };
+
+/**
+ * Pew bench + seat bumps in overlay coordinates.
+ * Bumps are placed at `computeSeatCentersForChairRow * scale` so they share
+ * coordinates with seated subjects (not a scaled-down seat count).
+ */
+export function createChairRowParts(obj: FloorPlanObject, scale: number): FabricObject[] {
+    const s = scale;
+    const seatSize = Math.min(obj.height * 0.8, 14) * s;
+    const centers = computeSeatCentersForChairRow(obj);
+    const shared = {
+        selectable: false,
+        evented: false,
+        data: { dbId: obj.id, objectType: obj.object_type },
+    };
+    const parts: FabricObject[] = [
+        new Rect({
+            left: obj.x * s,
+            top: obj.y * s,
+            width: obj.width * s,
+            height: obj.height * s,
+            fill: FLOOR.furniture,
+            stroke: FLOOR.furnitureStroke,
+            strokeWidth: 0.8,
+            rx: 2,
+            ry: 2,
+            angle: obj.rotation,
+            ...shared,
+        }),
+    ];
+    for (const center of centers) {
+        parts.push(
+            new Circle({
+                left: center.x * s,
+                top: center.y * s,
+                radius: Math.max(2, seatSize / 2),
+                originX: 'center',
+                originY: 'center',
+                fill: FLOOR.furnitureStroke,
+                ...shared,
+            }),
+        );
+    }
+    return parts;
+}
+
+export function createChairRowAtScale(obj: FloorPlanObject, scale: number): FabricObject {
+    const s = scale;
+    const seatSize = Math.min(obj.height * 0.8, 14) * s;
+    const centers = computeSeatCentersForChairRow({
+        ...obj,
+        x: obj.x,
+        y: obj.y,
+        width: obj.width,
+        height: obj.height,
+    });
+    const children: FabricObject[] = [
+        new Rect({
+            left: 0,
+            top: 0,
+            width: obj.width * s,
+            height: obj.height * s,
+            fill: FLOOR.furniture,
+            stroke: FLOOR.furnitureStroke,
+            strokeWidth: 0.8,
+            rx: 2,
+            ry: 2,
+        }),
+    ];
+    for (const center of centers) {
+        children.push(
+            new Circle({
+                left: (center.x - obj.x) * s,
+                top: (center.y - obj.y) * s,
+                radius: Math.max(2, seatSize / 2),
+                originX: 'center',
+                originY: 'center',
+                fill: FLOOR.furnitureStroke,
+            }),
+        );
+    }
+    return new Group(children, {
+        left: obj.x * s,
+        top: obj.y * s,
+        angle: obj.rotation,
+        originX: 'left',
+        originY: 'top',
+        data: { dbId: obj.id, objectType: obj.object_type },
+    });
+}
 
 /**
  * Creates a Fabric.js object from a FloorPlanObject DB record.
@@ -171,52 +262,8 @@ export function createFabricObject(obj: FloorPlanObject): FabricObject {
                 strokeDashArray: [6, 4],
             });
 
-        case 'CHAIR_ROW': {
-            // Individual seat bumps — must match `computeSeatCentersForChairRow` (day-blueprints utils).
-            const seatSize = Math.min(obj.height * 0.8, 14);
-            const seatGap = seatSize * 1.6;
-            const meta = (obj.metadata ?? null) as Record<string, unknown> | null;
-            const seatColsRaw = Number(meta?.seat_cols ?? meta?.capacity ?? 0);
-            const countFromWidth = Math.max(1, Math.floor(obj.width / seatGap));
-            const count =
-                Number.isFinite(seatColsRaw) && seatColsRaw > 0 ? Math.floor(seatColsRaw) : countFromWidth;
-            const totalW = (count - 1) * seatGap;
-            const startX = (obj.width - totalW) / 2;
-            const colStep = count > 1 ? obj.width / count : obj.width;
-
-            const children: FabricObject[] = [
-                // Bench background
-                new Rect({
-                    left: 0,
-                    top: 0,
-                    width: obj.width,
-                    height: obj.height,
-                    fill: FLOOR.furniture,
-                    stroke: FLOOR.furnitureStroke,
-                    strokeWidth: 0.8,
-                    rx: 2,
-                    ry: 2,
-                }),
-            ];
-            for (let i = 0; i < count; i++) {
-                const cx =
-                    Number.isFinite(seatColsRaw) && seatColsRaw > 0
-                        ? (i + 0.5) * colStep
-                        : startX + i * seatGap;
-                children.push(
-                    new Rect({
-                        left: cx - seatSize / 2,
-                        top: (obj.height - seatSize) / 2,
-                        width: seatSize,
-                        height: seatSize,
-                        fill: FLOOR.furnitureStroke,
-                        rx: seatSize / 2,
-                        ry: seatSize / 2,
-                    }),
-                );
-            }
-            return new Group(children, { ...baseProps });
-        }
+        case 'CHAIR_ROW':
+            return createChairRowAtScale(obj, 1);
 
         case 'ALTAR':
             return new Rect({
@@ -268,6 +315,39 @@ export function createFabricObject(obj: FloorPlanObject): FabricObject {
                 ry: 3,
             });
     }
+}
+
+/** Invisible hit target for one pew seat — hover shows row/seat identity. */
+export function createSeatHotspot(opts: {
+    x: number;
+    y: number;
+    radius: number;
+    side: 'L' | 'R';
+    rowIndex: number;
+    seatIndex: number;
+    occupantLabel?: string | null;
+}) {
+    return new Circle({
+        left: opts.x,
+        top: opts.y,
+        radius: opts.radius,
+        originX: 'center',
+        originY: 'center',
+        fill: 'rgba(157,147,134,0.01)',
+        stroke: 'transparent',
+        strokeWidth: 1.5,
+        selectable: false,
+        evented: true,
+        hoverCursor: 'default',
+        data: {
+            kind: 'seat',
+            type: 'seat',
+            side: opts.side,
+            rowIndex: opts.rowIndex,
+            seatIndex: opts.seatIndex,
+            occupantLabel: opts.occupantLabel ?? null,
+        },
+    });
 }
 
 /**
@@ -383,15 +463,39 @@ export function createSubjectMarker(opts: {
     label?: string;
     subjectId: number;
     isSelected?: boolean;  // Gold glow when camera targets this subject
+    /** Amber ring — targeted but outside the selected camera FOV. */
+    isMissed?: boolean;
 }) {
     const color = opts.color ?? SUBJECT.fill;
     const rot = opts.rotation ?? 0;
-    const goldColor = '#FFD700'; // Gold for selected/targeted subjects
+    const goldColor = '#FFD700';
+    const missColor = '#F6C445';
 
-    const children: FabricObject[] = [];
+    const children: FabricObject[] = [
+        // Keep the group bbox centered on the body so left/top is the seat anchor.
+        new Circle({
+            radius: 18,
+            fill: 'transparent',
+            stroke: 'transparent',
+            originX: 'center',
+            originY: 'center',
+            evented: false,
+        }),
+    ];
 
-    // Gold glow ring when selected (outermost layer)
-    if (opts.isSelected) {
+    if (opts.isMissed) {
+        const missRing = new Circle({
+            radius: 15,
+            fill: 'transparent',
+            stroke: missColor,
+            strokeWidth: 2.5,
+            strokeDashArray: [4, 3],
+            originX: 'center',
+            originY: 'center',
+            opacity: 0.95,
+        });
+        children.push(missRing);
+    } else if (opts.isSelected) {
         const glowRing = new Circle({
             radius: 14,
             fill: 'transparent',
@@ -430,6 +534,7 @@ export function createSubjectMarker(opts: {
         fill: color,
         originX: 'center',
         originY: 'center',
+        data: { role: 'body' },
     });
     children.push(dot);
 
@@ -454,19 +559,16 @@ export function createSubjectMarker(opts: {
         });
     }
 
-    const group = new Group(children, {
+    return new Group(children, {
         left: opts.x,
         top: opts.y,
         angle: rot,
-        /** Match seat-centre math: (x,y) is the subject anchor, not bbox top-left. */
         originX: 'center',
         originY: 'center',
         data: { type: 'subject', subjectId: opts.subjectId },
         hasControls: false,
         hasBorders: true,
     });
-
-    return group;
 }
 
 /**
@@ -528,10 +630,24 @@ export function createFovCone(opts: {
     rotation: number;
     fovAngle: number;
     range?: number;
+    emphasis?: 'default' | 'selected' | 'conflict';
 }): FabricObject {
     const range = opts.range ?? 120;
     const halfFov = (opts.fovAngle / 2) * (Math.PI / 180);
     const rotRad = opts.rotation * (Math.PI / 180);
+    const emphasis = opts.emphasis ?? 'default';
+    const fill =
+        emphasis === 'conflict'
+            ? 'rgba(246,196,69,0.18)'
+            : emphasis === 'selected'
+                ? 'rgba(41,121,255,0.18)'
+                : CAMERA.fov;
+    const stroke =
+        emphasis === 'conflict'
+            ? 'rgba(246,196,69,0.7)'
+            : emphasis === 'selected'
+                ? 'rgba(41,121,255,0.55)'
+                : CAMERA.fovStroke;
 
     // Compute absolute screen-space vertices so the apex sits exactly at
     // (opts.x, opts.y) — no origin/pathOffset maths required.
@@ -543,9 +659,9 @@ export function createFovCone(opts: {
         { x: opts.x + Math.sin(rotRad + halfFov) * range,
           y: opts.y - Math.cos(rotRad + halfFov) * range },
     ], {
-        fill: CAMERA.fov,
-        stroke: CAMERA.fovStroke,
-        strokeWidth: 0.5,
+        fill,
+        stroke,
+        strokeWidth: emphasis === 'default' ? 0.5 : 1.25,
         selectable: false,
         evented: false,
         data: { type: 'fov-cone' },

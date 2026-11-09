@@ -275,12 +275,31 @@ export interface PublicProposalSection {
   data: Record<string, unknown>;
 }
 
+export interface ProposalBranding {
+  tagline?: string;
+  aboutText?: string;
+  socialLinks?: {
+    instagram?: string;
+    facebook?: string;
+    youtube?: string;
+    website?: string;
+  };
+  contactDisplay?: {
+    showEmail?: boolean;
+    showPhone?: boolean;
+    showAddress?: boolean;
+  };
+  showFooter?: boolean;
+  footerText?: string;
+}
+
 export interface PublicProposalContent {
   theme?: string;
   meta?: {
     personalVideoUrl?: string;
     expirationDate?: string;
     customCss?: string;
+    branding?: ProposalBranding;
   };
   sections?: PublicProposalSection[];
 }

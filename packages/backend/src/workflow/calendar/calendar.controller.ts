@@ -53,29 +53,35 @@ export class CalendarController {
     }
 
     @Get('events')
-    async findAllEvents(@Query(new ValidationPipe({ transform: true })) query: CalendarQueryDto) {
-        return this.eventsService.findAllEvents(query);
+    async findAllEvents(
+        @Query(new ValidationPipe({ transform: true })) query: CalendarQueryDto,
+        @BrandId() brandId?: number,
+    ) {
+        return this.eventsService.findAllEvents(query, brandId);
     }
 
     @Get('events/date-range')
     async getEventsForDateRange(
         @Query(new ValidationPipe({ transform: true })) query: CalendarEventsDateRangeQueryDto,
+        @BrandId() brandId?: number,
     ) {
-        return this.eventsService.getEventsForDateRange(query.start_date, query.end_date, query.crew_id);
+        return this.eventsService.getEventsForDateRange(query.start_date, query.end_date, query.crew_id, brandId);
     }
 
     @Get('events/today')
     async getTodaysEvents(
         @Query(new ValidationPipe({ transform: true })) query: CalendarCrewQueryDto,
+        @BrandId() brandId?: number,
     ) {
-        return this.eventsService.getTodaysEvents(query.crew_id);
+        return this.eventsService.getTodaysEvents(query.crew_id, brandId);
     }
 
     @Get('events/upcoming')
     async getUpcomingEvents(
         @Query(new ValidationPipe({ transform: true })) query: CalendarUpcomingEventsQueryDto,
+        @BrandId() brandId?: number,
     ) {
-        return this.eventsService.getUpcomingEvents(query.crew_id, query.limit ?? 10);
+        return this.eventsService.getUpcomingEvents(query.crew_id, query.limit ?? 10, brandId);
     }
 
     @Get('events/:id')

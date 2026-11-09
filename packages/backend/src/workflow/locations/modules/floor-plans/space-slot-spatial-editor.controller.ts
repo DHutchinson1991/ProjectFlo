@@ -93,9 +93,18 @@ export class SpaceSlotSpatialEditorController {
     @Post(':slotId/aim-cameras')
     aimCameras(
         @Param('slotId', ParseIntPipe) slotId: number,
-        @Body() body: { packageMomentId: number; sceneMomentId: number },
+        @Body() body: {
+            packageMomentId: number;
+            sceneMomentId: number;
+            onlyCameraPositionIds?: number[];
+        },
     ) {
-        return this.editor.aimCamerasForMoment(slotId, body.packageMomentId, body.sceneMomentId);
+        return this.editor.aimCamerasForMoment(
+            slotId,
+            body.packageMomentId,
+            body.sceneMomentId,
+            body.onlyCameraPositionIds,
+        );
     }
 
     @Put(':slotId/zones')

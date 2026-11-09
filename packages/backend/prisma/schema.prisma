@@ -187,11 +187,52 @@ model UserAccount {
   password_hash  String
   system_role_id Int?
   archived_at    DateTime?
+  invite_pending Boolean    @default(false)
+  email_alerts   Boolean    @default(true)
+  weekly_digest  Boolean    @default(false)
+  digest_sent_on DateTime?
   contact        contacts   @relation(fields: [contact_id], references: [id], onDelete: Cascade)
   system_role    SystemRole? @relation(fields: [system_role_id], references: [id], onDelete: Restrict)
+  auth_tokens    AuthToken[]
+  auth_sessions  AuthSession[]
 
   @@index([system_role_id])
   @@map("user_accounts")
+}
+
+enum auth_token_kind {
+  invite
+  reset
+}
+
+model AuthToken {
+  id              Int             @id @default(autoincrement())
+  kind            auth_token_kind
+  token_hash      String          @unique
+  user_account_id Int
+  expires_at      DateTime
+  used_at         DateTime?
+  created_at      DateTime        @default(now())
+  user_account    UserAccount     @relation(fields: [user_account_id], references: [id], onDelete: Cascade)
+
+  @@index([user_account_id])
+  @@map("auth_tokens")
+}
+
+model AuthSession {
+  id                 Int         @id @default(autoincrement())
+  user_account_id    Int
+  refresh_token_hash String
+  user_agent         String?
+  ip                 String?
+  created_at         DateTime    @default(now())
+  last_used_at       DateTime    @default(now())
+  expires_at         DateTime
+  revoked_at         DateTime?
+  user_account       UserAccount @relation(fields: [user_account_id], references: [id], onDelete: Cascade)
+
+  @@index([user_account_id])
+  @@map("auth_sessions")
 }
 
 model coverage {
@@ -374,13 +415,14 @@ model FilmChangeLog {
 
 model SystemRole {
   id                  Int                   @id @default(autoincrement())
-  name                String                @unique
+  name                String
   description         String?
   brand_id            Int?
   user_accounts       UserAccount[]
   role_permissions    role_permissions[]
   brand               brands?               @relation(fields: [brand_id], references: [id])
 
+  @@unique([brand_id, name])
   @@index([brand_id])
   @@map("system_roles")
 }
@@ -857,7 +899,7 @@ model EquipmentPresetSlot {
 
 model calendar_events {
   id              Int                 @id @default(autoincrement())
-  crew_id  Int
+  crew_id  Int?
   project_id      Int?
   title           String
   start_time      DateTime
@@ -873,7 +915,7 @@ model calendar_events {
   meeting_url     String?
   outcome_notes   String?
   is_confirmed    Boolean             @default(false)
-  crew     Crew          @relation(fields: [crew_id], references: [id], onDelete: Cascade)
+  crew     Crew?         @relation(fields: [crew_id], references: [id], onDelete: SetNull)
   inquiry         inquiries?          @relation(fields: [inquiry_id], references: [id], onDelete: Cascade)
   project         projects?           @relation(fields: [project_id], references: [id], onDelete: Cascade)
   event_attendees event_attendees[]
@@ -3531,6 +3573,10 @@ model service_packages {
   event_category                    String? // Freeform category label (e.g. "Wedding", "Birthday")
   currency                          String   @default("USD")
   is_active                         Boolean  @default(true)
+  /// Couple-facing order of active packages. Inactive packages are not in this order.
+  offer_order                       Int      @default(0)
+  /// True after film names have been copied into deliverable rows once.
+  deliverables_seeded               Boolean  @default(false)
   planning_status                   PlanningStatus @default(CREATED)
   planning_error                    String?
   /// Set when the user requests cancel; planners poll this between coarse steps (survives missing in-memory AbortController).
@@ -3553,6 +3599,7 @@ model service_packages {
   workflow_template_id Int? // Default workflow template for projects using this package
 
   package_films               PackageFilm[]
+  package_deliverables        PackageDeliverable[]
   package_event_days          PackageEventDay[]
   package_crew_slots          PackageCrewSlot[]
   package_activities          PackageActivity[]
@@ -3567,6 +3614,7 @@ model service_packages {
   workflow_template           workflow_templates?       @relation(fields: [workflow_template_id], references: [id], onDelete: SetNull)
 
   @@index([brand_id])
+  @@index([brand_id, offer_order])
   @@index([event_category])
   @@index([created_from_package_template_id])
   @@index([workflow_template_id])
@@ -4118,15 +4166,35 @@ model PackageFilm {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  package         service_packages           @relation(fields: [package_id], references: [id], onDelete: Cascade)
-  film            Film                       @relation(fields: [film_id], references: [id], onDelete: Cascade)
-  scene_schedules PackageFilmSceneSchedule[]
-  project_films   ProjectFilm[]
+  package              service_packages           @relation(fields: [package_id], references: [id], onDelete: Cascade)
+  film                 Film                       @relation(fields: [film_id], references: [id], onDelete: Cascade)
+  scene_schedules      PackageFilmSceneSchedule[]
+  project_films        ProjectFilm[]
+  package_deliverables PackageDeliverable[]
 
   @@unique([package_id, film_id])
   @@index([package_id])
   @@index([film_id])
   @@map("package_films")
+}
+
+// Named promises sold with the package. Price is pre-tax and part of the package total.
+model PackageDeliverable {
+  id              Int      @id @default(autoincrement())
+  package_id      Int
+  name            String
+  price           Decimal  @default(0) @db.Decimal(10, 2)
+  order_index     Int      @default(0)
+  package_film_id Int?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  package      service_packages @relation(fields: [package_id], references: [id], onDelete: Cascade)
+  package_film PackageFilm?     @relation(fields: [package_film_id], references: [id], onDelete: SetNull)
+
+  @@index([package_id, order_index])
+  @@index([package_film_id])
+  @@map("package_deliverables")
 }
 
 // Package-level scene schedule overrides
@@ -4237,6 +4305,8 @@ model ProjectFilm {
   inquiry_id      Int? // Nullable: set when owned by inquiry (before booking)
   film_id         Int
   package_film_id Int? // Which package-film this originated from
+  title           String? // Couple-facing name. The library film name stays the template.
+  camera_count    Int? // Set on a ceremony film when more than one camera is booked.
   order_index     Int      @default(0)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
@@ -4462,6 +4532,7 @@ model ProjectFilmSceneBeat {
   order_index      Int
   shot_count       Int?
   duration_seconds Int      @default(10)
+  captured         Boolean  @default(false)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 

@@ -15,7 +15,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { WorkflowsService } from './workflows.service';
 import { WorkflowTemplateTasksService } from './services/workflow-template-tasks.service';
-import { CreateWorkflowTemplateDto } from './dto/create-workflow-template.dto';
+import { CreateWorkflowFromLibraryDto, CreateWorkflowTemplateDto } from './dto/create-workflow-template.dto';
 import { UpdateWorkflowTemplateDto } from './dto/update-workflow-template.dto';
 import { AddTemplateTaskDto } from './dto/add-template-task.dto';
 import { SyncTemplateTasksDto } from './dto/sync-template-tasks.dto';
@@ -62,6 +62,14 @@ export class WorkflowsController {
     @Post()
     create(@Body(new ValidationPipe({ transform: true })) data: CreateWorkflowTemplateDto, @Request() req: AuthenticatedRequest) {
         return this.workflowsService.create(data, req.user.id);
+    }
+
+    @Post('from-library')
+    createFromLibrary(
+        @Body(new ValidationPipe({ transform: true })) data: CreateWorkflowFromLibraryDto,
+        @Request() req: AuthenticatedRequest,
+    ) {
+        return this.workflowsService.createFromLibrary(data.brand_id, data.name, req.user.id);
     }
 
     @Patch(':id')
@@ -117,8 +125,9 @@ export class WorkflowsController {
         return this.templateTasksService.toggleTaskInTemplate(id, data.task_library_id, req.user.id);
     }
 
-    @Patch('tasks/:taskId')
+    @Patch(':id/tasks/:taskId')
     updateTemplateTask(
+        @Param('id', ParseIntPipe) _templateId: number,
         @Param('taskId', ParseIntPipe) taskId: number,
         @Body(new ValidationPipe({ transform: true })) data: UpdateTemplateTaskDto,
         @Request() req: AuthenticatedRequest,

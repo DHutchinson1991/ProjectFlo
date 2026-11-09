@@ -3,6 +3,7 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { CreateEquipmentDto } from './dto/create-equipment.dto';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto';
 import { EquipmentType, EquipmentCondition, EquipmentAvailability, EquipmentCategory } from '@prisma/client';
+import { mapMaintenanceToApi, mapRentalToApi } from './equipment-mappers';
 
 @Injectable()
 export class EquipmentService {
@@ -120,7 +121,11 @@ export class EquipmentService {
             throw new NotFoundException(`Equipment with ID ${id} not found`);
         }
 
-        return equipment;
+        return {
+            ...equipment,
+            rental_bookings: equipment.rental_bookings.map(mapRentalToApi),
+            maintenance_logs: equipment.maintenance_logs.map(mapMaintenanceToApi),
+        };
     }
 
     async update(id: number, updateDto: UpdateEquipmentDto, brandId?: number) {

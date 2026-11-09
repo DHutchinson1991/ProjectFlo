@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { CreateProposalDto, UpdateProposalDto } from '../dto/proposals.dto';
 import { Prisma } from '@prisma/client';
@@ -8,6 +8,7 @@ import { ProposalContentGeneratorService } from './proposal-content-generator.se
 import { QuotesService } from '../../../finance/quotes/quotes.service';
 import { ContractsService } from '../../../finance/contracts/contracts.service';
 import { InvoicesService } from '../../../finance/invoices/invoices.service';
+import { InquiryWizardEstimateService } from '../../inquiry-wizard/services/inquiry-wizard-estimate.service';
 
 const PROPOSAL_INCLUDE = {
     inquiry: {
@@ -51,6 +52,8 @@ export class ProposalCrudService {
         private readonly quotesService: QuotesService,
         private readonly contractsService: ContractsService,
         private readonly invoicesService: InvoicesService,
+        @Inject(forwardRef(() => InquiryWizardEstimateService))
+        private readonly estimates: InquiryWizardEstimateService,
     ) {}
 
     async findAllByInquiry(inquiryId: number, brandId: number) {
@@ -59,11 +62,12 @@ export class ProposalCrudService {
         });
         if (!inquiry) throw new NotFoundException(`Inquiry with ID ${inquiryId} not found`);
 
-        return this.prisma.proposals.findMany({
+        const proposals = await this.prisma.proposals.findMany({
             where: { inquiry_id: inquiryId },
             include: PROPOSAL_INCLUDE,
             orderBy: { created_at: 'desc' },
         });
+        return Promise.all(proposals.map((proposal) => this.contentGen.rewriteLegacyHero(proposal, brandId)));
     }
 
     async findOne(id: number, inquiryId: number, brandId: number) {
@@ -77,7 +81,7 @@ export class ProposalCrudService {
             include: PROPOSAL_INCLUDE,
         });
         if (!proposal) throw new NotFoundException(`Proposal with ID ${id} not found`);
-        return proposal;
+        return this.contentGen.rewriteLegacyHero(proposal, brandId);
     }
 
     async create(inquiryId: number, createProposalDto: CreateProposalDto, brandId: number) {
@@ -89,6 +93,8 @@ export class ProposalCrudService {
             },
         });
         if (!inquiry) throw new NotFoundException(`Inquiry with ID ${inquiryId} not found`);
+
+        await this.ensureQuote(inquiryId, !!inquiry.selected_package);
 
         const content = await this.contentGen.generateProposalContent(inquiry, brandId);
         const title = this.contentGen.generateTitle(inquiry);
@@ -106,13 +112,6 @@ export class ProposalCrudService {
         });
 
         await this.inquiryTasksService.autoCompleteByName(inquiryId, 'Create & Review Proposal');
-
-        // Auto-create a quote from the primary estimate
-        try {
-            await this.quotesService.createFromEstimate(inquiryId);
-        } catch (err) {
-            this.logger.error(`Failed to auto-create quote for inquiry ${inquiryId}: ${err instanceof Error ? err.message : err}`);
-        }
 
         // Auto-compose a contract from the brand's default template
         try {
@@ -139,6 +138,39 @@ export class ProposalCrudService {
         }
 
         return proposal;
+    }
+
+    /**
+     * A proposal needs a quote copied from the primary estimate.
+     * When a package is selected and the estimate is still missing, build that draft first.
+     */
+    private async ensureQuote(inquiryId: number, hasPackage: boolean) {
+        const existingEstimate = await this.prisma.estimates.findFirst({
+            where: { inquiry_id: inquiryId },
+            select: { id: true },
+        });
+        if (!existingEstimate && hasPackage) {
+            await this.estimates.autoCreateDraftEstimate(inquiryId);
+        }
+
+        const primary = await this.prisma.estimates.findFirst({
+            where: { inquiry_id: inquiryId, is_primary: true },
+            select: { id: true },
+        });
+        if (!primary) {
+            throw new BadRequestException('Add an estimate before creating a proposal.');
+        }
+
+        const quote = await this.quotesService.createFromEstimate(inquiryId);
+        if (quote) return;
+
+        const existingQuote = await this.prisma.quotes.findFirst({
+            where: { inquiry_id: inquiryId },
+            select: { id: true },
+        });
+        if (!existingQuote) {
+            throw new BadRequestException('Add an estimate before creating a proposal.');
+        }
     }
 
     async update(id: number, inquiryId: number, updateProposalDto: UpdateProposalDto, brandId: number) {

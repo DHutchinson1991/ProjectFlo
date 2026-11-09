@@ -9,6 +9,7 @@ import { ScenesModule } from '../scenes/scenes.module';
 import { MomentsModule } from '../moments/moments.module';
 import { BeatsModule } from '../beats/beats.module';
 import { SceneAudioSourcesModule } from '../scene-audio-sources/scene-audio-sources.module';
+import { ProjectsModule } from '../../workflow/projects/projects.module';
 
 // Legacy monolithic controller (frontend still calls these routes; to be removed once frontend migrates)
 import { ScheduleController } from './schedule.controller';
@@ -27,6 +28,7 @@ import {
   ScheduleDiffService,
   MomentKnowledgeService,
   SchedulePackageContentCreationService,
+  WeddingFilmPlacementService,
 } from './services';
 
 // Split controllers (api/ prefixed, guarded)
@@ -42,6 +44,7 @@ import {
 @Module({
   imports: [
     PrismaModule,
+    forwardRef(() => ProjectsModule),
     TasksModule,
     forwardRef(() => ScenePreparationModule),
     forwardRef(() => ActivityPlanningModule),
@@ -74,6 +77,7 @@ import {
     ScheduleDiffService,
     MomentKnowledgeService,
     SchedulePackageContentCreationService,
+    WeddingFilmPlacementService,
   ],
   exports: [
     ScheduleDiffService,

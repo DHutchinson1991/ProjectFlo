@@ -163,7 +163,7 @@ const INITIAL_DEFAULTS: ProposalDefaults = {
         showPhone: true,
         showAddress: false,
     },
-    termsText: "This proposal is valid for 30 days from the date of issue. A 25% non-refundable retainer is required to secure your date, with the remaining balance due 14 days before the event. Cancellations made within 60 days of the event are subject to the full contract amount. Travel fees may apply for venues located more than 50 miles from our studio.",
+    termsText: "This proposal is valid for 30 days from the date of issue. A 50% non-refundable deposit is required to secure your date, with the remaining balance due 30 days before the event. Cancellations made within 60 days of the event are subject to the full contract amount. Travel fees may apply for venues located more than 50 miles from our studio.",
 };
 
 /* ------------------------------------------------------------------ */

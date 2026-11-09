@@ -271,6 +271,7 @@ export interface TaskAutoGenerationPreviewTask {
 
 export interface TaskAutoGenerationPreview {
     package: { id: number; name: string };
+    workflow?: { id: number; name: string } | null;
     contentCounts: {
         films: number;
         films_with_music: number;

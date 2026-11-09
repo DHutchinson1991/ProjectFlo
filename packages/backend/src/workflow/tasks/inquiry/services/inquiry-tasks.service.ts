@@ -52,6 +52,10 @@ export class InquiryTasksService {
         return this.lifecycleService.autoCompleteByName(inquiryId, taskName, completedById, force);
     }
 
+    reopenByName(inquiryId: number, taskName: string) {
+        return this.lifecycleService.reopenByName(inquiryId, taskName);
+    }
+
     autoAssignByRole(inquiryId: number, jobRoleId: number, crewId: number | null) {
         return this.lifecycleService.autoAssignByRole(inquiryId, jobRoleId, crewId);
     }

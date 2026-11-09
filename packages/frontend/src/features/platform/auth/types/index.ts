@@ -19,7 +19,11 @@ export interface UserProfile {
     email: string;
     first_name?: string;
     last_name?: string;
+    phone_number?: string | null;
     roles: string[];
+    permissions?: string[];
+    email_alerts?: boolean;
+    weekly_digest?: boolean;
     role?: {
         id: number;
         name: string;
@@ -36,7 +40,7 @@ export interface AuthContextType {
     user: UserProfile | null;
     isAuthenticated: boolean;
     login: (credentials: LoginCredentials) => Promise<void>;
-    logout: () => void;
+    logout: () => Promise<void>;
     isLoading: boolean;
     token: string | null;
     refreshAuth: () => Promise<void>;

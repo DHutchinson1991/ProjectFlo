@@ -3,7 +3,8 @@
 import React from 'react';
 import { Grid, Stack } from '@mui/material';
 import { ProposalsCard, ContractsCard, QuotesCard } from '..';
-import { PaymentTimelineCard } from '@/features/finance/payment-timeline/components/PaymentTimelineCard';
+import { InvoicesCard } from '@/features/finance/invoices/components/InvoicesCard';
+import PaymentTermsCard from '@/features/finance/payment-schedules/components/PaymentTermsCard';
 import type { InquiryTabProps } from './types';
 
 interface ProposalTabProps extends InquiryTabProps {
@@ -34,6 +35,14 @@ export default function ProposalTab({
 
             <Grid item xs={16} md={5}>
                 <Stack spacing={3}>
+                    <div id="payment-terms-section">
+                        <PaymentTermsCard
+                            inquiry={inquiry}
+                            onRefresh={onRefresh}
+                            isActive={currentPhase === 'quotes'}
+                            activeColor={phaseColor('quotes')}
+                        />
+                    </div>
                     <div id="contracts-section">
                         <ContractsCard
                             inquiry={inquiry}
@@ -57,7 +66,7 @@ export default function ProposalTab({
                         />
                     </div>
                     <div id="invoices-section">
-                        <PaymentTimelineCard
+                        <InvoicesCard
                             inquiry={inquiry}
                             onRefresh={onRefresh}
                         />

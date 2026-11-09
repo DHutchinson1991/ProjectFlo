@@ -407,9 +407,10 @@ function buildPeopleGallery(
         if (subjectId == null) continue;
         const existing = bySubject.get(subjectId);
         const label = position.day_subject?.name ?? position.label ?? `Subject #${subjectId}`;
-        const hasMomentOverride = selectedMomentId == null
-            ? true
-            : Boolean(position.moment_overrides?.some((override) => override.moment_id === selectedMomentId));
+        const momentOverride = selectedMomentId == null
+            ? null
+            : position.moment_overrides?.find((override) => override.moment_id === selectedMomentId);
+        const hasMomentOverride = momentOverride?.present !== false;
         const count = Math.max(position.day_subject?.count ?? 1, 1);
         if (existing) {
             existing.instanceCount += 1;

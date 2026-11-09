@@ -8,7 +8,10 @@ const eventTypeMap: Record<string, EventType> = {
     'PERSONAL': 'personal',
     'HOLIDAY': 'personal',
     'ABSENCE': 'personal',
-    'EXTERNAL_SYNC': 'meeting'
+    'EXTERNAL_SYNC': 'meeting',
+    'DISCOVERY_CALL': 'DISCOVERY_CALL',
+    'PROPOSAL_REVIEW': 'PROPOSAL_REVIEW',
+    'WEDDING_DAY': 'WEDDING_DAY',
 };
 
 const tagToEventTypeMap: Record<string, EventType> = {
@@ -28,7 +31,8 @@ function determinePriority(backendEvent: BackendCalendarEvent): Priority {
     return 'low';
 }
 
-function determineStatus(): EventStatus {
+function determineStatus(backendEvent: BackendCalendarEvent): EventStatus {
+    if (backendEvent.is_confirmed === false) return 'tentative';
     return 'confirmed';
 }
 
@@ -91,16 +95,18 @@ export function transformBackendEvent(backendEvent: BackendCalendarEvent): Calen
         end: new Date(backendEvent.end_time),
         allDay: backendEvent.is_all_day || false,
         type: eventType || 'meeting',
-        status: determineStatus(),
+        sourceEventType: backendEvent.event_type,
+        status: determineStatus(backendEvent),
         priority: extractedPriority || determinePriority(backendEvent),
         assignee: transformCrew(backendEvent.crew),
         project: backendEvent.project ? {
             id: backendEvent.project.id.toString(),
-            name: backendEvent.project.name,
+            name: backendEvent.project.project_name || backendEvent.project.name || 'Project',
             color: getEventColor(backendEvent),
             status: 'active' as const
         } : undefined,
         location: backendEvent.location,
+        meetingUrl: backendEvent.meeting_url,
         attendees: transformAttendees(backendEvent.event_attendees),
         reminders: backendEvent.event_reminders?.map(reminder => {
             const reminderTime = new Date(reminder.reminder_time);

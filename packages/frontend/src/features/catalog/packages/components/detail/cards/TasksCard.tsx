@@ -3,12 +3,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
     Box, Typography, Table, TableHead, TableBody, TableRow, TableCell,
-    CircularProgress, Alert, IconButton, Tooltip,
+    CircularProgress, Alert, IconButton, Tooltip, MenuItem, TextField,
 } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
 import { useBrand } from '@/features/platform/brand';
 import { taskLibraryApi } from '@/features/catalog/task-library/api';
+import { workflowsApi, type WorkflowTemplate } from '@/features/catalog/workflows/api/workflows.api';
+import { servicePackagesApi } from '../../../api/service-packages.api';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { formatCurrency } from '@/shared/utils/formatUtils';
 import {
@@ -35,12 +37,16 @@ const EXCLUDED_PHASES = new Set(['Lead', 'Inquiry', 'Booking']);
 interface TasksCardProps {
     packageId: number;
     brandId: number;
+    workflowTemplateId?: number | null;
+    onTemplateChange?: (templateId: number | null) => void;
+    onPreview?: (preview: TaskAutoGenerationPreview) => void;
 }
 
-export function TasksCard({ packageId, brandId }: TasksCardProps) {
+export function TasksCard({ packageId, brandId, workflowTemplateId, onTemplateChange, onPreview }: TasksCardProps) {
     const { currentBrand } = useBrand();
     const currency = currentBrand?.currency || DEFAULT_CURRENCY;
     const [preview, setPreview] = useState<TaskAutoGenerationPreview | null>(null);
+    const [templates, setTemplates] = useState<WorkflowTemplate[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -51,12 +57,17 @@ export function TasksCard({ packageId, brandId }: TasksCardProps) {
         try {
             const data = await taskLibraryApi.previewAutoGeneration(packageId, brandId);
             setPreview(data);
+            onPreview?.(data);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load task preview');
         } finally {
             setLoading(false);
         }
-    }, [packageId, brandId]);
+    }, [packageId, brandId, onPreview]);
+
+    useEffect(() => {
+        workflowsApi.getAll().then(setTemplates).catch(() => setTemplates([]));
+    }, [packageId]);
 
     useEffect(() => { loadPreview(); }, [loadPreview]);
 
@@ -78,6 +89,26 @@ export function TasksCard({ packageId, brandId }: TasksCardProps) {
                 <Typography sx={{ fontSize: '1rem', fontWeight: 800, color: '#e2e8f0', letterSpacing: '-0.01em' }}>
                     Tasks
                 </Typography>
+                <TextField
+                    select
+                    size="small"
+                    value={workflowTemplateId ?? ''}
+                    onChange={async (event) => {
+                        const next = event.target.value === '' ? null : Number(event.target.value);
+                        await servicePackagesApi.update(packageId, { workflow_template_id: next });
+                        onTemplateChange?.(next);
+                        await loadPreview();
+                    }}
+                    SelectProps={{ displayEmpty: true }}
+                    sx={{ minWidth: 200, ml: 'auto', '& .MuiInputBase-input': { fontSize: '0.72rem', color: '#e2e8f0', py: 0.5 } }}
+                >
+                    <MenuItem value="">Brand default</MenuItem>
+                    {templates.map((template) => (
+                        <MenuItem key={template.id} value={template.id}>
+                            {template.name}{template.is_default ? ' · default' : ''}
+                        </MenuItem>
+                    ))}
+                </TextField>
                 <Tooltip title="Refresh preview">
                     <span>
                         <IconButton size="small" onClick={loadPreview} disabled={loading} sx={{ color: '#64748b', '&:hover': { color: '#a78bfa' } }}>
@@ -86,6 +117,11 @@ export function TasksCard({ packageId, brandId }: TasksCardProps) {
                     </span>
                 </Tooltip>
             </Box>
+            {preview && (
+                <Typography sx={{ fontSize: '0.75rem', color: '#94a3b8', mb: 1 }}>
+                    {preview.workflow?.name ?? 'Full task library'} adds {formatCurrency(totalCost, currency)}
+                </Typography>
+            )}
 
             {loading && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 4 }}>

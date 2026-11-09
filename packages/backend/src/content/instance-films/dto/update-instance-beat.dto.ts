@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsNumber } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsNumber } from 'class-validator';
 
 export class UpdateInstanceBeatDto {
   @IsOptional()
@@ -16,4 +16,8 @@ export class UpdateInstanceBeatDto {
   @IsOptional()
   @IsNumber()
   duration_seconds?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  captured?: boolean;
 }

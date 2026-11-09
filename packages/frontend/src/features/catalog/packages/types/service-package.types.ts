@@ -29,6 +29,9 @@ export interface ServicePackage {
     category: string | null;
     currency: string;
     is_active: boolean;
+    /** Couple-facing order. Inactive packages are not part of this order. */
+    offer_order?: number;
+    event_category?: string | null;
     created_at: Date;
     updated_at: Date;
     workflow_template_id?: number | null;
@@ -108,6 +111,8 @@ export interface ServicePackage {
     _totalCost?: number;
     _totalCrewCost?: number;
     _totalEquipmentCost?: number;
+    _taskCost?: number;
+    _deliverablesCost?: number;
     _tax?: { rate: number; amount: number; totalWithTax: number } | null;
     // ── Blueprint lineage (set when package was created from a Day Blueprint) ──
     source_day_blueprint_id?: number | null;

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Box, CircularProgress, Alert } from '@mui/material';
+import { Box, Button, CircularProgress, Alert, FormControlLabel, Switch } from '@mui/material';
 import { DraggableTabBar } from '@/shared/ui/DraggableTabBar';
 
 import { filmsApi } from '@/features/content/films/api';
@@ -13,6 +13,7 @@ import { scheduleApi, PackageTimelineCard, ActivitiesCard } from '@/features/wor
 import { FilmCreationWizard } from '@/features/workflow/scheduling/film-wizard';
 
 import { usePackageData, usePackageActions, usePackageAiRuns } from '../hooks';
+import { servicePackagesApi, type PackageDeliverableRecord } from '../api/service-packages.api';
 import { usePlanningProgress } from '../hooks/usePlanningProgress';
 import type { PackageFilmRecord } from '../types';
 import {
@@ -44,6 +45,20 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
     const { currentBrand } = useBrand();
     const safeBrandId = currentBrand?.id;
     const packageId = packageIdParam === 'new' ? null : Number(packageIdParam);
+    const [deliverableRows, setDeliverableRows] = useState<PackageDeliverableRecord[]>([]);
+    const [duplicating, setDuplicating] = useState(false);
+    const [togglingActive, setTogglingActive] = useState(false);
+    useEffect(() => {
+        if (!packageId) return;
+        let cancelled = false;
+        servicePackagesApi.deliverables.list(packageId)
+            .then((rows) => {
+                if (!cancelled) setDeliverableRows(rows.map((row) => ({ ...row, price: Number(row.price) })));
+            })
+            .catch(() => { if (!cancelled) setDeliverableRows([]); });
+        return () => { cancelled = true; };
+    }, [packageId]);
+    const deliverablesCost = deliverableRows.reduce((sum, row) => sum + Number(row.price || 0), 0);
     const { data: eventTypes = [] } = useEventTypes({ enabled: !!safeBrandId });
 
     const {
@@ -58,7 +73,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
         packageEventDays, setPackageEventDays,
         packageActivities, setPackageActivities,
         PackageCrewSlots, setPackageCrewSlots,
-        taskPreview,
+        taskPreview, setTaskPreview,
         packageSubjects, setPackageSubjects,
         packageLocationSlots, setPackageLocationSlots,
         packageVersions, versionsLoading, loadVersions,
@@ -273,6 +288,20 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
         (formData as { source_day_blueprint_version_id?: number | null }).source_day_blueprint_version_id,
     );
     const sourceBlueprintId = (formData as { source_day_blueprint_id?: number | null }).source_day_blueprint_id ?? null;
+    const handleToggleActive = async () => {
+        if (!packageId || togglingActive || typeof formData.is_active !== 'boolean') return;
+        const next = !formData.is_active;
+        setTogglingActive(true);
+        setFormData((prev) => ({ ...prev, is_active: next }));
+        try {
+            await servicePackagesApi.update(packageId, { is_active: next });
+        } catch {
+            setFormData((prev) => ({ ...prev, is_active: !next }));
+        } finally {
+            setTogglingActive(false);
+        }
+    };
+
     const sourceBlueprintVersionId = (formData as { source_day_blueprint_version_id?: number | null }).source_day_blueprint_version_id ?? null;
     const sourceBlueprintVersionStatus = (formData as { source_day_blueprint_version?: { status?: string } | null }).source_day_blueprint_version?.status as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | undefined;
     const isOverviewMode = packageViewMode === 'overview';
@@ -296,6 +325,35 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                             onViewModeChange={setPackageViewMode}
                         />
                     </Box>
+                    {packageId && typeof formData.is_active === 'boolean' ? (
+                        <FormControlLabel
+                            control={(
+                                <Switch
+                                    size="small"
+                                    checked={formData.is_active}
+                                    disabled={togglingActive}
+                                    onChange={() => { void handleToggleActive(); }}
+                                />
+                            )}
+                            label={formData.is_active ? 'Active' : 'Inactive'}
+                            sx={{ m: 0, flexShrink: 0, '& .MuiFormControlLabel-label': { fontSize: '0.8rem', color: '#94a3b8' } }}
+                        />
+                    ) : null}
+                    {packageId ? (
+                        <Button
+                            size="small"
+                            disabled={duplicating}
+                            onClick={() => {
+                                setDuplicating(true);
+                                servicePackagesApi.duplicate(packageId)
+                                    .then((copy) => router.push(`/packages/${copy.id}`))
+                                    .finally(() => setDuplicating(false));
+                            }}
+                            sx={{ textTransform: 'none', color: '#94a3b8', flexShrink: 0 }}
+                        >
+                            {duplicating ? 'Copying…' : 'Duplicate'}
+                        </Button>
+                    ) : null}
                     {!isOverviewMode ? (
                         <SummaryCard
                             PackageCrewSlots={PackageCrewSlots}
@@ -304,6 +362,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                             allEquipment={allEquipment}
                             currency={currentBrand?.currency || DEFAULT_CURRENCY}
                             taxRate={Number(currentBrand?.default_tax_rate ?? 0)}
+                            deliverablesCost={deliverablesCost}
                             cardSx={cardSx}
                         />
                     ) : null}
@@ -395,6 +454,8 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                                 taskPreview={taskPreview}
                                 currency={currentBrand?.currency || DEFAULT_CURRENCY}
                                 taxRate={Number(currentBrand?.default_tax_rate ?? 0)}
+                                deliverablesCost={deliverablesCost}
+                                deliverableNames={deliverableRows.flatMap((row) => Number(row.price) > 0 && row.name.trim() ? [row.name] : [])}
                                 onNavigate={handleOverviewNavigate}
                             />
                         ) : (
@@ -476,7 +537,13 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                             />
                         )}
                         {activeEditTab === 'tasks' && (
-                            <TasksTabPanel packageId={packageId} safeBrandId={safeBrandId} />
+                            <TasksTabPanel
+                                packageId={packageId}
+                                safeBrandId={safeBrandId}
+                                workflowTemplateId={formData.workflow_template_id ?? null}
+                                onTemplateChange={(templateId) => setFormData((prev) => ({ ...prev, workflow_template_id: templateId }))}
+                                onPreview={setTaskPreview}
+                            />
                         )}
                         {activeEditTab === 'content' && (
                             <ContentTabPanel
@@ -493,9 +560,13 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                                 filmCreationProgress={filmCreationProgress}
                             />
                         )}
-                        {activeEditTab === 'deliverables' && (
-                            <DeliverablesTabPanel />
-                        )}
+                        {activeEditTab === 'deliverables' && packageId ? (
+                            <DeliverablesTabPanel
+                                packageId={packageId}
+                                rows={deliverableRows}
+                                onChange={setDeliverableRows}
+                            />
+                        ) : null}
                             </>
                         )}
                     </Box>
