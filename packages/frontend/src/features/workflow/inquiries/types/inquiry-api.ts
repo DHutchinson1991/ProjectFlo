@@ -14,6 +14,8 @@ export interface InquiryApiResponse {
     status: string;
     event_date: string | null;
     wedding_date: string | null;
+    date_state?: 'Exact' | 'Approximate' | 'Unknown' | null;
+    event_timeframe?: string | null;
     notes: string | null;
     guest_count?: string | null;
     venue_details: string | null;
@@ -26,8 +28,15 @@ export interface InquiryApiResponse {
     event_type?: string | { id: number; name: string } | null;
     contact: ContactApiResponse;
     contact_id: number;
+    client_id?: number | null;
+    client?: {
+        id: number;
+        display_name?: string | null;
+        account_type?: string | null;
+    } | null;
     brand_id: number;
     selected_package_id?: number | null;
+    source_package_id?: number | null;
     selected_package?: {
         id: number;
         name: string;

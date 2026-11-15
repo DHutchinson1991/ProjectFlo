@@ -9,6 +9,10 @@ import {
   PlaceWeddingFilmDto, RenameWeddingFilmDto,
 } from '../dto';
 import { WeddingFilmPlacementService } from '../services/wedding-film-placement.service';
+import { MomentLifecycleService } from '../../coverage/moment-lifecycle.service';
+import { CoverageMode } from '@prisma/client';
+import { ScheduleSectionService } from '../services/schedule-section.service';
+import { CreateScheduleSectionDto, UpdateScheduleSectionDto } from '../dto/schedule-section.dto';
 
 @Controller('api/schedule')
 @UseGuards(AuthGuard('jwt'))
@@ -17,11 +21,33 @@ export class ScheduleInstanceController {
     private readonly instanceService: ScheduleInstanceService,
     private readonly resourceService: ScheduleInstanceResourceService,
     private readonly weddingFilms: WeddingFilmPlacementService,
+    private readonly moments: MomentLifecycleService,
+    private readonly sections: ScheduleSectionService,
   ) {}
 
   @Get('inquiries/:inquiryId/event-days')
   getInquiryEventDays(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
     return this.instanceService.getInstanceEventDays({ inquiry_id: inquiryId });
+  }
+
+  @Get('inquiries/:inquiryId/missing-moments')
+  previewInquiryMissingMoments(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.instanceService.previewMissingMoments({ inquiry_id: inquiryId });
+  }
+
+  @Post('inquiries/:inquiryId/missing-moments/apply')
+  applyInquiryMissingMoments(@Param('inquiryId', ParseIntPipe) inquiryId: number) {
+    return this.instanceService.applyMissingMoments({ inquiry_id: inquiryId });
+  }
+
+  @Get('projects/:projectId/missing-moments')
+  previewProjectMissingMoments(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.instanceService.previewMissingMoments({ project_id: projectId });
+  }
+
+  @Post('projects/:projectId/missing-moments/apply')
+  applyProjectMissingMoments(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.instanceService.applyMissingMoments({ project_id: projectId });
   }
 
   @Post('inquiries/:inquiryId/event-days')
@@ -37,6 +63,36 @@ export class ScheduleInstanceController {
   @Delete('inquiries/event-days/:eventDayId')
   deleteInquiryEventDay(@Param('eventDayId', ParseIntPipe) eventDayId: number) {
     return this.instanceService.deleteProjectEventDay(eventDayId);
+  }
+
+  @Get('inquiries/:inquiryId/event-days/:eventDayId/sections')
+  listInquirySections(
+    @Param('inquiryId', ParseIntPipe) inquiryId: number,
+    @Param('eventDayId', ParseIntPipe) eventDayId: number,
+  ) {
+    return this.sections.listProjectSections(eventDayId, { inquiry_id: inquiryId });
+  }
+
+  @Post('inquiries/:inquiryId/event-days/:eventDayId/sections')
+  createInquirySection(
+    @Param('inquiryId', ParseIntPipe) inquiryId: number,
+    @Param('eventDayId', ParseIntPipe) eventDayId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: CreateScheduleSectionDto,
+  ) {
+    return this.sections.createProjectSection(eventDayId, { inquiry_id: inquiryId }, dto);
+  }
+
+  @Patch('inquiries/sections/:sectionId')
+  updateInquirySection(
+    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: UpdateScheduleSectionDto,
+  ) {
+    return this.sections.updateProjectSection(sectionId, dto);
+  }
+
+  @Delete('inquiries/sections/:sectionId')
+  removeInquirySection(@Param('sectionId', ParseIntPipe) sectionId: number) {
+    return this.sections.removeProjectSection(sectionId);
   }
 
   @Get('inquiries/:inquiryId/activities/:eventDayId')
@@ -118,6 +174,45 @@ export class ScheduleInstanceController {
   @Patch('instance/moments/:momentId')
   updateInstanceActivityMoment(@Param('momentId', ParseIntPipe) momentId: number, @Body(new ValidationPipe({ transform: true })) dto: UpdateInstanceActivityMomentDto) {
     return this.instanceService.updateInstanceActivityMoment(momentId, dto);
+  }
+
+  @Get('instance/moments/:momentId/removal-preview')
+  previewInstanceMomentRemoval(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.previewProjectMoment(momentId);
+  }
+
+  @Post('instance/moments/:momentId/remove')
+  removeInstanceMoment(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.removeProjectMoment(momentId);
+  }
+
+  @Post('instance/moments/:momentId/restore')
+  restoreInstanceMoment(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.restoreProjectMoment(momentId);
+  }
+
+  @Post('instance/activities/:activityId/coverage')
+  setInstanceActivityCoverage(
+    @Param('activityId', ParseIntPipe) activityId: number,
+    @Body() body: { slots: string[] },
+  ) {
+    return this.moments.setProjectActivityCoverage(activityId, body.slots ?? []);
+  }
+
+  @Post('instance/moments/:momentId/coverage')
+  setInstanceMomentCoverage(
+    @Param('momentId', ParseIntPipe) momentId: number,
+    @Body() body: { mode: CoverageMode; slots?: string[] },
+  ) {
+    return this.moments.setProjectMomentCoverage(momentId, body.mode, body.slots ?? []);
+  }
+
+  @Post('instance/film-moments/:momentId/relink')
+  relinkInstanceFilmMoment(
+    @Param('momentId', ParseIntPipe) momentId: number,
+    @Body() body: { projectMomentId: number },
+  ) {
+    return this.moments.relinkProjectSceneMoment(momentId, body.projectMomentId);
   }
 
   @Delete('instance/moments/:momentId')

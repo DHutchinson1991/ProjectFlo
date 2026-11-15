@@ -11,6 +11,10 @@ import {
   CreatePackageActivityMomentDto, UpdatePackageActivityMomentDto, BulkCreatePackageActivityMomentsDto,
 } from '../dto';
 import { BrandId } from '../../../platform/auth/decorators/brand-id.decorator';
+import { MomentLifecycleService } from '../../coverage/moment-lifecycle.service';
+import { CoverageMode } from '@prisma/client';
+import { ScheduleSectionService } from '../services/schedule-section.service';
+import { CreateScheduleSectionDto, UpdateScheduleSectionDto } from '../dto/schedule-section.dto';
 
 @Controller('api/schedule')
 @UseGuards(AuthGuard('jwt'))
@@ -19,6 +23,8 @@ export class SchedulePackageController {
     private readonly packageService: SchedulePackageService,
     private readonly activityService: SchedulePackageActivityService,
     private readonly contentCreationService: SchedulePackageContentCreationService,
+    private readonly moments: MomentLifecycleService,
+    private readonly sections: ScheduleSectionService,
   ) {}
 
   @Get('packages/:packageId/summary')
@@ -29,6 +35,16 @@ export class SchedulePackageController {
   @Get('packages/:packageId/event-days')
   getPackageEventDays(@Param('packageId', ParseIntPipe) packageId: number) {
     return this.packageService.getPackageEventDays(packageId);
+  }
+
+  @Get('packages/:packageId/missing-moments')
+  previewPackageMissingMoments(@Param('packageId', ParseIntPipe) packageId: number) {
+    return this.activityService.previewMissingMoments(packageId);
+  }
+
+  @Post('packages/:packageId/missing-moments/apply')
+  applyPackageMissingMoments(@Param('packageId', ParseIntPipe) packageId: number) {
+    return this.activityService.applyMissingMoments(packageId);
   }
 
   @Post('packages/:packageId/event-days')
@@ -54,6 +70,15 @@ export class SchedulePackageController {
   @Post('packages/:packageId/films')
   createPackageFilm(@Param('packageId', ParseIntPipe) packageId: number, @Body(new ValidationPipe({ transform: true })) dto: CreatePackageFilmDto) {
     return this.packageService.createPackageFilm(packageId, dto);
+  }
+
+  @Post('packages/:packageId/films/:packageFilmId/generate-scenes')
+  generateScenesFromSchedule(
+    @Param('packageId', ParseIntPipe) packageId: number,
+    @Param('packageFilmId', ParseIntPipe) packageFilmId: number,
+    @BrandId() brandId: number,
+  ) {
+    return this.packageService.generateScenesFromSchedule(packageId, packageFilmId, brandId);
   }
 
   @Post('packages/:packageId/films/create-content')
@@ -88,6 +113,36 @@ export class SchedulePackageController {
   @Post('packages/films/:packageFilmId/scenes/bulk')
   bulkUpsertPackageFilmSceneSchedules(@Param('packageFilmId', ParseIntPipe) packageFilmId: number, @Body(new ValidationPipe({ transform: true })) schedules: UpsertPackageFilmSceneScheduleDto[]) {
     return this.packageService.bulkUpsertPackageFilmSceneSchedules(packageFilmId, schedules);
+  }
+
+  @Get('packages/:packageId/event-days/:packageEventDayId/sections')
+  listPackageSections(
+    @Param('packageId', ParseIntPipe) packageId: number,
+    @Param('packageEventDayId', ParseIntPipe) packageEventDayId: number,
+  ) {
+    return this.sections.listPackageSections(packageId, packageEventDayId);
+  }
+
+  @Post('packages/:packageId/event-days/:packageEventDayId/sections')
+  createPackageSection(
+    @Param('packageId', ParseIntPipe) packageId: number,
+    @Param('packageEventDayId', ParseIntPipe) packageEventDayId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: CreateScheduleSectionDto,
+  ) {
+    return this.sections.createPackageSection(packageId, packageEventDayId, dto);
+  }
+
+  @Patch('packages/sections/:sectionId')
+  updatePackageSection(
+    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: UpdateScheduleSectionDto,
+  ) {
+    return this.sections.updatePackageSection(sectionId, dto);
+  }
+
+  @Delete('packages/sections/:sectionId')
+  removePackageSection(@Param('sectionId', ParseIntPipe) sectionId: number) {
+    return this.sections.removePackageSection(sectionId);
   }
 
   @Get('packages/:packageId/activities')
@@ -138,6 +193,53 @@ export class SchedulePackageController {
   @Patch('packages/activities/moments/:momentId')
   updateActivityMoment(@Param('momentId', ParseIntPipe) momentId: number, @Body(new ValidationPipe({ transform: true })) dto: UpdatePackageActivityMomentDto) {
     return this.activityService.updateActivityMoment(momentId, dto);
+  }
+
+  @Get('packages/activities/moments/:momentId/removal-preview')
+  previewActivityMomentRemoval(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.previewPackageMoment(momentId);
+  }
+
+  @Post('packages/activities/moments/:momentId/remove')
+  removeActivityMoment(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.removePackageMoment(momentId);
+  }
+
+  @Post('packages/activities/moments/:momentId/restore')
+  restoreActivityMoment(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.moments.restorePackageMoment(momentId);
+  }
+
+  @Post('packages/activities/:activityId/coverage')
+  setActivityCoverage(
+    @Param('activityId', ParseIntPipe) activityId: number,
+    @Body() body: { slots: string[] },
+  ) {
+    return this.moments.setPackageActivityCoverage(activityId, body.slots ?? []);
+  }
+
+  @Post('packages/activities/moments/:momentId/coverage')
+  setMomentCoverage(
+    @Param('momentId', ParseIntPipe) momentId: number,
+    @Body() body: { mode: CoverageMode; slots?: string[] },
+  ) {
+    return this.moments.setPackageMomentCoverage(momentId, body.mode, body.slots ?? []);
+  }
+
+  @Post('packages/films/moments/:momentId/relink')
+  relinkFilmMoment(
+    @Param('momentId', ParseIntPipe) momentId: number,
+    @Body() body: { packageMomentId: number },
+  ) {
+    return this.moments.relinkPackageSceneMoment(momentId, body.packageMomentId);
+  }
+
+  @Post('packages/films/beats/:beatId/relink')
+  relinkFilmBeat(
+    @Param('beatId', ParseIntPipe) beatId: number,
+    @Body() body: { packageMomentId: number },
+  ) {
+    return this.moments.relinkPackageBeat(beatId, body.packageMomentId);
   }
 
   @Delete('packages/activities/moments/:momentId')

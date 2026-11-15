@@ -23,15 +23,27 @@ import type { OutputData } from '@editorjs/editorjs';
 import { readGuestCount, readInquiryEventType } from './read-inquiry-facts';
 
 export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
+    const dateState = apiResponse.date_state === 'Exact'
+        || apiResponse.date_state === 'Approximate'
+        || apiResponse.date_state === 'Unknown'
+        ? apiResponse.date_state
+        : null;
+    const rawEventDate = apiResponse.event_date
+        ? new Date(apiResponse.event_date)
+        : apiResponse.wedding_date
+            ? new Date(apiResponse.wedding_date)
+            : null;
+    const confirmedEventDate = dateState === 'Approximate' || dateState === 'Unknown'
+        ? null
+        : rawEventDate;
+
     return {
         id: apiResponse.id,
         source: (apiResponse.source as InquirySource) || InquirySource.OTHER,
         status: (apiResponse.status as InquiryStatus) || InquiryStatus.NEW,
-        event_date: apiResponse.event_date
-            ? new Date(apiResponse.event_date)
-            : apiResponse.wedding_date
-                ? new Date(apiResponse.wedding_date)
-                : null,
+        event_date: confirmedEventDate,
+        date_state: dateState,
+        event_timeframe: apiResponse.event_timeframe?.trim() || null,
         event_type: readInquiryEventType(apiResponse.event_type),
         event_type_id: apiResponse.event_type_id ?? null,
         guest_count: readGuestCount(apiResponse.guest_count),
@@ -57,8 +69,17 @@ export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
             archived_at: null,
         },
         contact_id: apiResponse.contact_id,
+        client_id: apiResponse.client_id ?? null,
+        client: apiResponse.client
+            ? {
+                id: apiResponse.client.id,
+                display_name: apiResponse.client.display_name ?? null,
+                account_type: apiResponse.client.account_type ?? null,
+            }
+            : null,
         brand_id: apiResponse.brand_id,
         selected_package_id: apiResponse.selected_package_id,
+        source_package_id: apiResponse.source_package_id ?? null,
         selected_package: apiResponse.selected_package
             ? {
                   id: apiResponse.selected_package.id,

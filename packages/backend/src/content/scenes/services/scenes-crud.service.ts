@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { CreateSceneDto } from '../dto/create-scene.dto';
 import { UpdateSceneDto } from '../dto/update-scene.dto';
-import { SceneType, MontageStyle } from '@prisma/client';
+import { SceneType, MontageStyle, Prisma } from '@prisma/client';
 import { SceneMapper } from '../mappers/scene.mapper';
 import { SceneResponseDto } from '../types/scene.types';
 import { SceneWithDetails } from '../types/scene-payload.type';
@@ -177,21 +177,29 @@ export class ScenesCrudService {
             }
         }
 
+        // Only write optional numeric fields when the client sent them.
+        // Partial PATCHes (e.g. rename / reorder) must not null shot_count or duration.
+        const data: Prisma.FilmSceneUpdateInput = {
+            ...updateSceneDto,
+            montage_style:
+                updateSceneDto.montage_style !== undefined
+                    ? (updateSceneDto.montage_style as unknown as MontageStyle | null)
+                    : undefined,
+            montage_bpm:
+                updateSceneDto.montage_bpm !== undefined
+                    ? updateSceneDto.montage_bpm
+                    : undefined,
+        };
+        if (updateSceneDto.shot_count === undefined) {
+            delete (data as { shot_count?: unknown }).shot_count;
+        }
+        if (updateSceneDto.duration_seconds === undefined) {
+            delete (data as { duration_seconds?: unknown }).duration_seconds;
+        }
+
         const updated = await this.prisma.filmScene.update({
             where: { id },
-            data: {
-                ...updateSceneDto,
-                shot_count: updateSceneDto.shot_count ?? null,
-                duration_seconds: updateSceneDto.duration_seconds ?? null,
-                montage_style:
-                    updateSceneDto.montage_style !== undefined
-                        ? (updateSceneDto.montage_style as unknown as MontageStyle | null)
-                        : undefined,
-                montage_bpm:
-                    updateSceneDto.montage_bpm !== undefined
-                        ? updateSceneDto.montage_bpm
-                        : undefined,
-            },
+            data,
         });
 
         return SceneMapper.toBase(updated);

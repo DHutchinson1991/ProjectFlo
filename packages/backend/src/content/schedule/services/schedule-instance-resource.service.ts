@@ -184,9 +184,16 @@ export class ScheduleInstanceResourceService {
     if (lat != null && lng != null && (slotData.location_id ?? record.location_id)) {
       const libId = slotData.location_id ?? record.location_id;
       if (libId) {
+        const existing = await this.prisma.locationsLibrary.findUnique({ where: { id: libId }, select: { field_locks: true } }).catch(() => null);
+        const locks = existing?.field_locks && typeof existing.field_locks === 'object' && !Array.isArray(existing.field_locks)
+          ? { ...(existing.field_locks as Record<string, boolean>) }
+          : {};
+        locks.coordinates = true;
+        if (slotData.name) locks.name = true;
+        if (slotData.address) locks.address = true;
         await this.prisma.locationsLibrary.update({
           where: { id: libId },
-          data: { lat, lng, precision: 'EXACT', ...(slotData.name ? { name: slotData.name } : {}), ...(slotData.address ? { address_line1: slotData.address } : {}) },
+          data: { lat, lng, precision: 'EXACT', field_locks: locks, ...(slotData.name ? { name: slotData.name } : {}), ...(slotData.address ? { address_line1: slotData.address } : {}) },
         }).catch(() => { /* library entry may not exist */ });
       }
     }

@@ -1,5 +1,7 @@
 ﻿import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
+import { resolveReadableScheduleOwner } from '../../content/schedule/resolve-schedule-owner';
+import type { InstanceOwner } from '../../content/schedule/types/instance-owner.type';
 import { InquiryTasksService } from '../tasks/inquiry/services/inquiry-tasks.service';
 import type { InquiryTaskSubtaskKey } from '../tasks/inquiry/constants/inquiry-task-subtasks.constants';
 
@@ -18,10 +20,11 @@ export class InquiryAvailabilityService {
 
     async getCrewAvailability(inquiryId: number, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
+        const schedule = await this.scheduleOwner(inquiryId);
 
         // Fetch all slots (both on-site and project-level roles)
         const slots = await this.prisma.projectCrewSlot.findMany({
-            where: { inquiry_id: inquiryId },
+            where: schedule,
             include: {
                 job_role: { select: { id: true, name: true, display_name: true, on_site: true } },
                 crew: {
@@ -106,12 +109,11 @@ export class InquiryAvailabilityService {
 
     async getEquipmentAvailability(inquiryId: number, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
+        const schedule = await this.scheduleOwner(inquiryId);
 
         const assignments = await this.prisma.projectCrewSlotEquipment.findMany({
             where: {
-                project_crew_slot: {
-                    inquiry_id: inquiryId,
-                },
+                project_crew_slot: schedule,
             },
             include: {
                 equipment: {
@@ -285,8 +287,9 @@ export class InquiryAvailabilityService {
     async toggleSlotConfirmed(inquiryId: number, slotId: number, confirmed: boolean, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
 
+        const schedule = await this.scheduleOwner(inquiryId);
         const slot = await this.prisma.projectCrewSlot.findFirst({
-            where: { id: slotId, inquiry_id: inquiryId },
+            where: { id: slotId, ...schedule },
         });
         if (!slot) throw new NotFoundException('Crew slot not found');
 
@@ -302,8 +305,9 @@ export class InquiryAvailabilityService {
     async confirmAllSlotsForCrew(inquiryId: number, crewId: number, confirmed: boolean, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
 
+        const schedule = await this.scheduleOwner(inquiryId);
         await this.prisma.projectCrewSlot.updateMany({
-            where: { inquiry_id: inquiryId, crew_id: crewId },
+            where: { ...schedule, crew_id: crewId },
             data: { confirmed },
         });
 
@@ -317,8 +321,9 @@ export class InquiryAvailabilityService {
      */
     private async syncResolveConflicts(inquiryId: number, brandId: number) {
         // Count ALL crew slots with conflicts (on-site + project roles)
+        const schedule = await this.scheduleOwner(inquiryId);
         const crewSlots = await this.prisma.projectCrewSlot.findMany({
-            where: { inquiry_id: inquiryId },
+            where: schedule,
             include: {
                 project_event_day: { select: { date: true, start_time: true, end_time: true } },
             },
@@ -336,7 +341,7 @@ export class InquiryAvailabilityService {
 
         // Count equipment slots with conflicts
         const equipmentAssignments = await this.prisma.projectCrewSlotEquipment.findMany({
-            where: { project_crew_slot: { inquiry_id: inquiryId } },
+            where: { project_crew_slot: schedule },
             include: {
                 project_crew_slot: {
                     include: { project_event_day: { select: { date: true, start_time: true, end_time: true } } },
@@ -354,11 +359,15 @@ export class InquiryAvailabilityService {
         await this.syncAutoSubtask(inquiryId, 'resolve_availability_conflicts', allResolved);
     }
 
+    /** After booking, the schedule rows belong to the project. Availability still starts from the inquiry. */
+    private scheduleOwner(inquiryId: number): Promise<InstanceOwner> {
+        return resolveReadableScheduleOwner(this.prisma, { inquiry_id: inquiryId });
+    }
+
     private async verifyInquiryOwnership(inquiryId: number, brandId: number) {
         const inquiry = await this.prisma.inquiries.findFirst({
             where: {
                 id: inquiryId,
-                archived_at: null,
                 contact: { brand_id: brandId },
             },
             select: { id: true },
@@ -391,10 +400,11 @@ export class InquiryAvailabilityService {
     }
 
     private async findCrewConflicts(crewId: number, inquiryId: number, currentRange: TimeRange) {
+        const schedule = await this.scheduleOwner(inquiryId);
         const bookings = await this.prisma.projectCrewSlot.findMany({
             where: {
                 crew_id: crewId,
-                NOT: { inquiry_id: inquiryId },
+                NOT: schedule,
                 OR: [
                     {
                         project_id: { not: null },
@@ -478,11 +488,12 @@ export class InquiryAvailabilityService {
     }
 
     private async findEquipmentConflicts(equipmentId: number, inquiryId: number, currentRange: TimeRange) {
+        const schedule = await this.scheduleOwner(inquiryId);
         const bookings = await this.prisma.projectCrewSlotEquipment.findMany({
             where: {
                 equipment_id: equipmentId,
                 project_crew_slot: {
-                    NOT: { inquiry_id: inquiryId },
+                    NOT: schedule,
                     OR: [
                         {
                             project_id: { not: null },
@@ -569,11 +580,12 @@ export class InquiryAvailabilityService {
 
     async reserveEquipment(inquiryId: number, assignmentId: number, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
+        const schedule = await this.scheduleOwner(inquiryId);
 
         const assignment = await this.prisma.projectCrewSlotEquipment.findFirst({
             where: {
                 id: assignmentId,
-                project_crew_slot: { inquiry_id: inquiryId },
+                project_crew_slot: schedule,
             },
             include: {
                 project_crew_slot: {
@@ -644,12 +656,13 @@ export class InquiryAvailabilityService {
 
     async swapEquipment(inquiryId: number, assignmentId: number, newEquipmentId: number, brandId: number) {
         await this.verifyInquiryOwnership(inquiryId, brandId);
+        const schedule = await this.scheduleOwner(inquiryId);
 
         // Validate the assignment belongs to this inquiry
         const assignment = await this.prisma.projectCrewSlotEquipment.findFirst({
             where: {
                 id: assignmentId,
-                project_crew_slot: { inquiry_id: inquiryId },
+                project_crew_slot: schedule,
             },
             include: {
                 project_crew_slot: {
@@ -790,8 +803,9 @@ export class InquiryAvailabilityService {
 
     private async syncEquipmentReservationSubtask(inquiryId: number) {
         // All equipment assignments for this inquiry
+        const schedule = await this.scheduleOwner(inquiryId);
         const assignments = await this.prisma.projectCrewSlotEquipment.findMany({
-            where: { project_crew_slot: { inquiry_id: inquiryId } },
+            where: { project_crew_slot: schedule },
             select: { id: true },
         });
 

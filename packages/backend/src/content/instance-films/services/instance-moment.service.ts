@@ -3,6 +3,7 @@ import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { ShotType } from '@prisma/client';
 import { CreateInstanceMomentDto } from '../dto/create-instance-moment.dto';
 import { UpdateInstanceMomentDto } from '../dto/update-instance-moment.dto';
+import { assignPrimaryCameraToNewProjectMoment } from '../../moments/assign-primary-camera';
 import { dedupeInts } from './instance-scene.service';
 
 @Injectable()
@@ -45,7 +46,12 @@ export class InstanceMomentService {
       });
     }
 
-    return moment;
+    await assignPrimaryCameraToNewProjectMoment(this.prisma, {
+      projectFilmId: scene.project_film_id,
+      momentId: moment.id,
+    });
+
+    return this.findOneMoment(moment.id);
   }
 
   async findAllMoments(sceneId: number) {

@@ -15,4 +15,8 @@ export class CreateInstanceBeatDto {
   @IsOptional()
   @IsNumber()
   duration_seconds?: number;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }

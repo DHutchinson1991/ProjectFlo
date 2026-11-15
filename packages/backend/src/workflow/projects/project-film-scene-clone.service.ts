@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { projectMomentMusicData, projectSceneMusicData } from '../../content/music/project-music-copy';
 
 /**
  * Owner target for film cloning — exactly one of projectId or inquiryId must be set.
@@ -15,7 +16,8 @@ export type FilmOwnerFields = { project_id: number } | { inquiry_id: number | un
 
 type SceneWithIncludes = Prisma.FilmSceneGetPayload<{
     include: {
-        moments: { include: { recording_setup: { include: { camera_assignments: true } }; subjects: true }; orderBy: { order_index: 'asc' } };
+        moments: { include: { recording_setup: { include: { camera_assignments: true } }; subjects: true; moment_music: true }; orderBy: { order_index: 'asc' } };
+        scene_music: true;
         beats: { include: { recording_setup: true }; orderBy: { order_index: 'asc' } };
         location_assignment: true;
         recording_setup: { include: { camera_assignments: true } };
@@ -37,6 +39,19 @@ export class ProjectFilmSceneCloneService {
 
     constructor(private readonly prisma: PrismaService) {}
 
+    private async copyBookedMusic(write: () => Promise<unknown>) {
+        try {
+            await write();
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (/projectSceneMusic|projectMomentMusic|project_scene_music|project_moment_music|reading 'create'|does not exist/i.test(message)) {
+                this.logger.warn('Booked music was not copied because that table is not available yet.');
+                return;
+            }
+            throw error;
+        }
+    }
+
     async cloneScenes(
         prisma: Prisma.TransactionClient | PrismaService,
         ownerFields: FilmOwnerFields,
@@ -51,8 +66,9 @@ export class ProjectFilmSceneCloneService {
             include: {
                 moments: {
                     orderBy: { order_index: 'asc' },
-                    include: { recording_setup: { include: { camera_assignments: true } }, subjects: true },
+                    include: { recording_setup: { include: { camera_assignments: true } }, subjects: true, moment_music: true },
                 },
+                scene_music: true,
                 beats: { orderBy: { order_index: 'asc' }, include: { recording_setup: true } },
                 location_assignment: true,
                 recording_setup: { include: { camera_assignments: true } },
@@ -75,6 +91,8 @@ export class ProjectFilmSceneCloneService {
                 },
             });
             sceneMap.set(scene.id, instanceScene.id);
+            const sceneMusic = projectSceneMusicData(instanceScene.id, scene.scene_music);
+            if (sceneMusic) await this.copyBookedMusic(() => prisma.projectSceneMusic.create({ data: sceneMusic }));
 
             await this._cloneMoments(prisma, ownerFields, instanceScene.id, scene.moments, trackMap, subjectMap);
             await this._cloneBeats(prisma, ownerFields, instanceScene.id, scene.beats, trackMap);
@@ -98,6 +116,8 @@ export class ProjectFilmSceneCloneService {
             const instanceMoment = await prisma.projectFilmSceneMoment.create({
                 data: { ...ownerFields, project_scene_id: instanceSceneId, source_moment_id: moment.id, name: moment.name, description: moment.description, order_index: moment.order_index, duration: moment.duration },
             });
+            const momentMusic = projectMomentMusicData(instanceMoment.id, moment.moment_music);
+            if (momentMusic) await this.copyBookedMusic(() => prisma.projectMomentMusic.create({ data: momentMusic }));
             for (const ms of moment.subjects) {
                 const instanceSubjectId = subjectMap.get(ms.subject_id);
                 if (instanceSubjectId) await prisma.projectFilmSceneMomentSubject.create({ data: { project_moment_id: instanceMoment.id, project_film_subject_id: instanceSubjectId, priority: ms.priority, notes: ms.notes } });
@@ -124,7 +144,7 @@ export class ProjectFilmSceneCloneService {
     ) {
         for (const beat of beats) {
             const instanceBeat = await prisma.projectFilmSceneBeat.create({
-                data: { ...ownerFields, project_scene_id: instanceSceneId, source_beat_id: beat.id, name: beat.name, order_index: beat.order_index, shot_count: beat.shot_count, duration_seconds: beat.duration_seconds },
+                data: { ...ownerFields, project_scene_id: instanceSceneId, source_beat_id: beat.id, name: beat.name, order_index: beat.order_index, shot_count: beat.shot_count, duration_seconds: beat.duration_seconds, ...(beat.notes ? { notes: beat.notes } : {}) },
             });
             if (beat.recording_setup) {
                 await prisma.projectBeatRecordingSetup.create({ data: { project_beat_id: instanceBeat.id, camera_track_ids: beat.recording_setup.camera_track_ids.map(id => trackMap.get(id) ?? id), audio_track_ids: beat.recording_setup.audio_track_ids.map(id => trackMap.get(id) ?? id), graphics_enabled: beat.recording_setup.graphics_enabled } });

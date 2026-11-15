@@ -237,7 +237,7 @@ const EstimatesCard: React.FC<EstimatesCardProps> = ({
                                     key={estimate.id}
                                     estimate={estimate}
                                     isExpanded={expandedId === estimate.id}
-                                    currency={currency}
+                                    currency={estimate.currency || currency}
                                     onToggleExpand={toggleExpand}
                                     onEdit={handleEdit}
                                     onDelete={handleDeleteFromList}
@@ -259,7 +259,7 @@ const EstimatesCard: React.FC<EstimatesCardProps> = ({
                 estimate={estimates.find(e => e.id === versionEstimateId) ?? null}
                 snapshots={versionEstimateId ? (snapshots[versionEstimateId] ?? []) : []}
                 loading={versionEstimateId ? (loadingSnapshots[versionEstimateId] ?? false) : false}
-                currency={currency}
+                currency={estimates.find(e => e.id === versionEstimateId)?.currency || currency}
             />
 
             <EstimateBuilderDialog

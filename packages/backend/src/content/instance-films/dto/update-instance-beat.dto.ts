@@ -18,6 +18,10 @@ export class UpdateInstanceBeatDto {
   duration_seconds?: number;
 
   @IsOptional()
+  @IsString()
+  notes?: string;
+
+  @IsOptional()
   @IsBoolean()
   captured?: boolean;
 }

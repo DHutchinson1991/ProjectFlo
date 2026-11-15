@@ -5,7 +5,9 @@ import { Box, Checkbox, CircularProgress, TextField, Typography } from '@mui/mat
 import { instanceFilmsApi } from '@/features/content/films/api/instance-films.api';
 
 type Shot = {
+    key: string;
     id: number;
+    kind: 'moment' | 'beat';
     name: string;
     savedName: string;
     captured: boolean;
@@ -28,23 +30,36 @@ export function WeddingShotList({ projectFilmId }: { projectFilmId: number }) {
                 id: number;
                 name: string;
                 order_index?: number;
+                moments?: Array<{ id: number; name: string; order_index?: number }>;
                 beats?: Array<{ id: number; name: string; captured?: boolean; order_index?: number }>;
             }>;
             setScenes(
                 (rows || [])
-                    .map((scene) => ({
-                        id: scene.id,
-                        name: scene.name,
-                        shots: (scene.beats || [])
+                    .map((scene) => {
+                        const moments = (scene.moments || [])
+                            .slice()
+                            .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+                            .map((moment) => ({
+                                key: `moment-${moment.id}`,
+                                id: moment.id,
+                                kind: 'moment' as const,
+                                name: moment.name,
+                                savedName: moment.name,
+                                captured: false,
+                            }));
+                        const beats = (scene.beats || [])
                             .slice()
                             .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
                             .map((beat) => ({
+                                key: `beat-${beat.id}`,
                                 id: beat.id,
+                                kind: 'beat' as const,
                                 name: beat.name,
                                 savedName: beat.name,
                                 captured: beat.captured === true,
-                            })),
-                    }))
+                            }));
+                        return { id: scene.id, name: scene.name, shots: [...moments, ...beats] };
+                    })
                     .filter((scene) => scene.shots.length > 0),
             );
         } catch {
@@ -66,13 +81,17 @@ export function WeddingShotList({ projectFilmId }: { projectFilmId: number }) {
         };
         setScenes((current) => current.map((scene) => ({
             ...scene,
-            shots: scene.shots.map((row) => (row.id === shot.id ? updated : row)),
+            shots: scene.shots.map((row) => (row.key === shot.key ? updated : row)),
         })));
         try {
-            await instanceFilmsApi.beats.update(shot.id, {
-                name: updated.name,
-                captured: updated.captured,
-            });
+            if (shot.kind === 'moment') {
+                await instanceFilmsApi.moments.update(shot.id, { name: updated.name });
+            } else {
+                await instanceFilmsApi.beats.update(shot.id, {
+                    name: updated.name,
+                    captured: updated.captured,
+                });
+            }
         } catch {
             void load();
         }
@@ -94,14 +113,18 @@ export function WeddingShotList({ projectFilmId }: { projectFilmId: number }) {
                         {scene.name}
                     </Typography>
                     {scene.shots.map((shot) => (
-                        <Box key={shot.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <Checkbox
-                                size="small"
-                                checked={shot.captured}
-                                onChange={(event) => { void patchShot(shot, { captured: event.target.checked }); }}
-                                inputProps={{ 'aria-label': `Captured ${shot.name}` }}
-                                sx={{ p: 0.25, color: '#64748b', '&.Mui-checked': { color: '#648CFF' } }}
-                            />
+                        <Box key={shot.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            {shot.kind === 'beat' ? (
+                                <Checkbox
+                                    size="small"
+                                    checked={shot.captured}
+                                    onChange={(event) => { void patchShot(shot, { captured: event.target.checked }); }}
+                                    inputProps={{ 'aria-label': `Captured ${shot.name}` }}
+                                    sx={{ p: 0.25, color: '#64748b', '&.Mui-checked': { color: '#648CFF' } }}
+                                />
+                            ) : (
+                                <Box sx={{ width: 18, flexShrink: 0 }} />
+                            )}
                             <TextField
                                 variant="standard"
                                 value={shot.name}
@@ -109,7 +132,7 @@ export function WeddingShotList({ projectFilmId }: { projectFilmId: number }) {
                                     const name = event.target.value;
                                     setScenes((current) => current.map((row) => ({
                                         ...row,
-                                        shots: row.shots.map((item) => (item.id === shot.id ? { ...item, name } : item)),
+                                        shots: row.shots.map((item) => (item.key === shot.key ? { ...item, name } : item)),
                                     })));
                                 }}
                                 onBlur={(event) => {

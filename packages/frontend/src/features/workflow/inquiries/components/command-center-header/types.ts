@@ -1,6 +1,7 @@
 import type { Inquiry, InquiryTask } from '@/features/workflow/inquiries/types';
 import type { InquiryWizardSubmission } from '@/features/workflow/inquiry-wizard';
 import type { ConversionData } from '../../lib';
+import type { BookingStage, CommercialHeadline } from '../../lib/inquiry-workspace';
 
 /* ------------------------------------------------------------------ */
 /*  Props                                                              */
@@ -11,7 +12,8 @@ export interface CommandCenterHeaderProps {
     inquiryWizardSubmission: InquiryWizardSubmission | null;
     conversionData: ConversionData;
     daysInPipeline: number;
-    dealValue: number;
+    headline: CommercialHeadline;
+    stage: BookingStage;
     onRefresh: () => Promise<void>;
     onSnackbar: (msg: string) => void;
 }
@@ -26,9 +28,8 @@ export interface ContactInfoProps {
 export interface MetricsPillsProps {
     inquiry: Inquiry;
     inquiryWizardSubmission: InquiryWizardSubmission | null;
-    conversionData: ConversionData;
-    dealValue: number;
-    currencyCode: string;
+    headline: CommercialHeadline;
+    stage: BookingStage;
     validityDays: number;
 }
 

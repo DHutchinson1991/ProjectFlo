@@ -83,6 +83,9 @@ export function usePublicWizardData(token: string): PublicWizardData {
 
     // ── Derive EventType[] from adapted package_sets ───────────────────────────
     const eventTypes = useMemo((): EventType[] => {
+        if (rawTemplate?.builder_event_types?.length) {
+            return rawTemplate.builder_event_types;
+        }
         const seen = new Map<number | string, EventType>();
         for (const s of rawTemplate?.package_sets ?? []) {
             const name = s.event_category || s.category?.name;
@@ -128,6 +131,7 @@ export function usePublicWizardData(token: string): PublicWizardData {
         welcomeSettings: rawTemplate?.welcome_settings ?? null,
         brand,
         paymentSchedules,
+        horizonMonths: rawTemplate?.date_rules?.horizon_months ?? 36,
         brandName,
         brandInitial,
         currencyCode,

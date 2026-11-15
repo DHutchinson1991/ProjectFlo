@@ -10,6 +10,7 @@ import {
 } from '../dto';
 import { MomentKnowledgeService } from './moment-knowledge.service';
 import { ScenePreparationService } from '../../scene-preparation/services/scene-preparation.service';
+import { generateFilmingScenesFromSchedule } from './generate-filming-scenes-from-schedule';
 
 @Injectable()
 export class SchedulePackageService {
@@ -106,7 +107,12 @@ export class SchedulePackageService {
     return this.prisma.packageFilm.findMany({
       where: { package_id: packageId },
       include: {
-        film: { include: { scenes: { orderBy: { order_index: 'asc' }, include: { moments: { orderBy: { order_index: 'asc' } }, beats: { orderBy: { order_index: 'asc' } } } } } },
+        film: { include: { scenes: { orderBy: { order_index: 'asc' }, include: {
+          source_activity: { select: { id: true, name: true } },
+          scene_music: { select: { music_name: true, artist: true } },
+          moments: { orderBy: { order_index: 'asc' }, include: { moment_music: { select: { music_name: true, artist: true } }, source_moment: { select: { id: true, name: true } } } },
+          beats: { orderBy: { order_index: 'asc' } },
+        } } } },
         scene_schedules: { include: { event_day: true }, orderBy: { order_index: 'asc' } },
       },
       orderBy: { order_index: 'asc' },
@@ -114,6 +120,12 @@ export class SchedulePackageService {
   }
 
   async createPackageFilm(packageId: number, dto: CreatePackageFilmDto) {
+    const existing = await this.prisma.packageFilm.findFirst({
+      where: { package_id: packageId, film_id: dto.film_id },
+      include: { film: true, scene_schedules: true },
+    });
+    if (existing) return existing;
+
     return this.prisma.packageFilm.create({
       data: { package_id: packageId, film_id: dto.film_id, order_index: dto.order_index ?? 0, notes: dto.notes },
       include: { film: true, scene_schedules: true },
@@ -182,6 +194,21 @@ export class SchedulePackageService {
       );
     }
     return schedule;
+  }
+
+  /**
+   * Studio action: add a filming scene for each package schedule activity
+   * that does not already have one. Does not rewrite booked projects.
+   */
+  async generateScenesFromSchedule(packageId: number, packageFilmId: number, brandId: number) {
+    const row = await this.prisma.packageFilm.findFirst({
+      where: { id: packageFilmId, package_id: packageId },
+      select: { id: true, package: { select: { brand_id: true } } },
+    });
+    if (!row || row.package.brand_id !== brandId) {
+      throw new NotFoundException('Package film not found');
+    }
+    return generateFilmingScenesFromSchedule(this.prisma, packageFilmId);
   }
 
   async bulkUpsertPackageFilmSceneSchedules(packageFilmId: number, schedules: UpsertPackageFilmSceneScheduleDto[]) {

@@ -84,6 +84,7 @@ export default function ContractSigningPage() {
 
     const handleSign = async () => {
         if (!signatureText.trim() || !agreed) return;
+        if ((data?.contract.rendered_html ?? '').includes('Agree a due date before signing.')) return;
         try {
             const result = await submitSignature.mutateAsync(signatureText.trim());
             setSigned(true);
@@ -121,6 +122,8 @@ export default function ContractSigningPage() {
         );
     }
 
+    const needsDueDate = (data.contract.rendered_html ?? '').includes('Agree a due date before signing.');
+
     /* ── Success state ───────────────────────────────────────────── */
 
     if (isSigned) {
@@ -142,7 +145,7 @@ export default function ContractSigningPage() {
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 3, py: 1.5, px: 2, borderRadius: 2, bgcolor: alpha('#6366f1', 0.08), border: '1px solid', borderColor: alpha('#6366f1', 0.15) }}>
                         <Email sx={{ fontSize: 18, color: '#a5b4fc' }} />
                         <Typography sx={{ color: '#a5b4fc', fontSize: '0.85rem' }}>
-                            A copy of the signed contract has been sent to your email.
+                            Your signature is recorded. An email copy was not sent.
                         </Typography>
                     </Box>
                     {portalToken ? (
@@ -352,6 +355,12 @@ export default function ContractSigningPage() {
                         </Box>
                     )}
 
+                    {needsDueDate && (
+                        <Typography sx={{ color: '#fbbf24', fontSize: '0.85rem', mb: 2 }}>
+                            A payment date is already past. The studio needs to agree a due date before this contract can be signed.
+                        </Typography>
+                    )}
+
                     <FormControlLabel
                         control={
                             <Checkbox checked={agreed} onChange={(e) => setAgreed(e.target.checked)}
@@ -369,7 +378,7 @@ export default function ContractSigningPage() {
                         fullWidth
                         variant="contained"
                         size="large"
-                        disabled={!signatureText.trim() || !agreed || submitSignature.isPending}
+                        disabled={!signatureText.trim() || !agreed || needsDueDate || submitSignature.isPending}
                         onClick={handleSign}
                         startIcon={submitSignature.isPending ? <CircularProgress size={20} /> : <CheckCircle />}
                         sx={{

@@ -1,5 +1,5 @@
 // packages/backend/src/platform/auth/jwt.strategy.ts
-import { Injectable } from "@nestjs/common";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
@@ -32,8 +32,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (typeof payload.sid !== "number") return null;
     try {
       await this.sessions.assertActive(payload.sid);
-    } catch {
-      return null;
+    } catch (error) {
+      // Only a revoked or expired session is a 401. A database outage must stay a 503.
+      if (error instanceof UnauthorizedException) return null;
+      throw error;
     }
 
     const crew = await this.prisma.crew.findUnique({

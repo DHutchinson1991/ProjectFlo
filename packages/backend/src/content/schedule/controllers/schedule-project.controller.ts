@@ -11,6 +11,8 @@ import {
 import { ResolvedScheduleQueryDto } from '../dto/resolved-schedule-query.dto';
 import { PlaceWeddingFilmDto } from '../dto/place-wedding-film.dto';
 import { WeddingFilmPlacementService } from '../services/wedding-film-placement.service';
+import { ScheduleSectionService } from '../services/schedule-section.service';
+import { CreateScheduleSectionDto, UpdateScheduleSectionDto } from '../dto/schedule-section.dto';
 
 @Controller('api/schedule')
 @UseGuards(AuthGuard('jwt'))
@@ -20,6 +22,7 @@ export class ScheduleProjectController {
     private readonly filmService: ScheduleFilmService,
     private readonly diffService: ScheduleDiffService,
     private readonly weddingFilms: WeddingFilmPlacementService,
+    private readonly sections: ScheduleSectionService,
   ) {}
 
   @Get('projects/:projectId/event-days')
@@ -88,6 +91,36 @@ export class ScheduleProjectController {
   @Post('projects/films/:projectFilmId/scenes/bulk')
   bulkUpsertProjectFilmSceneSchedules(@Param('projectFilmId', ParseIntPipe) projectFilmId: number, @Body(new ValidationPipe({ transform: true })) schedules: UpsertProjectFilmSceneScheduleDto[]) {
     return this.projectService.bulkUpsertProjectFilmSceneSchedules(projectFilmId, schedules);
+  }
+
+  @Get('projects/:projectId/event-days/:projectEventDayId/sections')
+  listProjectSections(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('projectEventDayId', ParseIntPipe) projectEventDayId: number,
+  ) {
+    return this.sections.listProjectSections(projectEventDayId, { project_id: projectId });
+  }
+
+  @Post('projects/:projectId/event-days/:projectEventDayId/sections')
+  createProjectSection(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('projectEventDayId', ParseIntPipe) projectEventDayId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: CreateScheduleSectionDto,
+  ) {
+    return this.sections.createProjectSection(projectEventDayId, { project_id: projectId }, dto);
+  }
+
+  @Patch('projects/sections/:sectionId')
+  updateProjectSection(
+    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Body(new ValidationPipe({ transform: true })) dto: UpdateScheduleSectionDto,
+  ) {
+    return this.sections.updateProjectSection(sectionId, dto);
+  }
+
+  @Delete('projects/sections/:sectionId')
+  removeProjectSection(@Param('sectionId', ParseIntPipe) sectionId: number) {
+    return this.sections.removeProjectSection(sectionId);
   }
 
   @Get('projects/:projectId/activities/:projectEventDayId')

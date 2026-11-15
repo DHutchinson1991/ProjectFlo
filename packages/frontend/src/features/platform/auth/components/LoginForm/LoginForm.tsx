@@ -16,6 +16,7 @@ import EmailOutlined from "@mui/icons-material/EmailOutlined";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import Link from "next/link";
 import { useAuth } from "@/features/platform/auth";
+import { ApiError, API_UNREACHABLE_MESSAGE, DATABASE_UNAVAILABLE_MESSAGE } from "@/shared/api/client";
 
 interface LoginFormProps {
   emailFieldId?: string;
@@ -58,6 +59,12 @@ const DEV_LOGIN_PASSWORD = process.env.NEXT_PUBLIC_DEV_LOGIN_PASSWORD ?? "";
 const DEV_AUTO_LOGIN = process.env.NEXT_PUBLIC_DEV_AUTO_LOGIN === "true";
 
 function readableLoginError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.kind === "unauthorized") return "Incorrect email or password.";
+    if (error.kind === "network") return API_UNREACHABLE_MESSAGE;
+    if (error.kind === "database") return DATABASE_UNAVAILABLE_MESSAGE;
+    if (error.kind === "server") return `The Project Flo API returned an error (HTTP ${error.status}). Try again.`;
+  }
   const raw = error instanceof Error ? error.message : "An unknown error occurred";
   try {
     const parsed = JSON.parse(raw) as { message?: string | string[] };

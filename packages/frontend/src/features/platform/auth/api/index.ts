@@ -8,7 +8,8 @@ export function createAuthApi(client: ApiClient) {
       client.post<AuthResponse & { refresh_token: string }>(
       '/api/auth/login',
       credentials,
-      { skipBrandContext: true },
+      // A wrong password is a 401 too; it must not trigger a refresh of an older session.
+      { skipBrandContext: true, skipAuth: true },
     ),
 
     getProfile: () =>

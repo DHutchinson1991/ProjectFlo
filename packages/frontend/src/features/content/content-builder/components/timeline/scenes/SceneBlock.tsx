@@ -16,6 +16,7 @@ import { BeatsContainer } from "../beats/BeatsContainer";
 import { SceneActions } from "./SceneActions";
 import type { SceneMoment, MomentFormData } from "@/features/content/moments/types";
 import { scenesApi } from "@/features/content/scenes/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 import { TimelineTrack } from "@/features/content/content-builder/types/timeline";
 import { isLogEnabled } from "@/shared/debug/log-flags";
 import type { MomentRecordingSetup, SceneRecordingSetup } from "@/features/content/moments/types/recording-setup";
@@ -54,6 +55,7 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
     hoveredMomentId,
 }) => {
     const { setScenes } = useContentBuilder();
+    const filmApi = useOptionalFilmApi();
     // 1. Scene Layout Hook
     const { width: sceneWidth, left: sceneLeft, showText } = useSceneLayout(scene, viewState);
     
@@ -162,8 +164,16 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
             });
         }
 
-        scenesApi.moments
-            .getRecordingSetup(infoMoment.id)
+        const loadMomentSetup: Promise<MomentRecordingSetup | null> = filmApi
+            ? filmApi.moments.getRecordingSetup(infoMoment.id) as Promise<MomentRecordingSetup | null>
+            : scenesApi.moments.getRecordingSetup(infoMoment.id);
+        const loadSceneSetup = (sceneId: number): Promise<SceneRecordingSetup | null> => (
+            filmApi
+                ? filmApi.scenes.recordingSetup.get(sceneId) as Promise<SceneRecordingSetup | null>
+                : scenesApi.scenes.recordingSetup.get(sceneId)
+        );
+
+        loadMomentSetup
             .then((setup) => {
                 if (!isActive) return;
                 const normalizedSetup = setup && Object.keys(setup).length > 0 ? setup : null;
@@ -176,8 +186,7 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
                 setInfoRecordingSetup(normalizedSetup);
 
                 if (!normalizedSetup) {
-                    scenesApi.scenes.recordingSetup
-                        .get(scene.id)
+                    loadSceneSetup(scene.id)
                         .then((sceneSetup) => {
                             if (!isActive) return;
                             if (shouldLog) {
@@ -217,8 +226,7 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
                 }
                 setInfoRecordingSetup(fallbackSetup);
                 if (!fallbackSetup) {
-                    scenesApi.scenes.recordingSetup
-                        .get(scene.id)
+                    loadSceneSetup(scene.id)
                         .then((sceneSetup) => {
                             if (!isActive) return;
                             if (shouldLog) {
@@ -261,14 +269,16 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
         return () => {
             isActive = false;
         };
-    }, [infoOpen, infoMoment, scene.id, shouldLog, trackId, trackName, trackType]);
+    }, [filmApi, infoOpen, infoMoment, scene.id, shouldLog, trackId, trackName, trackType]);
 
     const handleMomentRecordingSetupSave = async (momentId: number, data: { camera_track_ids?: number[]; camera_assignments?: Array<{ track_id: number; subject_ids?: number[]; shot_type?: string | null }>; audio_track_ids?: number[]; graphics_enabled?: boolean; graphics_title?: string | null }) => {
         console.info("[MOMENT] Upsert recording setup request", {
             momentId,
             data,
         });
-        const setup = await scenesApi.moments.upsertRecordingSetup(momentId, data);
+        const setup = (filmApi
+            ? await filmApi.moments.upsertRecordingSetup(momentId, data)
+            : await scenesApi.moments.upsertRecordingSetup(momentId, data)) as MomentRecordingSetup | null;
         const hasResponseBody = !!setup && (
             (setup as any).camera_assignments?.length ||
             (setup as any).camera_track_ids?.length ||
@@ -573,9 +583,7 @@ const SceneBlock: React.FC<SceneBlockProps> = ({
                                         </Box>
                                     );
                                 } else if (isVideoTrack) {
-                                    // Check if THIS track is assigned in the setup
-                                    // If setup is empty (default state), we assume implicit assignment (matches visual rendering)
-                                    const isAssigned = isSetupEmpty || (setup?.camera_assignments || []).some((a: any) => a.track_id === trackId);
+                                    const isAssigned = (setup?.camera_assignments || []).some((a: any) => a.track_id === trackId);
                                     
                                     content = (
                                         <Box>

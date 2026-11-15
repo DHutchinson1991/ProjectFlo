@@ -37,6 +37,17 @@ export class ProjectsService {
             const defaultClient = await this.prisma.clients.create({
                 data: {
                     contact_id: defaultContact.id,
+                    brand_id: brandId,
+                    display_name: 'Project Client',
+                    account_type: 'Individual',
+                    memberships: {
+                        create: {
+                            contact_id: defaultContact.id,
+                            is_primary: true,
+                            account_role: 'primary',
+                            email_updates: true,
+                        },
+                    },
                 },
             });
 

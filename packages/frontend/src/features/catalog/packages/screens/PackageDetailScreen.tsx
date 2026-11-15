@@ -10,6 +10,8 @@ import { useEventTypes } from '@/features/catalog/package-templates/hooks';
 import { useBrand } from '@/features/platform/brand';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { scheduleApi, PackageTimelineCard, ActivitiesCard } from '@/features/workflow/scheduling/package-template';
+import ContentOverview from '@/features/content/films/components/ContentOverview';
+import EventPlanSurface from '@/features/workflow/scheduling/components/event-plan/EventPlanSurface';
 import { FilmCreationWizard } from '@/features/workflow/scheduling/film-wizard';
 
 import { usePackageData, usePackageActions, usePackageAiRuns } from '../hooks';
@@ -69,7 +71,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
         crew, jobRoles,
         allEquipment,
         unmannedEquipment, setUnmannedEquipment,
-        setPackageFilms,
+        packageFilms, setPackageFilms,
         packageEventDays, setPackageEventDays,
         packageActivities, setPackageActivities,
         PackageCrewSlots, setPackageCrewSlots,
@@ -163,10 +165,77 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
     const [activityWizardOpen, setActivityWizardOpen] = useState(false);
     const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
     const [packageViewMode, setPackageViewMode] = useState<PackageViewMode>('overview');
+    const [packageScheduleView, setPackageScheduleView] = useState<'plan' | 'designer'>('plan');
     const [activeEditTab, setActiveEditTab] = useState<PackageEditTabId>('blueprint');
     const [editTabOrder, setEditTabOrder] = useState<PackageEditTabId[]>(DEFAULT_PACKAGE_EDIT_TAB_ORDER);
     const [buildingFilmIds, setBuildingFilmIds] = useState<Set<number>>(new Set());
     const [filmCreationProgress, setFilmCreationProgress] = useState<{ label: string; progress: number } | null>(null);
+    const [generatingItemId, setGeneratingItemId] = useState<string | null>(null);
+    const [generateNotice, setGenerateNotice] = useState<string | null>(null);
+
+    const handleGenerateScenes = useCallback(async (item: ServicePackageItem) => {
+        if (!packageId || !item.id) {
+            setGenerateNotice('Save the package before generating filming scenes.');
+            return;
+        }
+        setGeneratingItemId(item.id);
+        setGenerateNotice(null);
+        try {
+            let packageFilms = await scheduleApi.packageFilms.getAll(packageId) as PackageFilmRecord[];
+            const linkedId = item.config?.linked_film_id ?? item.referenceId ?? null;
+            let packageFilm = packageFilms.find((row) => row.id === item.config?.package_film_id)
+                ?? packageFilms.find((row) => row.film_id === linkedId);
+            if (!packageFilm) {
+                await servicePackagesApi.ensureFilms(packageId);
+                packageFilms = await scheduleApi.packageFilms.getAll(packageId) as PackageFilmRecord[];
+                packageFilm = packageFilms.find((row) => row.film_id === linkedId);
+            }
+            if (!packageFilm) {
+                setGenerateNotice('This film is not attached to the package yet.');
+                return;
+            }
+            const result = await scheduleApi.packageFilms.generateScenesFromSchedule(packageId, packageFilm.id);
+            const names = result.scenes.map((scene) => scene.name).join(', ');
+            if (result.activityCount === 0) {
+                setGenerateNotice('This package has no wedding-day schedule yet. Add the day’s activities, then generate scenes.');
+            } else if (result.created === 0) {
+                setGenerateNotice('Every part of the schedule already has a filming scene. Nothing new was added.');
+            } else {
+                const copyNote = result.forkedFilmId
+                    ? ' A copy of the film was made for this package so other packages stay unchanged.'
+                    : '';
+                setGenerateNotice(`Added ${result.created} filming scene${result.created === 1 ? '' : 's'}: ${names}.${copyNote} Booked weddings were not changed.`);
+            }
+            if (result.forkedFilmId) {
+                setFormData((prev) => ({
+                    ...prev,
+                    contents: {
+                        ...prev.contents,
+                        items: (prev.contents?.items || []).map((existing) => existing.id === item.id
+                            ? {
+                                ...existing,
+                                referenceId: existing.referenceId === linkedId ? result.filmId : existing.referenceId,
+                                config: {
+                                    ...existing.config,
+                                    linked_film_id: result.filmId,
+                                    package_film_id: packageFilm?.id,
+                                },
+                            }
+                            : existing),
+                    },
+                }));
+            }
+            const updatedFilm = await filmsApi.films.getById(result.filmId);
+            setFilms((prev) => {
+                const without = prev.filter((film) => film.id !== result.filmId);
+                return [...without, updatedFilm];
+            });
+        } catch (err) {
+            setGenerateNotice(err instanceof Error ? err.message : 'Could not generate filming scenes.');
+        } finally {
+            setGeneratingItemId(null);
+        }
+    }, [packageId, setFilms, setFormData]);
 
     // ── Debounced auto-save (existing packages only) ─────────────────
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -368,8 +437,28 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                     ) : null}
                 </Box>
             </Box>
+            {!isOverviewMode && packageId && (
+                <Box sx={{ px: 3, pt: 2, pb: 1 }}>
+                    <Box sx={{ display: 'flex', gap: 1, mb: 1.5 }}>
+                        <Button size="small" onClick={() => setPackageScheduleView('plan')} sx={{ textTransform: 'none', color: packageScheduleView === 'plan' ? '#f8fafc' : '#94a3b8' }}>
+                            Event plan
+                        </Button>
+                        <Button size="small" onClick={() => setPackageScheduleView('designer')} sx={{ textTransform: 'none', color: packageScheduleView === 'designer' ? '#f8fafc' : '#94a3b8' }}>
+                            Catalogue designer
+                        </Button>
+                    </Box>
+                    {packageScheduleView === 'plan' && (
+                        <EventPlanSurface
+                            owner={{ type: 'package', id: packageId, brandId: safeBrandId ?? 0 }}
+                            dateStatus="template"
+                            readOnly={blueprintBacked}
+                            onChanged={() => { void reload(); }}
+                        />
+                    )}
+                </Box>
+            )}
             {/* ── Timeline section — hidden on Overview because the Overview owns the briefing layout ── */}
-            {!isOverviewMode && (
+            {!isOverviewMode && packageScheduleView === 'designer' && (
                 <Box sx={{
                     px: 3, pt: 1, pb: 1,
                     background: 'linear-gradient(to right, rgba(255,255,255,0.025) 0%, rgba(0,0,0,0.12) 35%, rgba(0,0,0,0.15) 50%, rgba(0,0,0,0.12) 65%, rgba(255,255,255,0.025) 100%)',
@@ -407,6 +496,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
             )}
 
             {/* ── Main content: activities (left) + right panel ── */}
+            {(isOverviewMode || packageScheduleView === 'designer') && (
             <Box sx={{ display: 'flex', minHeight: isOverviewMode ? 'calc(100vh - 130px)' : 'calc(100vh - 280px)' }}>
                 {/* Col 1: Activities — light bg, bleeds to sidebar, right border */}
                 {!isOverviewMode && (
@@ -546,10 +636,27 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                             />
                         )}
                         {activeEditTab === 'content' && (
+                            <>
+                            <Box sx={{ mb: 2 }}>
+                                <Typography sx={{ color: '#94a3b8', fontSize: '0.8rem', mb: 1 }}>
+                                    Films on this package. Scene structure is shown here. Editing stays in Content Builder.
+                                </Typography>
+                                <ContentOverview
+                                    films={packageFilms}
+                                    hrefFor={(film) => {
+                                        const row = packageFilms.find((item) => item.id === film.id);
+                                        const libraryId = row?.film_id;
+                                        return libraryId ? `/films/${libraryId}` : `/films/${film.id}`;
+                                    }}
+                                />
+                            </Box>
                             <ContentTabPanel
                                 items={formData.contents?.items || []} films={films}
                                 packageActivities={packageActivities}
                                 onConfigureItem={handleConfigureItem}
+                                onGenerateScenes={handleGenerateScenes}
+                                generatingItemId={generatingItemId}
+                                generateNotice={generateNotice}
                                 onSelectContentItem={handleSelectContentItem}
                                 selectedContentItemId={selectedContentItemId}
                                 onRemoveItem={handleRemoveItem}
@@ -559,6 +666,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                                 planning={planning}
                                 filmCreationProgress={filmCreationProgress}
                             />
+                            </>
                         )}
                         {activeEditTab === 'deliverables' && packageId ? (
                             <DeliverablesTabPanel
@@ -617,6 +725,18 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                                 packageDescription={formData.description}
                                 onUpdateActivity={handleUpdateActivity}
                                 onUpdateMoment={handleUpdateMoment}
+                                onCoverageSaved={(kind, id, patch) => {
+                                    setPackageActivities((prev) => prev.map((activity) => {
+                                        if (kind === 'activity' && activity.id === id) return { ...activity, ...patch };
+                                        if (kind === 'moment') {
+                                            return {
+                                                ...activity,
+                                                moments: (activity.moments || []).map((moment) => moment.id === id ? { ...moment, ...patch } : moment),
+                                            };
+                                        }
+                                        return activity;
+                                    }));
+                                }}
                                 onColorPreview={(activityId, color) => {
                                     if (activityId == null || color == null) setActivityColorOverrides({});
                                     else setActivityColorOverrides({ [activityId]: color });
@@ -626,6 +746,7 @@ export function PackageDetailScreen({ packageIdParam }: { packageIdParam: string
                     </Box>
                 )}
             </Box>
+            )}
 
             {/* ── Dialogs ── */}
             <AddItemDialog

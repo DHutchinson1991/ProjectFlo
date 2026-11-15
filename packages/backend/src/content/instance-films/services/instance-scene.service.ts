@@ -43,65 +43,61 @@ export class InstanceSceneService {
   async findAllScenes(projectFilmId: number) {
     await this.assertProjectFilmExists(projectFilmId);
 
-    return this.prisma.projectFilmScene.findMany({
+    return this.readScenes((includeMusic) => this.prisma.projectFilmScene.findMany({
       where: { project_film_id: projectFilmId },
-      include: {
-        template: true,
-        location_assignment: true,
-        moments: {
-          orderBy: { order_index: 'asc' },
-          include: {
-            recording_setup: {
-              include: { camera_assignments: { include: { track: true } } },
-            },
-            subjects: {
-              include: { project_subject: { include: { role_template: true } } },
-            },
-          },
-        },
-        beats: {
-          orderBy: { order_index: 'asc' },
-          include: { recording_setup: true },
-        },
-        recording_setup: {
-          include: { camera_assignments: { include: { track: true } } },
-        },
-        subjects: {
-          include: { project_subject: { include: { role_template: true } } },
-        },
-      },
+      include: this.sceneInclude(includeMusic),
       orderBy: { order_index: 'asc' },
-    });
+    }));
   }
 
   async findOneScene(sceneId: number) {
-    const scene = await this.prisma.projectFilmScene.findUnique({
+    const scene = await this.readScenes((includeMusic) => this.prisma.projectFilmScene.findUnique({
       where: { id: sceneId },
-      include: {
-        template: true,
-        location_assignment: true,
-        moments: {
-          orderBy: { order_index: 'asc' },
-          include: {
-            recording_setup: {
-              include: { camera_assignments: { include: { track: true } } },
-            },
-            subjects: {
-              include: { project_subject: { include: { role_template: true } } },
-            },
-          },
-        },
-        beats: {
-          orderBy: { order_index: 'asc' },
-          include: { recording_setup: true },
-        },
-        recording_setup: {
-          include: { camera_assignments: { include: { track: true } } },
-        },
-      },
-    });
+      include: this.sceneInclude(includeMusic),
+    }));
     if (!scene) throw new NotFoundException(`Instance scene ${sceneId} not found`);
     return scene;
+  }
+
+  /** Booked music is queried when the tables exist. Until Agent 3 applies that migration, the scene still loads. */
+  private sceneInclude(includeMusic: boolean) {
+    return {
+      template: true,
+      location_assignment: true,
+      moments: {
+        orderBy: { order_index: 'asc' as const },
+        include: {
+          recording_setup: {
+            include: { camera_assignments: { include: { track: true } } },
+          },
+          subjects: {
+            include: { project_subject: { include: { role_template: true } } },
+          },
+          ...(includeMusic ? { moment_music: true } : {}),
+        },
+      },
+      beats: {
+        orderBy: { order_index: 'asc' as const },
+        include: { recording_setup: true },
+      },
+      ...(includeMusic ? { scene_music: true } : {}),
+      recording_setup: {
+        include: { camera_assignments: { include: { track: true } } },
+      },
+      subjects: {
+        include: { project_subject: { include: { role_template: true } } },
+      },
+    };
+  }
+
+  private async readScenes<T>(query: (includeMusic: boolean) => Promise<T>): Promise<T> {
+    try {
+      return await query(true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/scene_music|moment_music|Unknown field|does not exist/i.test(message)) throw error;
+      return query(false);
+    }
   }
 
   async updateScene(sceneId: number, dto: UpdateInstanceSceneDto) {

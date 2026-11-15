@@ -36,6 +36,9 @@ export function createClientsApi(client: ApiClient) {
 
     delete: (id: number) =>
       client.delete<void>(`/api/clients/${id}`),
+
+    addMember: (id: number, data: { first_name: string; last_name: string; email: string; phone_number?: string }) =>
+      client.post<Client>(`/api/clients/${id}/members`, data),
   };
 }
 

@@ -1,12 +1,16 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
-import { ProjectPackageCloneService, parseGuestCountMidpoint } from '../../projects/project-package-clone.service';
+import { ProjectPackageCloneService } from '../../projects/project-package-clone.service';
+import { confirmedGuestCount, confirmedGuestCountFromResponses } from '../guest-count';
 import { buildPackageContentsSnapshot } from '../../projects/package-contents-snapshot.util';
 import { InquiryScheduleSnapshotService } from './inquiry-schedule-snapshot.service';
-import { coupleLabel, projectNameForCouple, readPartnerFromSubmissions, readVenueFromResponses } from '../../clients/couple-name';
+import { coupleLabel, projectNameForCouple, readDayWideVenueFromResponses, readPartnerFromSubmissions } from '../../clients/couple-name';
+import { AccountSelectionRequiredError } from '../../clients/account-choice';
+import { confirmedEventDate } from '../event-date';
 import { ensureClientForInquiry } from '../../clients/ensure-client';
 import { WeddingSyncService } from '../../projects/wedding-sync.service';
+import { BookingBriefService } from '../../projects/booking-brief.service';
 
 /**
  * InquiryLifecycleService
@@ -23,6 +27,7 @@ export class InquiryLifecycleService {
         private readonly packageCloneService: ProjectPackageCloneService,
         private readonly snapshotService: InquiryScheduleSnapshotService,
         private readonly weddingSync: WeddingSyncService,
+        private readonly bookingBrief: BookingBriefService,
     ) {}
 
     /**
@@ -36,12 +41,15 @@ export class InquiryLifecycleService {
 
     async convertInquiryToProject(inquiryId: number, brandId: number) {
         const result = await this.prisma.$transaction(async (prisma) => {
+            // Include archived rows so a second convert can return "already converted"
+            // instead of a false 404 after booking archives the inquiry.
             const inquiry = await prisma.inquiries.findFirst({
-                where: { id: inquiryId, archived_at: null, contact: { brand_id: brandId } },
+                where: { id: inquiryId, contact: { brand_id: brandId } },
                 include: { contact: true },
             });
             if (!inquiry) throw new NotFoundException(`Inquiry with ID ${inquiryId} not found.`);
             if (inquiry.status === 'Booked') throw new BadRequestException('This inquiry has already been converted.');
+            if (inquiry.archived_at) throw new NotFoundException(`Inquiry with ID ${inquiryId} not found.`);
             if (inquiry.status === 'Closed_Lost') throw new BadRequestException('A cancelled inquiry cannot be converted.');
             if (!inquiry.selected_package_id && !inquiry.source_package_id) {
                 throw new BadRequestException('Select a package before converting this inquiry to a project.');
@@ -68,13 +76,27 @@ export class InquiryLifecycleService {
             });
             const partnerName = readPartnerFromSubmissions(submissions);
             const venue = submissions
-                .map((submission) => readVenueFromResponses(submission.responses))
+                .map((submission) => readDayWideVenueFromResponses(submission.responses))
                 .find((candidate) => candidate.name) ?? { name: null, address: null };
 
-            const client = await ensureClientForInquiry(prisma, {
-                contactId: inquiry.contact_id,
-                inquiryId: inquiry.id,
-            });
+            const confirmedDate = confirmedEventDate(inquiry);
+            if (!confirmedDate) {
+                throw new BadRequestException('An exact event date is required before this inquiry can be booked.');
+            }
+
+            let client: { id: number };
+            try {
+                client = await ensureClientForInquiry(prisma, {
+                    contactId: inquiry.contact_id,
+                    inquiryId: inquiry.id,
+                    brandId,
+                });
+            } catch (error) {
+                if (error instanceof AccountSelectionRequiredError) {
+                    throw new BadRequestException(error.message);
+                }
+                throw error;
+            }
 
             const packageIdForSnapshot = inquiry.source_package_id ?? inquiry.selected_package_id ?? null;
             let packageContentsSnapshot: Prisma.InputJsonValue | undefined =
@@ -89,6 +111,7 @@ export class InquiryLifecycleService {
                         contents: true,
                         source_day_blueprint_id: true,
                         source_day_blueprint_version_id: true,
+                        payment_schedule_template_id: true,
                         source_day_blueprint: { select: { id: true, key: true, display_name: true } },
                         source_day_blueprint_version: { select: { id: true, version_number: true } },
                     },
@@ -98,6 +121,9 @@ export class InquiryLifecycleService {
                 }
             }
 
+            const confirmedHeadcount = submissions.reduce<number | null>((latest, submission) => {
+                return confirmedGuestCountFromResponses(submission.responses) ?? latest;
+            }, confirmedGuestCount(inquiry.guest_count));
             const project = await prisma.projects.create({
                 data: {
                     client_id: client.id, brand_id: brandId,
@@ -105,13 +131,13 @@ export class InquiryLifecycleService {
                     contact_id: inquiry.contact_id,
                     event_category: inquiry.event_category ?? null,
                     project_name: this._buildProjectName(inquiry.contact.first_name, inquiry.contact.last_name, inquiry.event_category, partnerName),
-                    wedding_date: inquiry.wedding_date || new Date(),
+                    wedding_date: confirmedDate,
                     booking_date: new Date(), phase: 'Booking',
                     status: 'Active',
                     source_package_id: inquiry.source_package_id ?? inquiry.selected_package_id ?? null,
                     package_contents_snapshot: packageContentsSnapshot,
                     notes: inquiry.notes,
-                    guest_count: inquiry.guest_count,
+                    guest_count: confirmedHeadcount ? String(confirmedHeadcount) : null,
                     portal_token: inquiry.portal_token,
                 },
             });
@@ -123,14 +149,14 @@ export class InquiryLifecycleService {
                 this.logger.log(`Transferred schedule ownership from inquiry ${inquiryId} → project ${project.id}`);
             } else if (inquiry.selected_package_id) {
                 try {
-                    const guestCount = parseGuestCountMidpoint(inquiry.guest_count) ?? undefined;
+                    const guestCount = confirmedHeadcount ?? undefined;
                     const result = await this.packageCloneService.clonePackageToProject(
                         project.id,
                         inquiry.selected_package_id,
                         prisma,
                         {
                             ...(guestCount ? { guestCount } : {}),
-                            eventDate: inquiry.wedding_date,
+                            eventDate: confirmedDate,
                             venueName: venue.name,
                             venueAddress: venue.address,
                         },
@@ -141,6 +167,8 @@ export class InquiryLifecycleService {
                     throw error;
                 }
             }
+
+            await this.bookingBrief.preserve(prisma, project.id);
 
             // Transfer all financial and workflow records to the project
             await prisma.proposals.updateMany({ where: { inquiry_id: inquiryId }, data: { project_id: project.id } });
@@ -161,15 +189,20 @@ export class InquiryLifecycleService {
                 data: { status: 'Accepted' },
             });
             await prisma.invoices.updateMany({
-                where: { inquiry_id: inquiryId, status: 'Draft' },
-                data: { project_id: project.id, status: 'Sent' },
-            });
-            await prisma.invoices.updateMany({
-                where: { inquiry_id: inquiryId, status: { not: 'Draft' } },
+                where: { inquiry_id: inquiryId },
                 data: { project_id: project.id },
             });
             await prisma.contracts.updateMany({ where: { inquiry_id: inquiryId }, data: { project_id: project.id } });
 
+            // The inquiry checklist is finished once the wedding is booked. Keep the rows.
+            await prisma.inquiry_tasks.updateMany({
+                where: {
+                    inquiry_id: inquiryId,
+                    phase: 'Inquiry',
+                    status: { notIn: ['Completed', 'Archived'] },
+                },
+                data: { status: 'Archived' },
+            });
             // Link inquiry tasks to the project so they remain accessible
             await prisma.inquiry_tasks.updateMany({ where: { inquiry_id: inquiryId }, data: { project_id: project.id } });
 

@@ -8,7 +8,7 @@ import { C, glassSx } from '../constants/wizard-config';
 import { chipBounce, selectPulse } from '../constants/animations';
 import { MILESTONE_COLORS, timingLabel, rulePercent } from '../mappers/payment-terms';
 import { formatCurrency } from '@projectflo/shared';
-import { roundMoney } from '@/shared/utils/pricing';
+import { previewScheduleAmounts } from '@/features/finance/shared/payment-schedule-amounts';
 
 interface Props {
     template: PaymentScheduleTemplate;
@@ -23,11 +23,17 @@ export function PaymentScheduleCard({ template, selected, totalPrice, currency, 
     const sorted = template.rules.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
     const barTotal = sorted.reduce((s, r) => s + (rulePercent(r) || 1), 0) || 1;
 
+    const allocated = totalPrice && totalPrice > 0
+        ? previewScheduleAmounts(totalPrice, sorted)
+        : null;
     const rows = sorted.map((rule, i) => {
         const pct = rulePercent(rule);
+        const allocatedAmount = allocated ? allocated[i] : null;
         return {
             rule, pct,
-            amount: totalPrice && pct > 0 ? roundMoney((pct / 100) * totalPrice) : null,
+            amount: allocatedAmount != null && (pct > 0 || rule.amount_type !== 'PERCENT')
+                ? allocatedAmount
+                : null,
             color: MILESTONE_COLORS[i % MILESTONE_COLORS.length],
             timing: timingLabel(rule),
         };

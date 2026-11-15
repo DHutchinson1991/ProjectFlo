@@ -4,22 +4,20 @@ import React from 'react';
 import { Box, Typography, Chip, Tooltip } from '@mui/material';
 import {
     TrendingUp,
-    LocalFireDepartment,
     TravelExplore,
     Schedule,
     CalendarToday,
     AutoAwesome,
     WarningAmber,
 } from '@mui/icons-material';
-import { formatCurrency } from '@/shared/utils/formatUtils';
+import { formatCurrency } from '@projectflo/shared';
 import type { MetricsPillsProps } from './types';
 
 export default function MetricsPills({
     inquiry,
     inquiryWizardSubmission,
-    conversionData,
-    dealValue,
-    currencyCode,
+    headline,
+    stage,
     validityDays,
 }: MetricsPillsProps) {
     /* ---- inquiry period ---- */
@@ -129,9 +127,9 @@ export default function MetricsPills({
             }}>
                 <TrendingUp sx={{ fontSize: 14, color: '#f59e0b' }} />
                 <Box>
-                    <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Value</Typography>
+                    <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>{headline.label}</Typography>
                     <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: '#f59e0b', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
-                        {dealValue > 0 ? formatCurrency(dealValue, currencyCode) : '\u2014'}
+                        {headline.amount != null ? formatCurrency(headline.amount, headline.currency) : '\u2014'}
                     </Typography>
                 </Box>
             </Box>
@@ -201,33 +199,21 @@ export default function MetricsPills({
                 );
             })()}
 
-            {/* Deal Health pill */}
-            <Box sx={{
-                display: 'flex', alignItems: 'center', gap: 0.75,
-                px: 1.5, py: 0.75, borderRadius: 2, height: 44,
-                bgcolor: `${conversionData.color}0A`,
-                border: `1px solid ${conversionData.color}1A`,
-            }}>
-                <LocalFireDepartment sx={{ fontSize: 14, color: conversionData.color }} />
-                <Box>
-                    <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Health</Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: conversionData.color, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
-                            {conversionData.score}%
+            <Tooltip title={stage.detail} arrow placement="bottom">
+                <Box sx={{
+                    display: 'flex', alignItems: 'center', gap: 0.75,
+                    px: 1.5, py: 0.75, borderRadius: 2, height: 44,
+                    bgcolor: 'rgba(16,185,129,0.06)',
+                    border: '1px solid rgba(16,185,129,0.16)',
+                }}>
+                    <Box>
+                        <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Stage</Typography>
+                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: '#6ee7b7', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                            {stage.label}
                         </Typography>
-                        <Chip
-                            label={conversionData.label}
-                            size="small"
-                            sx={{
-                                height: 16, fontSize: '0.5rem', fontWeight: 800,
-                                bgcolor: `${conversionData.color}15`, color: conversionData.color,
-                                border: `1px solid ${conversionData.color}20`,
-                                '& .MuiChip-label': { px: 0.75 },
-                            }}
-                        />
                     </Box>
                 </Box>
-            </Box>
+            </Tooltip>
         </>
     );
 }

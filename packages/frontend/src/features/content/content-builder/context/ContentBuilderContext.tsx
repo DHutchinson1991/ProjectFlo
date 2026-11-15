@@ -355,17 +355,19 @@ export const ContentBuilderProvider: React.FC<ContentBuilderProviderProps> = ({
     if (!scene) return null;
     const originalScene = (scene as any).original_scene || scene;
     const moments = originalScene.moments || [];
-    if (moments.length === 0) return null;
+    const beats = originalScene.beats || [];
+    const rows = moments.length > 0 ? moments : beats;
+    if (rows.length === 0) return null;
     const relativeTime = playbackControls.playbackState.currentTime - (scene.start_time || 0);
     let cumulativeTime = 0;
-    for (const m of moments) {
+    for (const m of rows) {
       const momentDuration = m.duration || m.duration_seconds || 0;
       if (relativeTime >= cumulativeTime && relativeTime < cumulativeTime + momentDuration) {
         return m;
       }
       cumulativeTime += momentDuration;
     }
-    return moments[moments.length - 1];
+    return rows[rows.length - 1];
   }, [currentSceneHook.currentScene, playbackControls.playbackState.currentTime]);
   
   const dragDrop = useTimelineDragDrop({

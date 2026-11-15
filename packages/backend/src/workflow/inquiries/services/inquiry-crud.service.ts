@@ -1,4 +1,4 @@
-﻿import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
+﻿import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { $Enums } from '@prisma/client';
@@ -6,7 +6,9 @@ import { CreateInquiryDto, UpdateInquiryDto } from '../dto/inquiries.dto';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { InquiryPackageService } from './inquiry-package.service';
 import { WeddingSyncService } from '../../projects/wedding-sync.service';
-import { ensureClientForInquiry } from '../../clients/ensure-client';
+import { AccountBrandMismatchError, AccountNotAvailableError, AccountSelectionRequiredError } from '../../clients/account-choice';
+import { EventDateRejectedError, resolveInquiryEventDate } from '../event-date';
+import { ensureClientForInquiry, previewAccountChoice } from '../../clients/ensure-client';
 
 /**
  * InquiryCrudService
@@ -24,19 +26,74 @@ export class InquiryCrudService {
         private readonly weddingSync: WeddingSyncService,
     ) {}
 
-    async create(createInquiryDto: CreateInquiryDto, brandId: number) {
+    async create(
+        createInquiryDto: CreateInquiryDto,
+        brandId: number,
+        options?: { attachAccount?: boolean; reuseContact?: boolean; clientId?: number },
+    ) {
         const { first_name, last_name, email, phone_number, ...inquiryData } = createInquiryDto;
 
-        const contact = await this.prisma.contacts.upsert({
+        const existingContact = await this.prisma.contacts.findUnique({
             where: { email },
-            update: { first_name, last_name, phone_number, brand_id: brandId },
-            create: { first_name, last_name, email, phone_number, type: $Enums.contacts_type.Client_Lead, brand_id: brandId },
+            select: { id: true, brand_id: true },
         });
+        if (existingContact?.brand_id != null && existingContact.brand_id !== brandId) {
+            throw new ConflictException({
+                message: 'This contact belongs to another brand.',
+                code: 'ACCOUNT_BRAND_MISMATCH',
+            });
+        }
+
+        const contact = options?.reuseContact && existingContact
+            ? existingContact
+            : await this.prisma.contacts.upsert({
+                where: { email },
+                update: {
+                    first_name,
+                    last_name,
+                    phone_number,
+                    ...(existingContact?.brand_id == null ? { brand_id: brandId } : {}),
+                },
+                create: { first_name, last_name, email, phone_number, type: $Enums.contacts_type.Client_Lead, brand_id: brandId },
+            });
+
+        if (options?.attachAccount !== false) {
+            try {
+                await previewAccountChoice(this.prisma, { contactId: contact.id, brandId, clientId: options?.clientId });
+            } catch (err) {
+                if (err instanceof AccountSelectionRequiredError || err instanceof AccountBrandMismatchError || err instanceof AccountNotAvailableError) {
+                    throw new ConflictException({
+                        message: err.message,
+                        code: err.code,
+                        ...('accounts' in err ? { accounts: err.accounts } : {}),
+                    });
+                }
+                throw err;
+            }
+        }
+
+        let eventDate;
+        try {
+            eventDate = resolveInquiryEventDate({
+                dateState: inquiryData.date_state,
+                exactDate: inquiryData.wedding_date,
+                timeframe: inquiryData.event_timeframe,
+                source: inquiryData.allow_historical_date === false ? 'public' : 'studio',
+                allowHistorical: inquiryData.allow_historical_date !== false,
+            });
+        } catch (error) {
+            if (error instanceof EventDateRejectedError) {
+                throw new BadRequestException({ message: error.message, code: error.code });
+            }
+            throw error;
+        }
 
         const inquiry = await this.prisma.inquiries.create({
             data: {
                 contact_id: contact.id,
-                wedding_date: new Date(inquiryData.wedding_date),
+                wedding_date: eventDate.wedding_date ? new Date(eventDate.wedding_date) : null,
+                date_state: eventDate.date_state,
+                event_timeframe: eventDate.event_timeframe,
                 status: inquiryData.status,
                 notes: inquiryData.notes,
                 guest_count: inquiryData.guest_count,
@@ -50,10 +107,22 @@ export class InquiryCrudService {
             include: { contact: { select: { first_name: true, last_name: true, email: true, phone_number: true } } },
         });
 
-        try {
-            await ensureClientForInquiry(this.prisma, { contactId: contact.id, inquiryId: inquiry.id });
-        } catch (err) {
+        if (options?.attachAccount !== false) {
+            try {
+                await ensureClientForInquiry(this.prisma, { contactId: contact.id, inquiryId: inquiry.id, brandId, clientId: options?.clientId });
+            } catch (err) {
+            if (err instanceof AccountSelectionRequiredError) {
+                throw new ConflictException({
+                    message: err.message,
+                    code: err.code,
+                    accounts: err.accounts,
+                });
+            }
+            if (err instanceof AccountBrandMismatchError || err instanceof AccountNotAvailableError) {
+                throw new ConflictException({ message: err.message, code: err.code });
+            }
             this.logger.warn(`Failed to ensure customer for inquiry ${inquiry.id}: ${err}`);
+            }
         }
 
         try {
@@ -100,6 +169,16 @@ export class InquiryCrudService {
 
         const packageChanging = inquiryData.selected_package_id !== undefined && inquiryData.selected_package_id !== existingInquiry.selected_package_id;
 
+        if (packageChanging && inquiryData.selected_package_id != null) {
+            const pkg = await this.prisma.service_packages.findFirst({
+                where: { id: inquiryData.selected_package_id, brand_id: brandId },
+                select: { id: true },
+            });
+            if (!pkg) {
+                throw new NotFoundException(`Package with ID ${inquiryData.selected_package_id} not found`);
+            }
+        }
+
         if (first_name || last_name || email || phone_number) {
             if (email && email !== existingInquiry.contact.email) {
                 const duplicate = await this.prisma.contacts.findUnique({ where: { email }, select: { id: true } });
@@ -116,7 +195,12 @@ export class InquiryCrudService {
         const updatedInquiry = await this.prisma.inquiries.update({
             where: { id },
             data: {
-                ...(inquiryData.wedding_date && { wedding_date: new Date(inquiryData.wedding_date) }),
+                ...(inquiryData.date_state === 'Approximate' || inquiryData.date_state === 'Unknown'
+                    ? { wedding_date: null, date_state: inquiryData.date_state }
+                    : inquiryData.wedding_date
+                        ? { wedding_date: new Date(inquiryData.wedding_date), date_state: 'Exact' as const }
+                        : {}),
+                ...(inquiryData.event_timeframe !== undefined && { event_timeframe: inquiryData.event_timeframe }),
                 ...(inquiryData.status && { status: inquiryData.status }),
                 ...(inquiryData.notes !== undefined && { notes: inquiryData.notes }),
                 ...(inquiryData.lead_source !== undefined && { lead_source: inquiryData.lead_source }),

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { IndoorOutdoor, NaturalLight } from '@prisma/client';
 import { PrismaService } from '../../../../platform/prisma/prisma.service';
 import { CreateLocationDto, UpdateLocationDto, VenuesQueryDto } from '../../dto';
+import { readLocks } from '../../venue-research/venue-identity';
 
 interface CreateSpaceDto {
     name: string;
@@ -115,11 +116,42 @@ export class VenuesService {
             throw new NotFoundException(`Venue with ID ${id} not found`);
         }
 
+        const locks = readLocks(existingVenue.field_locks);
+        if (updateLocationDto.name != null && updateLocationDto.name !== existingVenue.name) locks.name = true;
+        if (updateLocationDto.address_line1 != null && updateLocationDto.address_line1 !== existingVenue.address_line1) locks.address = true;
+        if (updateLocationDto.postal_code != null && updateLocationDto.postal_code !== existingVenue.postal_code) locks.address = true;
+        if ((updateLocationDto.lat != null && updateLocationDto.lat !== existingVenue.lat) || (updateLocationDto.lng != null && updateLocationDto.lng !== existingVenue.lng)) {
+            locks.coordinates = true;
+        }
+        if (updateLocationDto.website != null && updateLocationDto.website !== existingVenue.website) locks.website = true;
+        if (updateLocationDto.sourced_description != null && updateLocationDto.sourced_description !== existingVenue.sourced_description) locks.description = true;
+        if (updateLocationDto.notes != null && updateLocationDto.notes !== existingVenue.notes) locks.notes = true;
+
         return this.prisma.locationsLibrary.update({
             where: { id },
             data: {
                 ...updateLocationDto,
+                field_locks: locks,
                 updated_at: new Date(),
+            },
+            include: this.venueInclude,
+        });
+    }
+
+    async saveStudioPhoto(id: number, file: { filename: string }, author: string) {
+        const existingVenue = await this.prisma.locationsLibrary.findFirst({ where: { id, is_active: true } });
+        if (!existingVenue) throw new NotFoundException(`Venue with ID ${id} not found`);
+        const locks = readLocks(existingVenue.field_locks);
+        locks.photo = true;
+        return this.prisma.locationsLibrary.update({
+            where: { id },
+            data: {
+                photo_url: `/uploads/location-photos/${file.filename}`,
+                photo_author: author.trim() || 'Studio',
+                photo_license: 'Studio-owned. The studio confirmed permission to use this photograph.',
+                photo_source_url: null,
+                photo_provenance: 'studio',
+                field_locks: locks,
             },
             include: this.venueInclude,
         });

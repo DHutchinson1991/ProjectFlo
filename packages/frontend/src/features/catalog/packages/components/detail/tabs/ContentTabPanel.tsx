@@ -13,6 +13,9 @@ export interface ContentTabPanelProps {
     films: FilmData[];
     packageActivities: PackageActivityRecord[];
     onConfigureItem: (item: ServicePackageItem) => void;
+    onGenerateScenes?: (item: ServicePackageItem) => void;
+    generatingItemId?: string | null;
+    generateNotice?: string | null;
     onSelectContentItem?: (item: ServicePackageItem, index: number) => void;
     selectedContentItemId?: string | null;
     onRemoveItem: (index: number) => void;
@@ -26,7 +29,7 @@ export interface ContentTabPanelProps {
 
 export function ContentTabPanel({
     items, films, packageActivities,
-    onConfigureItem, onSelectContentItem, selectedContentItemId,
+    onConfigureItem, onGenerateScenes, generatingItemId, generateNotice, onSelectContentItem, selectedContentItemId,
     onRemoveItem, onAddFilm, onAddService, cardSx,
     buildingFilmIds,
     planning,
@@ -38,6 +41,9 @@ export function ContentTabPanel({
                 items={items} films={films}
                 packageActivities={packageActivities}
                 onConfigureItem={onConfigureItem}
+                onGenerateScenes={onGenerateScenes}
+                generatingItemId={generatingItemId}
+                generateNotice={generateNotice}
                 onSelectContentItem={onSelectContentItem}
                 selectedContentItemId={selectedContentItemId}
                 onRemoveItem={onRemoveItem}

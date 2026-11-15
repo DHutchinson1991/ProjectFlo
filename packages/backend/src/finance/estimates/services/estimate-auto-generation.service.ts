@@ -18,6 +18,7 @@ export class EstimateAutoGenerationService {
       equipmentCost: price.summary.equipmentCost,
       taskCost: price.summary.taskCost,
       deliverables: price.deliverables.items,
+      packageName: price.packageName,
     }).map((line) => ({
       description: line.description,
       category: line.description,

@@ -18,6 +18,7 @@ import { useContentBuilder } from '../../context/ContentBuilderContext';
 import { useFilmSchedule } from '../../hooks/data';
 import { useBrand } from '@/features/platform/brand';
 import { scenesApi } from '@/features/content/scenes/api';
+import { useOptionalFilmApi } from '@/features/content/films/components/FilmApiContext';
 import { useSpaceSlotsByActivity, spaceSlotKeys } from '@/features/workflow/locations/hooks/useSpaceSlotSpatial';
 import { useGenerateSceneBlocking } from '@/features/ai/blocking/hooks/useGenerateSceneBlocking';
 import { capSubjectIds, editorialSubjectCapLabel } from '@projectflo/shared';
@@ -49,6 +50,7 @@ export const ScenePanel: React.FC = () => {
     setScenes, instanceOwnerType, instanceOwnerId, readOnly,
     setAiBlockingPending, aiBlockingPending, sceneBlockingProgress, setSceneBlockingProgress,
   } = useContentBuilder();
+  const filmApi = useOptionalFilmApi();
 
   const sceneMoments = React.useMemo(() => getMomentsFromScene(currentScene), [currentScene]);
   const filmSceneId = React.useMemo(() => getFilmSceneId(currentScene), [currentScene]);
@@ -203,9 +205,13 @@ export const ScenePanel: React.FC = () => {
   const persistToAllMoments = React.useCallback(async (payload: RecordingSetupPayload) => {
     const momentIds = sceneMoments.map((m) => m.id).filter(Boolean);
     await Promise.all(
-      momentIds.map((momentId) => scenesApi.moments.upsertRecordingSetup(momentId, payload)),
+      momentIds.map((momentId) => (
+        filmApi
+          ? filmApi.moments.upsertRecordingSetup(momentId, payload)
+          : scenesApi.moments.upsertRecordingSetup(momentId, payload)
+      )),
     );
-  }, [sceneMoments]);
+  }, [filmApi, sceneMoments]);
 
   const debouncedSaveAll = React.useCallback((payload: RecordingSetupPayload) => {
     updateAllMomentsLocally(payload);

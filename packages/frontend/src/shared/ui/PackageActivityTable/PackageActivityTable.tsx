@@ -54,6 +54,8 @@ export interface PackageActivityTableActivity {
   durationLabel: string;
   metrics?: Record<string, React.ReactNode>;
   moments?: PackageActivityTableMoment[];
+  sectionId?: number | null;
+  sectionHeading?: string | null;
 }
 
 export interface PackageActivityTableProps {
@@ -78,6 +80,9 @@ export interface PackageActivityTableProps {
   onDeleteMoment?: (activityId: number, momentId: number) => void | Promise<void>;
   /** Horizontal drag on a persisted moment's duration cell commits new `duration_seconds`. */
   onCommitMomentDuration?: (activityId: number, momentId: number, durationSeconds: number) => void | Promise<void>;
+  sections?: Array<{ id: number; name: string }>;
+  onMoveActivity?: (activityId: number, sectionId: number | null) => void | Promise<void>;
+  onRemoveSection?: (sectionId: number) => void | Promise<void>;
 }
 
 function hasMetricValue(value: React.ReactNode) {
@@ -207,6 +212,9 @@ export function PackageActivityTable({
   onAddMoment,
   onDeleteMoment,
   onCommitMomentDuration,
+  sections,
+  onMoveActivity,
+  onRemoveSection,
 }: PackageActivityTableProps) {
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [addingActivity, setAddingActivity] = useState(false);
@@ -374,9 +382,33 @@ export function PackageActivityTable({
             {activities.map((activity) => {
               const isExpanded = expandedIds.has(activity.id);
               const moments = activity.moments ?? [];
+              const columnCount = metricColumns.length + 3;
 
               return (
                 <React.Fragment key={activity.id}>
+                  {activity.sectionHeading && (
+                    <TableRow>
+                      <TableCell colSpan={columnCount} sx={{ py: 0.75, px: 1.25, bgcolor: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                          <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94a3b8' }}>
+                            {activity.sectionHeading}
+                          </Typography>
+                          {activity.sectionId != null && onRemoveSection && (
+                            <Button
+                              size="small"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void onRemoveSection(activity.sectionId as number);
+                              }}
+                              sx={{ minWidth: 0, px: 0.75, py: 0, fontSize: '0.65rem', color: '#94a3b8' }}
+                            >
+                              Remove heading
+                            </Button>
+                          )}
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  )}
                   <TableRow
                     onClick={() => onSelectActivity?.(activity.id)}
                     sx={{
@@ -406,6 +438,23 @@ export function PackageActivityTable({
                         <Typography sx={{ fontSize: '0.8rem', fontWeight: 500, color: '#e2e8f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {activity.name}
                         </Typography>
+                        {onMoveActivity && sections && (
+                          <Box
+                            component="select"
+                            value={activity.sectionId ?? ''}
+                            onClick={(event: React.MouseEvent) => event.stopPropagation()}
+                            onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                              const next = event.target.value === '' ? null : Number(event.target.value);
+                              void onMoveActivity(activity.id, next);
+                            }}
+                            sx={{ ml: 'auto', maxWidth: 120, fontSize: '0.65rem', color: '#94a3b8', bgcolor: 'transparent', border: '1px solid rgba(148,163,184,0.25)', borderRadius: 0.5 }}
+                          >
+                            <option value="">No section</option>
+                            {sections.map((section) => (
+                              <option key={section.id} value={section.id}>{section.name}</option>
+                            ))}
+                          </Box>
+                        )}
                       </Box>
                     </TableCell>
 

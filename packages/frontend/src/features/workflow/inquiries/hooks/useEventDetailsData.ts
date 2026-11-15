@@ -192,7 +192,7 @@ export function useEventDetailsData(
     const venueCoordsQuery = useQuery({
         queryKey: ['workflow', 'inquiries', inquiry.id, 'venue-geocode', venueAddressText],
         queryFn: () => geocodeAddress(venueAddressText!),
-        enabled: inquiry.venue_lat == null && inquiry.venue_lng == null && Boolean(venueAddressText),
+        enabled: false,
         staleTime: 1000 * 60 * 30,
     });
 
@@ -201,7 +201,7 @@ export function useEventDetailsData(
     const brandCoordsQuery = useQuery({
         queryKey: ['workflow', 'brand', currentBrand?.id ?? 'missing', 'geocode', brandAddress],
         queryFn: () => geocodeAddress(brandAddress!),
-        enabled: Boolean(currentBrand?.id) && Boolean(brandAddress),
+        enabled: false,
         staleTime: 1000 * 60 * 30,
     });
 

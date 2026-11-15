@@ -38,12 +38,30 @@ export interface Client {
     invoices?: ClientInvoice[];
     latest_project?: ClientProject | null;
     inquiry?: Inquiry | null;
+    display_name?: string | null;
+    account_type?: string;
+    memberships?: Array<{
+        id: number;
+        is_primary: boolean;
+        account_role: string;
+        email_updates: boolean;
+        contact: {
+            id: number;
+            first_name?: string | null;
+            last_name?: string | null;
+            email: string;
+            phone_number?: string | null;
+        };
+    }>;
 }
 
 export interface ClientListItem {
     id: number;
     contact: Contact;
     contact_id: number;
+    display_name?: string | null;
+    account_type?: string;
+    member_count?: number;
     partner_name?: string | null;
     couple_name?: string | null;
     inquiry_id?: number | null;

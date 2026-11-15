@@ -134,6 +134,7 @@ type BeatInput = {
   source_activity_id: number | null;
   source_moment_id: number | null;
   source_scene_id: number | null;
+  notes?: string | null;
   recording_setup?: {
     id: number;
     camera_track_ids: number[];
@@ -398,6 +399,7 @@ export class FilmMapper {
       source_activity_id: beat.source_activity_id ?? null,
       source_moment_id: beat.source_moment_id ?? null,
       source_scene_id: beat.source_scene_id ?? null,
+      notes: beat.notes ?? null,
       recording_setup: beat.recording_setup
         ? {
             id: beat.recording_setup.id,

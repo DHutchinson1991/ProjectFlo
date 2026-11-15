@@ -4,6 +4,7 @@ import { filmsApi } from "@/features/content/films/api";
 import { momentsApi } from "@/features/content/moments/api";
 import { beatsApi } from "@/features/content/beats/api";
 import { scheduleApi } from "@/features/workflow/scheduling/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 import { SceneType } from "@/features/content/scenes/types";
 import { MediaType } from "@/features/content/content-builder/types/timeline";
 import { usePackageActivities } from "./usePackageActivities";
@@ -79,6 +80,7 @@ export function useCreateSceneForm({
     onSceneSelect,
     onClose,
 }: UseCreateSceneFormOptions) {
+    const filmApi = useOptionalFilmApi();
     const [formData, setFormData] = useState({
         name: "",
         description: "",
@@ -297,12 +299,19 @@ export function useCreateSceneForm({
             setLoading(true);
 
             const sceneDuration = isMomentsScene ? totalMomentsDuration : totalBeatsDuration;
-            const newScene = await filmsApi.localScenes.create(filmId, {
-                name: formData.name,
-                shot_count: null,
-                duration_seconds: sceneDuration,
-                mode: sceneMode,
-            });
+            const newScene = (filmApi
+                ? await filmApi.scenes.create({
+                    film_id: filmId,
+                    name: formData.name,
+                    duration_seconds: sceneDuration,
+                    mode: sceneMode,
+                })
+                : await filmsApi.localScenes.create(filmId, {
+                    name: formData.name,
+                    shot_count: null,
+                    duration_seconds: sceneDuration,
+                    mode: sceneMode,
+                })) as { id: number };
 
             const enhancedScene = {
                 ...newScene,
@@ -331,7 +340,18 @@ export function useCreateSceneForm({
                     const moment = moments[i];
                     try {
                         createdMoments.push(
-                            await momentsApi.create(newScene.id, { name: moment.name, duration: moment.duration, order_index: i }),
+                            filmApi
+                                ? await filmApi.moments.create({
+                                    film_scene_id: newScene.id,
+                                    name: moment.name,
+                                    duration: moment.duration,
+                                    order_index: i,
+                                })
+                                : await momentsApi.create(newScene.id, {
+                                    name: moment.name,
+                                    duration: moment.duration,
+                                    order_index: i,
+                                }),
                         );
                     } catch (err) {
                         console.error(`Failed to create moment "${moment.name}":`, err);
@@ -345,7 +365,19 @@ export function useCreateSceneForm({
                     const beat = beats[i];
                     try {
                         createdBeats.push(
-                            await beatsApi.create(newScene.id, { name: beat.name, duration_seconds: beat.duration_seconds, order_index: i, shot_count: beat.shot_count }),
+                            filmApi
+                                ? await filmApi.beats.create(newScene.id, {
+                                    name: beat.name,
+                                    duration_seconds: beat.duration_seconds,
+                                    order_index: i,
+                                    shot_count: beat.shot_count,
+                                })
+                                : await beatsApi.create(newScene.id, {
+                                    name: beat.name,
+                                    duration_seconds: beat.duration_seconds,
+                                    order_index: i,
+                                    shot_count: beat.shot_count,
+                                }),
                         );
                     } catch (err) {
                         console.error(`Failed to create beat "${beat.name}":`, err);

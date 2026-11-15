@@ -46,6 +46,8 @@ export function createPaymentSchedulesApi(client: ApiClient) {
             client.post<EstimatePaymentMilestone[]>(`/api/estimates/${estimateId}/apply-schedule`, data),
         updateMilestoneStatus: (milestoneId: number, status: string) =>
             client.patch<EstimatePaymentMilestone>(`/api/estimates/milestones/${milestoneId}/status`, { status }),
+        agreeDueDate: (milestoneId: number, dueDate: string) =>
+            client.patch<EstimatePaymentMilestone>(`/api/estimates/milestones/${milestoneId}/due-date`, { due_date: dueDate }),
         getQuoteMilestones: (quoteId: number) =>
             client.get<QuotePaymentMilestone[]>(`/api/quotes/${quoteId}/milestones`),
         applyToQuote: (quoteId: number, data: ApplyScheduleToQuoteData) =>

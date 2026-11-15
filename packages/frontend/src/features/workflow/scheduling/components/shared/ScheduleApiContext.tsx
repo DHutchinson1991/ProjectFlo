@@ -27,6 +27,13 @@ export interface ScheduleApi {
   /** The owning entity ID (packageId / projectId / inquiryId) */
   readonly ownerId: number;
 
+  sections: {
+    list(dayId: number): Promise<Array<{ id: number; name: string; order_index: number; color?: string | null }>>;
+    create(dayId: number, data: { name: string; color?: string; order_index?: number }): Promise<{ id: number; name: string; order_index: number }>;
+    update(sectionId: number, data: { name?: string; order_index?: number; color?: string | null }): Promise<unknown>;
+    remove(sectionId: number): Promise<{ id: number; activitiesRetained: number }>;
+  };
+
   // ─── Activities ────────────────────────────────────────────────────
   activities: {
     getAll(): Promise<any[]>;
@@ -158,6 +165,13 @@ export function createPackageScheduleApi(packageId: number, brandId: number): Sc
     mode: 'package',
     ownerId: packageId,
 
+    sections: {
+      list: (dayId) => scheduleApi.packageSections.list(packageId, dayId),
+      create: (dayId, data) => scheduleApi.packageSections.create(packageId, dayId, data),
+      update: (sectionId, data) => scheduleApi.packageSections.update(sectionId, data),
+      remove: (sectionId) => scheduleApi.packageSections.remove(sectionId),
+    },
+
     activities: {
       getAll: () => scheduleApi.packageActivities.getAll(packageId),
       getByDay: (dayId) => {
@@ -288,6 +302,13 @@ export function createProjectScheduleApi(projectId: number): ScheduleApi {
     mode: 'project',
     ownerId: projectId,
 
+    sections: {
+      list: (dayId) => scheduleApi.projectSections.list(projectId, dayId),
+      create: (dayId, data) => scheduleApi.projectSections.create(projectId, dayId, data),
+      update: (sectionId, data) => scheduleApi.projectSections.update(sectionId, data),
+      remove: (sectionId) => scheduleApi.projectSections.remove(sectionId),
+    },
+
     activities: {
       getAll: () => scheduleApi.projectAllActivities.getAll(projectId),
       getByDay: (dayId) => scheduleApi.projectActivities.getByDay(projectId, dayId),
@@ -406,6 +427,13 @@ export function createInquiryScheduleApi(inquiryId: number): ScheduleApi {
   return {
     mode: 'inquiry',
     ownerId: inquiryId,
+
+    sections: {
+      list: (dayId) => scheduleApi.inquirySections.list(inquiryId, dayId),
+      create: (dayId, data) => scheduleApi.inquirySections.create(inquiryId, dayId, data),
+      update: (sectionId, data) => scheduleApi.inquirySections.update(sectionId, data),
+      remove: (sectionId) => scheduleApi.inquirySections.remove(sectionId),
+    },
 
     activities: {
       getAll: () => scheduleApi.inquiryActivities.getAll(inquiryId),

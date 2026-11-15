@@ -136,8 +136,11 @@ export class FilmsController {
   }
 
   @Post(":id/tracks/generate")
-  generateTracks(@Param("id", ParseIntPipe) id: number, @Body(new ValidationPipe({ transform: true })) body?: { overwrite?: boolean }) {
-    return this.filmsService.generateTracks(id);
+  generateTracks(
+    @Param("id", ParseIntPipe) id: number,
+    @Body(new ValidationPipe({ transform: true })) body?: { overwrite?: boolean },
+  ) {
+    return this.filmsService.generateTracks(id, { overwrite: body?.overwrite === true });
   }
 
   @Patch(":id/tracks/:trackId")

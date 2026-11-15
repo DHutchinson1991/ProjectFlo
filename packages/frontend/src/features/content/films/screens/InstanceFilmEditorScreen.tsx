@@ -57,9 +57,13 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
     const linkedActivityId = searchParams.get("activityId");
     const linkedPackageHref = linkedPackageId ? `/packages/${linkedPackageId}` : null;
 
-    // Use the library filmId for hooks that call library endpoints (right-panel tabs, equipment, subjects).
-    // Fall back to projectFilmId so the page still works without the query param.
-    const filmIdForLibrary = libraryFilmId ?? projectFilmId;
+    // Library film id for right-panel tabs / subjects / equipment.
+    // Never fall back to projectFilmId — that id belongs to ProjectFilm, not Film.
+    const [resolvedLibraryFilmId, setResolvedLibraryFilmId] = useState<number | null>(libraryFilmId);
+    useEffect(() => {
+        if (libraryFilmId) setResolvedLibraryFilmId(libraryFilmId);
+    }, [libraryFilmId]);
+    const filmIdForLibrary = resolvedLibraryFilmId ?? 0;
 
     // ── Core data state ─────────────────────────────────────────────
     const [film, setFilm] = useState<Film | null>(null);
@@ -159,33 +163,58 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
             setLoading(true);
             setError(null);
             try {
-                // 1. Load library Film object for metadata/display
+                // 1. Resolve library Film id (query param or ProjectFilm.film_id), then load metadata.
                 let filmData: Film | null = null;
-                if (libraryFilmId) {
-                    try {
-                        filmData = await filmsApi.films.getById(libraryFilmId) as Film;
-                    } catch {
-                        console.warn("Could not load library film — using synthetic object");
-                    }
-                }
-                if (filmData && (inquiryId || projectId)) {
+                let linkedLibraryFilmId = libraryFilmId;
+                if (inquiryId || projectId) {
                     try {
                         const rows = inquiryId
                             ? await scheduleApi.inquiryFilms.getAll(Number(inquiryId))
                             : await scheduleApi.projectFilms.getAll(Number(projectId));
-                        const row = (rows as Array<{ id: number; title?: string | null; camera_count?: number | null; film?: { name?: string } }>).find((item) => item.id === projectFilmId);
+                        const row = (rows as Array<{
+                            id: number;
+                            film_id?: number;
+                            title?: string | null;
+                            camera_count?: number | null;
+                            film?: { id?: number; name?: string };
+                        }>).find((item) => item.id === projectFilmId);
                         if (row) {
-                            filmData = {
-                                ...filmData,
-                                name: weddingFilmDisplayTitle({
-                                    name: row.film?.name || filmData.name,
-                                    title: row.title,
-                                    camera_count: row.camera_count,
-                                }),
-                            };
+                            linkedLibraryFilmId =
+                                linkedLibraryFilmId ??
+                                row.film_id ??
+                                row.film?.id ??
+                                null;
+                            if (linkedLibraryFilmId) {
+                                setResolvedLibraryFilmId(linkedLibraryFilmId);
+                            }
+                            if (linkedLibraryFilmId) {
+                                try {
+                                    filmData = await filmsApi.films.getById(linkedLibraryFilmId) as Film;
+                                } catch {
+                                    console.warn("Could not load library film — using synthetic object");
+                                }
+                            }
+                            if (filmData) {
+                                filmData = {
+                                    ...filmData,
+                                    name: weddingFilmDisplayTitle({
+                                        name: row.film?.name || filmData.name,
+                                        title: row.title,
+                                        camera_count: row.camera_count,
+                                    }),
+                                };
+                            }
                         }
                     } catch {
                         console.warn("Could not load this wedding's film title");
+                    }
+                }
+                if (!filmData && linkedLibraryFilmId) {
+                    try {
+                        filmData = await filmsApi.films.getById(linkedLibraryFilmId) as Film;
+                        setResolvedLibraryFilmId(linkedLibraryFilmId);
+                    } catch {
+                        console.warn("Could not load library film — using synthetic object");
                     }
                 }
 
@@ -200,7 +229,7 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
                 //     is linked, trigger a deep-clone and reload the data.
                 if (
                     (!instanceScenes || instanceScenes.length === 0) &&
-                    libraryFilmId
+                    (linkedLibraryFilmId || resolvedLibraryFilmId)
                 ) {
                     try {
                         const cloneResult = await instanceFilmsApi.cloneFromLibrary(projectFilmId);
@@ -238,10 +267,14 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
                     moments: ((s.moments as any[]) || []).map((m: any) => ({
                         id: m.id as number,
                         name: (m.name as string) || "Moment",
+                        description: m.description ?? null,
                         duration: (m.duration as number) ?? 60,
                         order_index: (m.order_index as number) ?? 0,
                         recording_setup: m.recording_setup ?? null,
                         moment_music: m.moment_music ?? null,
+                        project_activity_moment_id: m.project_activity_moment_id ?? null,
+                        source_moment_id: m.source_moment_id ?? null,
+                        link_state: m.link_state ?? null,
                     })),
                     beats: ((s.beats as any[]) || []).map((b: any) => ({
                         id: b.id as number,
@@ -250,6 +283,12 @@ export function InstanceFilmEditorScreen({ projectFilmId }: InstanceFilmEditorSc
                         duration_seconds: (b.duration_seconds as number) ?? 10,
                         order_index: (b.order_index as number) ?? 0,
                         shot_count: b.shot_count ?? null,
+                        notes: b.notes ?? null,
+                        description: b.notes ?? null,
+                        project_activity_moment_id: b.project_activity_moment_id ?? null,
+                        source_beat_id: b.source_beat_id ?? null,
+                        source_moment_id: b.source_moment_id ?? null,
+                        link_state: b.link_state ?? null,
                         created_at: b.created_at ?? new Date().toISOString(),
                         updated_at: b.updated_at ?? new Date().toISOString(),
                     })),

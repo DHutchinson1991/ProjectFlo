@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     Box, Typography, TextField, Dialog, Chip,
     Button, IconButton, FormControl, InputLabel, Select, MenuItem,
@@ -38,7 +38,7 @@ const QuoteBuilderDialog: React.FC<QuoteBuilderDialogProps> = ({
     open, onClose, inquiry, quote, onSaved, onDelete,
 }) => {
     const { currentBrand } = useBrand();
-    const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
+    const currency = quote?.currency || currentBrand?.currency || DEFAULT_CURRENCY;
 
     const { createQuote, updateQuote } = useQuoteMutations(inquiry?.id);
     const { estimates: availableEstimates } = useInquiryEstimates(inquiry?.id);
@@ -62,6 +62,11 @@ const QuoteBuilderDialog: React.FC<QuoteBuilderDialogProps> = ({
     const [consultationNotes, setConsultationNotes] = useState('');
     const [notes, setNotes] = useState('');
     const [selectedEstimateId, setSelectedEstimateId] = useState<string>('');
+    const importedEstimateRef = useRef(false);
+
+    useEffect(() => {
+        if (!open) importedEstimateRef.current = false;
+    }, [open]);
 
     useEffect(() => {
         if (!open) return;
@@ -107,20 +112,18 @@ const QuoteBuilderDialog: React.FC<QuoteBuilderDialogProps> = ({
             setSelectedEstimateId('');
             setMilestones([]);
             setLineItems([{ tempId: `item-${Date.now()}`, description: '', quantity: 1, unit: 'Qty', unit_price: 0, total: 0 }]);
-
-            // Auto-import from primary estimate
-            if (availableEstimates.length > 0) {
-                const primaryEstimate = availableEstimates.find((e) => e.is_primary);
-                if (primaryEstimate) {
-                    setTimeout(() => {
-                        setSelectedEstimateId(primaryEstimate.id.toString());
-                        applyEstimate(primaryEstimate);
-                        setEditingQuote({ title: `Quote from ${primaryEstimate.title || 'Estimate'}` });
-                    }, 100);
-                }
-            }
         }
     }, [open, quote]);
+
+    useEffect(() => {
+        if (!open || quote || importedEstimateRef.current) return;
+        const primaryEstimate = availableEstimates.find((estimate) => estimate.is_primary);
+        if (!primaryEstimate) return;
+        importedEstimateRef.current = true;
+        setSelectedEstimateId(primaryEstimate.id.toString());
+        applyEstimate(primaryEstimate);
+        setEditingQuote({ title: `Quote from ${primaryEstimate.title || 'Estimate'}` });
+    }, [open, quote, availableEstimates]);
 
     const applyEstimate = (estimate: Estimate) => {
         const newItems = estimate.items?.map((item: EstimateItem) => ({

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { Prisma, InquiryWizardStage } from '@prisma/client';
-import { GeocodingService } from '../locations/geocoding.service';
+import { slotTextFromWizard } from '../inquiries/wizard-response-facts';
 
 /**
  * ProjectPackagePrefillService
@@ -16,13 +16,12 @@ export class ProjectPackagePrefillService {
 
     constructor(
         private readonly prisma: PrismaService,
-        private readonly geocoding: GeocodingService,
     ) {}
 
     async prefillFromInquiryWizard(
         prisma: Prisma.TransactionClient | PrismaService,
         inquiryId: number,
-        brandId: number | null,
+        _brandId: number | null,
     ) {
         const submission = await prisma.inquiry_wizard_submissions.findFirst({
             where: {
@@ -40,55 +39,29 @@ export class ProjectPackagePrefillService {
             select: { contact: { select: { first_name: true, last_name: true } } },
         });
 
-        await this._prefillLocations(prisma, inquiryId, brandId, responses);
+        await this._prefillLocations(prisma, inquiryId, responses);
         await this._prefillSubjects(prisma, inquiryId, responses, inquiry?.contact ?? null);
     }
 
     private async _prefillLocations(
         prisma: Prisma.TransactionClient | PrismaService,
         inquiryId: number,
-        brandId: number | null,
         responses: Record<string, unknown>,
     ) {
-        const ACTIVITY_LOCATION_MAP: Record<string, string> = {
-            ceremony: 'ceremony_location',
-            'bridal prep': 'bridal_prep_location',
-            'bride prep': 'bridal_prep_location',
-            'groom prep': 'groom_prep_location',
-            reception: 'reception_location',
-        };
-
         const emptySlots = await prisma.projectLocationSlot.findMany({
-            where: { inquiry_id: inquiryId, name: null },
+            where: { inquiry_id: inquiryId, name: null, location_id: null },
             include: { activity_assignments: { include: { project_activity: { select: { name: true } } } } },
         });
 
         let filled = 0;
         for (const slot of emptySlots) {
-            const assignedNames = slot.activity_assignments.map((a) => a.project_activity?.name?.toLowerCase() ?? '').filter(Boolean);
-            let locationName: string | null = null;
-            for (const [keyword, key] of Object.entries(ACTIVITY_LOCATION_MAP)) {
-                if (assignedNames.some((n) => n.includes(keyword))) {
-                    const val = responses[key];
-                    if (val && typeof val === 'string' && val.trim()) { locationName = val.trim(); break; }
-                }
-            }
-            if (!locationName) {
-                const fallback = responses['ceremony_location'] ?? responses['venue_details'];
-                if (fallback && typeof fallback === 'string' && fallback.trim()) locationName = fallback.trim();
-            }
-            if (!locationName) continue;
-
-            if (brandId !== null) {
-                let lib = await prisma.locationsLibrary.findFirst({ where: { name: { equals: locationName, mode: 'insensitive' }, brand_id: brandId, is_active: true }, select: { id: true } });
-                if (!lib) {
-                    const coords = await this.geocoding.geocodeAddress(locationName);
-                    lib = await prisma.locationsLibrary.create({ data: { name: locationName, brand_id: brandId, ...(coords ? { lat: coords.lat, lng: coords.lng, precision: 'EXACT' } : {}) }, select: { id: true } });
-                }
-                await prisma.projectLocationSlot.update({ where: { id: slot.id }, data: { location_id: lib.id, name: locationName } });
-            } else {
-                await prisma.projectLocationSlot.update({ where: { id: slot.id }, data: { name: locationName } });
-            }
+            const assignedNames = slot.activity_assignments.map((a) => a.project_activity?.name ?? '').filter(Boolean);
+            const place = slotTextFromWizard(responses, assignedNames);
+            if (!place) continue;
+            await prisma.projectLocationSlot.update({
+                where: { id: slot.id },
+                data: { name: place.name, ...(place.address ? { address: place.address } : {}) },
+            });
             filled++;
         }
         if (filled) this.logger.log(`PostClone prefill: ${filled} location(s) for inquiry ${inquiryId}`);

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
+import { assignPrimaryCameraToNewLibraryMoment } from './assign-primary-camera';
 import { CreateMomentDto } from './dto/create-moment.dto';
 import { UpdateMomentDto } from './dto/update-moment.dto';
 
@@ -58,6 +59,8 @@ export class MomentsCrudService {
                 order_index: orderIndex,
                 duration: createMomentDto.duration || 60,
                 source_activity_id: createMomentDto.source_activity_id ?? null,
+                package_activity_moment_id: createMomentDto.package_activity_moment_id ?? null,
+                link_state: createMomentDto.package_activity_moment_id ? 'LINKED' : 'UNLINKED',
             },
         });
 
@@ -113,7 +116,17 @@ export class MomentsCrudService {
             });
         }
 
-        return this.mapToResponseDto(moment);
+        await assignPrimaryCameraToNewLibraryMoment(this.prisma, scene.film_id, moment.id);
+
+        const withSetup = await this.prisma.sceneMoment.findUnique({
+            where: { id: moment.id },
+            include: { recording_setup: { include: { camera_assignments: true } } },
+        });
+
+        return {
+            ...this.mapToResponseDto(moment),
+            recording_setup: withSetup?.recording_setup ?? null,
+        };
     }
 
     async findAll(sceneId: number) {

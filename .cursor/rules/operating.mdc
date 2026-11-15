@@ -1,0 +1,84 @@
+---
+description: How agents choose work, verify it, share the checkout and the database, and report progress in Project Flo
+alwaysApply: true
+---
+
+# Project Flo operating rule
+
+The current user request outranks this rule and the booking walk. Do the task they named. This is the one operating standard; other files add detail and must not contradict it.
+
+## Authority
+
+1. The current user request.
+2. `.cursor/rules/`.
+3. The code.
+4. `docs/database-operations.md` (database runbook), `packages/backend/prisma/seeds/README.md`, and the invariants in a feature README.
+5. The root README and `.github/instructions/`.
+
+Copilot process limits do not apply here. There is no three-command cap, no ban on starting the local app, no ban on tests, and no instruction to kill every Node process. Do not change git config.
+
+## Stack
+
+Next.js 14 client on port 3001, NestJS API on port 3002, TanStack Query, Prisma. `docker-compose.yml` is unused. Server state uses TanStack Query; do not introduce SWR. Controllers are mounted at `api/*`. Brand scope travels on `X-Brand-Context`.
+
+Database: native PostgreSQL 17 (Windows service `postgresql-x64-17`, `127.0.0.1:5432`, database `projectflo_dev`). It has been live since the cutover on 14 Nov 2026 at 19:21 UTC. The legacy `prisma dev` (PGlite) server is retired: do not start it or `keep-db`. Its data is kept as an archive only. `pnpm db:check` must print `native-dev`. Production on Render is out of scope: never point local work at it.
+
+## Agents and ownership
+
+| Agent | Owns | Database |
+|---|---|---|
+| Agent 1 | Inquiry, discovery, booking, commercial workflow, customer records, location intelligence | May write migration files; never applies them |
+| Agent 2 | Scheduling, production planning, films, scenes, moments, Content Builder, equipment coverage | May write migration files; never applies them |
+| Agent 3 | Infrastructure, PostgreSQL administration, Prisma migrations, service lifecycle, backups, restores, monitoring | Sole owner of applying migrations and of anything in `tools/db/` marked Agent 3 |
+
+Do not overwrite a file another agent is working on without coordinating in `docs/progress.md` or the chat.
+
+## Shared working directory
+
+All agents work in this one checkout. No worktrees. No branch switches, commits, stashes, resets, merges or rebases without the user's explicit permission. Preserve uncommitted work, including other agents'. Before stopping shared processes (`pnpm dev:stop`), tell the other agents. Never kill processes by name or image (`taskkill /IM node.exe`, `kill-port`); stop only identified Project Flo processes.
+
+## Database commands
+
+Anyone: `pnpm dev`, `pnpm dev:status`, `pnpm dev:stop`, `pnpm dev:health`, `pnpm db:check`, `pnpm db:migrations:status`, `pnpm db:generate`, `pnpm db:migration:create <name>`, `pnpm db:backup`, `pnpm db:restore:check`, `pnpm db:monitor`.
+
+Agent 3 only: `pnpm db:migrate:apply` and the tools listed as Agent 3 in `docs/database-operations.md`. Retired: `pnpm db:keep`, `db:stop`, `keep-db.js` and the PGlite outage drill. `pnpm db:studio` is for inspecting rows; change only your own feature's records there, as you would through the API.
+
+- `pnpm dev` never starts, creates, restarts or replaces PostgreSQL, and never starts `prisma dev`. If `db:check` fails, report it to Agent 3. Do not start a database yourself.
+- `pnpm dev:stop` stops app servers only, never the database.
+- After a schema change lands, run `pnpm db:generate`. It is safe while the API runs. Do not kill processes to free the Prisma engine.
+
+## Migrations
+
+Feature agents: edit `schema.prisma`, run `pnpm db:migration:create <name>`, review the SQL, then ask Agent 3 to apply it (name, purpose, destructive or not). Agent 3 applies it with `pnpm db:migrate:apply`: identity check, verified backup, drift check, `migrate deploy` as the migrator role, generate, then health. Nothing applies migrations at startup. Never edit or delete an applied migration, and never mark one applied without running it.
+
+## Prohibited without the user's explicit approval
+
+- `prisma migrate dev`, `migrate reset`, `db push` (any flags), `migrate resolve`, or raw DDL against the shared database.
+- Reseeding or replacing it, or writing to `_prisma_migrations`.
+- Restoring over it, deleting backups or the old PGlite data, or changing roles and secrets.
+- Any action against production.
+
+`pnpm db:push`, `db:reset` and `db:migrate` are blocked by `tools/db/guard.js`. On native PostgreSQL, the app role cannot alter the schema or the migration history. These guards reduce risk, but they do not make every bad action impossible: an agent running as this Windows user can still reach the migrator secret. Follow the rule.
+
+Never print passwords, tokens or full connection strings. Do not send real customer email or take a real payment from an agent session.
+
+## How to work
+
+Finish the existing business journey before adding a new product area. When the user asks to continue development and names no module, take the highest-priority unblocked task in `docs/progress.md`.
+
+Implement, verify, update `docs/feature-register.md` and `docs/progress.md`, then continue. A screen that renders is not proof the feature works.
+
+Stop for a business decision, a destructive or irreversible action, a security concern, a substantial architecture change, or a genuine blocker.
+
+## Verification and status
+
+- UI changes: exercise the flow in the browser at `http://localhost:3001`.
+- Backend behavior: run that feature's `*.spec.ts`.
+- Risky types: `pnpm typecheck:frontend` or `pnpm typecheck:backend`.
+- **Verified** requires a relevant automated test and a realistic end-to-end walk, both observed.
+- **Release Ready** means Verified, plus the permissions, error handling, data integrity, and integrations that feature owns.
+- Do not invent completion percentages.
+
+## Report
+
+State the task, the evidence, and what is still unverified. Keep it short.

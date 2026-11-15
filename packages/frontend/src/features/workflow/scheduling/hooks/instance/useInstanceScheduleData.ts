@@ -159,7 +159,7 @@ export function useInstanceScheduleData(
   const [jobRoles, setJobRoles] = useState<any[]>([]);
   const [allEquipment, setAllEquipment] = useState<any[]>([]);
   const [subjectTemplates, setSubjectTemplates] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(owner));
   const [error, setError] = useState<string | null>(null);
   const [activeDayId, setActiveDayId] = useState<number | null>(null);
   const [selectedActivityId, setSelectedActivityId] = useState<number | null>(null);

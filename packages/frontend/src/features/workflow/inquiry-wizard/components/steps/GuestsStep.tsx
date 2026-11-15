@@ -60,8 +60,11 @@ function PersonCluster({ count, active }: { count: number; active: boolean }) {
 }
 
 export default function GuestsScreen({ ctx }: { ctx: NACtx }) {
-    const { eventConfig, responses, singleSelect } = ctx;
-    const opts = eventConfig.guestsOptions;
+    const { eventConfig, responses, handleChange } = ctx;
+    const opts = [
+        ...eventConfig.guestsOptions,
+        { label: "Not sure", desc: "We're not sure yet", value: "unknown" },
+    ];
 
     /* Person icon counts scale with option index: 1, 2, 3, 4 */
     const personCounts = opts.map((_, i) => Math.min(i + 1, 5));
@@ -69,7 +72,7 @@ export default function GuestsScreen({ ctx }: { ctx: NACtx }) {
     return (
         <Box sx={{
             display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
-            py: { xs: 3, md: 5 }, maxWidth: 700, mx: "auto", width: "100%",
+            py: { xs: 3, md: 5 }, maxWidth: 920, mx: "auto", width: "100%",
         }}>
             {/* Title */}
             <Box sx={{ textAlign: "center", mb: 0.5 }}>
@@ -88,17 +91,28 @@ export default function GuestsScreen({ ctx }: { ctx: NACtx }) {
 
             {/* Options — single row */}
             <Box sx={{
-                display: "flex", gap: { xs: 1, md: 1.5 }, width: "100%",
+                display: "flex", gap: { xs: 1, md: 1.5 }, width: "100%", flexWrap: "wrap", justifyContent: "center",
                 animation: `${fadeInUp} 0.35s ease-out 0.1s both`,
             }}>
                 {opts.map((opt, idx) => {
-                    const sel = responses.guest_count === opt.value;
-                    const fill = (idx + 1) / opts.length;
+                    const unknown = opt.value === "unknown";
+                    const sel = unknown
+                        ? responses.guest_count_state === "unknown"
+                        : responses.guest_count_state !== "unknown" && responses.guest_count === opt.value;
+                    const fill = unknown ? 0 : (idx + 1) / eventConfig.guestsOptions.length;
                     return (
                         <Box key={opt.value}
-                            onClick={() => singleSelect("guest_count", opt.value)}
+                            onClick={() => {
+                                if (unknown) {
+                                    handleChange("guest_count", "");
+                                    handleChange("guest_count_state", "unknown");
+                                } else {
+                                    handleChange("guest_count", opt.value);
+                                    handleChange("guest_count_state", "range");
+                                }
+                            }}
                             sx={{
-                                position: "relative", flex: 1, overflow: "hidden",
+                                position: "relative", flex: "1 1 150px", maxWidth: 180, overflow: "hidden",
                                 display: "flex", flexDirection: "column", alignItems: "center",
                                 pt: 3, pb: 2.5, px: 1.5,
                                 borderRadius: "18px", cursor: "pointer", userSelect: "none",
@@ -138,7 +152,7 @@ export default function GuestsScreen({ ctx }: { ctx: NACtx }) {
 
                             {/* Person icons */}
                             <Box sx={{ mt: -0.5, mb: 1.5 }}>
-                                <PersonCluster count={personCounts[idx]} active={sel} />
+                                {opt.value === "unknown" ? null : <PersonCluster count={personCounts[idx]} active={sel} />}
                             </Box>
 
                             {/* Desc (range) */}

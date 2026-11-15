@@ -8,11 +8,12 @@ const { ROOT } = require('./load-env');
 
 const BACKEND_DIR = path.join(ROOT, 'packages', 'backend');
 const SERVER_NAME = 'projectflo';
-const DEV_PORTS = { port: 51213, dbPort: 51214, shadowPort: 51215 };
+const DEV_PORTS = { port: 51213, dbPort: Number(process.env.PROJECTFLO_DB_PORT || 51214), shadowPort: 51215 };
 const DATABASE_NAME = 'projectflo';
 const SHADOW_DATABASE_NAME = 'projectflo_shadow';
 const PID_FILE = path.join(__dirname, '.prisma-keep.pid');
 const LOG_FILE = path.join(__dirname, 'prisma-dev.log');
+const API_HEALTH_URL = process.env.PROJECTFLO_API_HEALTH_URL || 'http://127.0.0.1:3002/api/health';
 
 function pnpmArgs(args) {
     return ['--yes', 'pnpm@8.15.9', ...args];
@@ -58,7 +59,7 @@ function prismaExecute(url, sql) {
 }
 
 function tcpUrl(database) {
-    return `postgres://postgres:postgres@127.0.0.1:${DEV_PORTS.dbPort}/${database}?sslmode=disable&connection_limit=5&pgbouncer=true&connect_timeout=0&max_idle_connection_lifetime=0&pool_timeout=0&socket_timeout=0`;
+    return `postgres://postgres:postgres@127.0.0.1:${DEV_PORTS.dbPort}/${database}?sslmode=disable&connection_limit=3&pgbouncer=true&connect_timeout=0&max_idle_connection_lifetime=0&pool_timeout=0&socket_timeout=0`;
 }
 
 function shadowUrl(database) {
@@ -154,16 +155,21 @@ function tcpOpen(port, host = '127.0.0.1', timeoutMs = 1500) {
     });
 }
 
-function postgresSpeaks(port = DEV_PORTS.dbPort, host = '127.0.0.1', timeoutMs = 1500) {
+/** 'ok' | 'saturated' (connection limit reached) | 'silent' (no reply) | 'closed' | 'invalid' */
+function probePostgres(port = DEV_PORTS.dbPort, host = '127.0.0.1', timeoutMs = 4000) {
     return new Promise((resolve) => {
         const socket = net.connect({ port, host });
-        const fail = () => {
+        let settled = false;
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
             socket.removeAllListeners();
             socket.destroy();
-            resolve(false);
+            resolve(result);
         };
-        socket.setTimeout(timeoutMs, fail);
-        socket.once('error', fail);
+        socket.setTimeout(timeoutMs, () => finish('silent'));
+        socket.once('error', () => finish('closed'));
+        socket.once('close', () => finish('closed'));
         socket.once('connect', () => {
             const params = Buffer.from('user\0postgres\0database\0template1\0\0');
             const length = 8 + params.length;
@@ -173,12 +179,18 @@ function postgresSpeaks(port = DEV_PORTS.dbPort, host = '127.0.0.1', timeoutMs =
             params.copy(packet, 8);
             socket.write(packet);
         });
-        socket.once('data', () => {
-            socket.removeAllListeners();
-            socket.destroy();
-            resolve(true);
+        // R = authentication request, E = error response. pglite-socket answers a full server
+        // (10 connections) with plain "Too many connections", which Prisma reports as P1001.
+        socket.once('data', (chunk) => {
+            if (chunk[0] === 0x52 || chunk[0] === 0x45) finish('ok');
+            else if (String(chunk).startsWith('Too many connections')) finish('saturated');
+            else finish('invalid');
         });
     });
+}
+
+async function postgresSpeaks(port, host, timeoutMs) {
+    return (await probePostgres(port, host, timeoutMs)) === 'ok';
 }
 
 async function protocolHealthy() {
@@ -187,8 +199,30 @@ async function protocolHealthy() {
     return postgresSpeaks();
 }
 
+/** true: the running API ran SELECT 1. false: it answered 503. null: no API or no answer. */
+async function apiRunsSql(timeoutMs = 5000) {
+    try {
+        const response = await fetch(`${API_HEALTH_URL}`, { signal: AbortSignal.timeout(timeoutMs) });
+        if (response.status === 200) return true;
+        if (response.status === 503) return false;
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Serving = port open and SQL gets through. The running API's SELECT 1 decides when it answers:
+ * - a fresh probe can go unanswered while the API holds its connections (a false "dead");
+ * - the probe only checks the handshake, which prisma dev kept answering for two minutes
+ *   while every query failed with P1001 (a false "alive").
+ * The handshake probe decides only when no API answers.
+ */
 async function isHealthy() {
-    return protocolHealthy();
+    if (!(await tcpOpen(DEV_PORTS.dbPort))) return false;
+    const api = await apiRunsSql(8000);
+    if (api !== null) return api;
+    return postgresSpeaks();
 }
 
 function readSupervisorPid() {
@@ -227,6 +261,9 @@ module.exports = {
     ROOT,
     SERVER_NAME,
     SHADOW_DATABASE_NAME,
+    apiRunsSql,
+    postgresSpeaks,
+    probePostgres,
     clearPrismaLocks,
     clearSupervisorPid,
     isHealthy,

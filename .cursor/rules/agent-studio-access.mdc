@@ -5,25 +5,35 @@ alwaysApply: true
 
 # Agent studio access
 
-Local database is **Prisma Postgres** (`prisma dev`), not Docker. `docker-compose.yml` is unused.
+The shared local database and its rules are in `operating.mdc` and `docs/database-operations.md`. The live database is native PostgreSQL 17 (`projectflo_dev`, since 14 Nov 2026 at 19:21 UTC). `pnpm db:check` must print `native-dev`. The legacy `prisma dev` (PGlite) server is retired. `docker-compose.yml` is leftover and unused.
 
 ## Bootstrap
 
 ```bash
-npx pnpm@8.15.9 agent:ready
+npx pnpm@8.15.9 db:check
 npx pnpm@8.15.9 dev
+npx pnpm@8.15.9 dev:health
 ```
 
-`agent:ready` starts a detached Prisma Postgres supervisor (not `prisma dev --detach`), writes env files, pushes schema, seeds Moonrise if missing, and logs in when the API is up. `pnpm dev` includes `db:watch`, which keeps that supervisor alive without tying the database to a foreground terminal. Stop it with `pnpm db:stop`.
+`pnpm dev` starts the API, the Next.js app, Stripe listen and ComfyUI. It only checks that the PostgreSQL service is running and that the database is the right one. It never starts, creates or restarts PostgreSQL. `agent:ready` writes missing env files, applies migrations only to an empty database, reports pending ones, seeds Moonrise if missing, and logs in when the API is up. It never runs `db push`.
+
+## Access levels
+
+- **Feature development (Agents 1 and 2):** the app role through the API and Prisma Client; the read-only checks; `db:generate`; `db:migration:create`. Request migrations from Agent 3.
+- **Infrastructure and migration administration (Agent 3 only):** `db:migrate:apply`; the migrator, monitor and superuser secrets (DPAPI, `%LOCALAPPDATA%\ProjectFlo\secrets`); `tools/db/provision.js`, `transfer.js`, `cutover.js`; the Windows service; Task Scheduler jobs; restores.
+- Nobody stops or restarts the PostgreSQL service, or starts `prisma dev` or `keep-db`, without Agent 3 and the user agreeing.
 
 ## Login
 
-- Email: `info@dhutchinson.co.uk`
-- Password: `ProjectFloDev!`
-- Brand: Moonrise Films (default if nothing is stored)
+Dev login defaults live in `packages/frontend/.env.local`:
+
+- `NEXT_PUBLIC_DEV_LOGIN_EMAIL` — usually `info@dhutchinson.co.uk`
+- `NEXT_PUBLIC_DEV_LOGIN_PASSWORD` — usually `ProjectFloDev!`
+- Brand: Moonrise Films, when nothing else is stored
 - Frontend: `http://localhost:3001` — `/login` prefills and auto-submits. Use `?manual=1` to skip.
-- After login go to `/inquiries`. Inject tokens with `pnpm agent:login`.
+
+`pnpm agent:login` and `pnpm auth:inject` both run `tools/auth/inject-auth.js`.
 
 ## Read / write checks
 
-Use the Moonrise brand header `X-Brand-Context` from `/api/brands`. Do not point local work at the Render production database.
+Use the Moonrise brand header `X-Brand-Context` from `/api/brands`. Do not point local work at the Render production database. Do not send real customer email or take a real payment from an agent session.

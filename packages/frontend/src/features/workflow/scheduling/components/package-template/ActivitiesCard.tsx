@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Button, TextField, Typography } from '@mui/material';
+import { countActivityCoverage, flattenScheduleDay } from '@projectflo/shared';
 
 import { crewSlotsApi, scheduleApi as workflowScheduleApi } from '@/features/workflow/scheduling/api';
 import type { UsePlanningProgressReturn } from '@/features/catalog/packages/hooks/usePlanningProgress';
@@ -33,6 +34,9 @@ interface ActivityRecord {
     end_time?: string | null;
     duration_minutes?: number | null;
     order_index?: number;
+    section_id?: number | null;
+    coverage_slots?: string[] | null;
+    section?: { id: number; name: string; order_index: number; color?: string | null } | null;
     moments?: MomentRecord[];
     package_event_day?: { event_day?: { name?: string } };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -97,7 +101,6 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
     cardSx,
     packageSubjects = [],
     packageLocationSlots = [],
-    PackageCrewSlots = [],
     selectedActivityId,
     onSelectedActivityChange,
     selectedMomentId,
@@ -193,6 +196,30 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
 
     const contextApi = useOptionalScheduleApi();
     const hasOwner = !!contextApi || !!packageId;
+    const [sections, setSections] = useState<Array<{ id: number; name: string; order_index: number; color?: string | null }>>([]);
+    const [sectionName, setSectionName] = useState('');
+    const sectionApi = useMemo(() => contextApi?.sections ?? (packageId ? {
+        list: (dayId: number) => workflowScheduleApi.packageSections.list(packageId, dayId),
+        create: (dayId: number, data: { name: string; color?: string; order_index?: number }) => workflowScheduleApi.packageSections.create(packageId, dayId, data),
+        update: (sectionId: number, data: { name?: string; order_index?: number; color?: string | null }) => workflowScheduleApi.packageSections.update(sectionId, data),
+        remove: (sectionId: number) => workflowScheduleApi.packageSections.remove(sectionId),
+    } : null), [contextApi, packageId]);
+    const updateActivity = useMemo(() => contextApi?.activities.update
+        ?? (packageId ? (activityId: number, data: unknown) => workflowScheduleApi.packageActivities.update(activityId, data) : null), [contextApi, packageId]);
+
+    const activeDayJoinId = packageEventDays.find((day) => day.id === activeDayId)?._joinId;
+
+    useEffect(() => {
+        if (!activeDayJoinId || !sectionApi) {
+            setSections([]);
+            return;
+        }
+        let cancelled = false;
+        sectionApi.list(activeDayJoinId)
+            .then((rows) => { if (!cancelled) setSections(rows); })
+            .catch(() => { if (!cancelled) setSections([]); });
+        return () => { cancelled = true; };
+    }, [activeDayJoinId, sectionApi]);
 
     const activityApi = contextApi?.activities ?? {
         create: (dayId: number, data: any) => workflowScheduleApi.packageActivities.create(packageId!, { package_event_day_id: dayId, ...data }), // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -203,7 +230,6 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
         delete: (id: number) => workflowScheduleApi.packageActivityMoments.delete(id),
     };
 
-    const activeDayJoinId = packageEventDays.find((day) => day.id === activeDayId)?._joinId;
     const dayActivities = useMemo(() => activities
         .filter((activity) => activity.package_event_day_id === activeDayJoinId)
         .sort((left, right) => {
@@ -217,7 +243,6 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
 
     const daySubjects = useMemo(() => packageSubjects.filter((subject) => subject.event_day_template_id === activeDayId), [packageSubjects, activeDayId]);
     const dayLocationSlots = useMemo(() => packageLocationSlots.filter((slot) => slot.event_day_template_id === activeDayId), [packageLocationSlots, activeDayId]);
-    const dayCrew = useMemo(() => PackageCrewSlots.filter((slot) => slot.event_day_template_id === activeDayId), [PackageCrewSlots, activeDayId]);
     const activePlanningStep = planning?.activeStep ?? null;
 
     const handleDeleteActivity = useCallback(async (id: number) => {
@@ -274,7 +299,59 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
         }
     }, [momentApi, setActivities]);
 
-    const tableActivities = useMemo<PackageActivityTableActivity[]>(() => dayActivities.map((activity) => {
+    const orderedDayActivities = useMemo(() => {
+        const hasSection = sections.length > 0 || dayActivities.some((activity) => activity.section_id || activity.section?.id);
+        if (!hasSection) return dayActivities;
+        const flat = flattenScheduleDay(
+            dayActivities.map((activity) => ({
+                id: activity.id,
+                name: activity.name,
+                order_index: activity.order_index ?? 0,
+                section_id: activity.section_id ?? activity.section?.id ?? null,
+            })),
+            sections.map((section) => ({ id: section.id, name: section.name, order_index: section.order_index })),
+        );
+        return flat.flatMap((row) => {
+            if (!row.activity) return [];
+            const activity = dayActivities.find((item) => item.id === row.activity?.id);
+            if (!activity) return [];
+            return [{ ...activity, sectionHeading: row.heading?.name ?? null }];
+        });
+    }, [dayActivities, sections]);
+
+    const handleMoveActivity = useCallback(async (activityId: number, sectionId: number | null) => {
+        if (!updateActivity) return;
+        const updated = await updateActivity(activityId, { section_id: sectionId });
+        setActivities((previous) => previous.map((activity) => (
+            activity.id === activityId
+                ? { ...activity, ...updated, section_id: sectionId, section: sections.find((section) => section.id === sectionId) ?? null }
+                : activity
+        )));
+    }, [sections, setActivities, updateActivity]);
+
+    const handleRemoveSection = useCallback(async (sectionId: number) => {
+        if (!sectionApi) return;
+        await sectionApi.remove(sectionId);
+        setSections((previous) => previous.filter((section) => section.id !== sectionId));
+        setActivities((previous) => previous.map((activity) => (
+            (activity.section_id ?? activity.section?.id) === sectionId
+                ? { ...activity, section_id: null, section: null }
+                : activity
+        )));
+    }, [sectionApi, setActivities]);
+
+    const handleAddSection = useCallback(async () => {
+        const name = sectionName.trim();
+        if (!name || !activeDayJoinId || !sectionApi) return;
+        const created = await sectionApi.create(activeDayJoinId, {
+            name,
+            order_index: sections.length > 0 ? Math.max(...sections.map((section) => section.order_index)) + 1 : dayActivities.length,
+        });
+        setSections((previous) => [...previous, created]);
+        setSectionName('');
+    }, [activeDayJoinId, dayActivities.length, sectionApi, sectionName, sections]);
+
+    const tableActivities = useMemo<PackageActivityTableActivity[]>(() => orderedDayActivities.map((activity) => {
         const color = activity.color || ACTIVITY_COLORS[(activity.order_index ?? 0) % ACTIVITY_COLORS.length];
         const duration = getActivityDuration(activity);
         const activePlanningMatchesActivity = activePlanningStep?.activityName === activity.name;
@@ -295,26 +372,16 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
         const locationCount = dayLocationSlots.filter((slot) =>
             slot.activity_assignments?.some((assignment: { package_activity_id: number }) => assignment.package_activity_id === activity.id)
         ).length;
-        const isAssignedToCrew = (slot: any) => // eslint-disable-line @typescript-eslint/no-explicit-any
-            slot.activity_assignments?.some((assignment: { package_activity_id: number }) => assignment.package_activity_id === activity.id) ||
-            (!slot.activity_assignments?.length && !slot.package_activity_id) ||
-            (!slot.activity_assignments?.length && slot.package_activity_id === activity.id);
-        const assignedCrew = dayCrew.filter(isAssignedToCrew);
-        const cameraCount = new Set(assignedCrew.flatMap((slot: any) => // eslint-disable-line @typescript-eslint/no-explicit-any
-            (slot.equipment || [])
-                .filter((equipment: any) => (equipment.equipment?.category || 'CAMERA') !== 'AUDIO') // eslint-disable-line @typescript-eslint/no-explicit-any
-                .map((equipment: any) => equipment.equipment_id), // eslint-disable-line @typescript-eslint/no-explicit-any
-        )).size;
-        const audioCount = new Set(assignedCrew.flatMap((slot: any) => // eslint-disable-line @typescript-eslint/no-explicit-any
-            (slot.equipment || [])
-                .filter((equipment: any) => equipment.equipment?.category === 'AUDIO') // eslint-disable-line @typescript-eslint/no-explicit-any
-                .map((equipment: any) => equipment.equipment_id), // eslint-disable-line @typescript-eslint/no-explicit-any
-        )).size;
+        const coverage = countActivityCoverage(activity.coverage_slots);
+        const cameraCount = coverage.cameras;
+        const audioCount = coverage.audio;
 
         return {
             id: activity.id,
             name: activity.name,
             color,
+            sectionId: activity.section_id ?? activity.section?.id ?? null,
+            sectionHeading: 'sectionHeading' in activity ? activity.sectionHeading : activity.section?.name ?? null,
             durationLabel: duration > 0 ? formatMinutes(duration) : '—',
             metrics: {
                 cameras: cameraCount || null,
@@ -330,7 +397,7 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
                 activeColor: activeMomentStep === 'activity-actions' ? '#22c55e' : '#38bdf8',
             })),
         };
-    }), [activePlanningStep?.activityName, activePlanningStep?.momentId, activePlanningStep?.step, dayActivities, dayCrew, dayLocationSlots, daySubjects, momentLoadingIds]);
+    }), [activePlanningStep?.activityName, activePlanningStep?.momentId, activePlanningStep?.step, dayLocationSlots, daySubjects, momentLoadingIds, orderedDayActivities]);
 
     if (!activeDayId) {
         return (
@@ -345,12 +412,30 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
     }
 
     return (
+        <>
+        {sectionApi && activeDayJoinId && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', px: 2, pt: 1.5 }}>
+                <TextField
+                    size="small"
+                    placeholder="Add a section heading"
+                    value={sectionName}
+                    onChange={(event) => setSectionName(event.target.value)}
+                    sx={{ flex: 1 }}
+                />
+                <Button size="small" disabled={!sectionName.trim()} onClick={() => { void handleAddSection(); }}>
+                    Add section
+                </Button>
+            </Box>
+        )}
         <PackageActivityTable
             activities={tableActivities}
             metricColumns={PACKAGE_ACTIVITY_METRIC_COLUMNS}
             selectedActivityId={selectedActivityId}
             selectedMomentId={selectedMomentId}
             readOnly={structureReadOnly}
+            sections={sections}
+            onMoveActivity={updateActivity ? handleMoveActivity : undefined}
+            onRemoveSection={sectionApi ? handleRemoveSection : undefined}
             onSelectActivity={(activityId) => onSelectedActivityChange?.(selectedActivityId === activityId ? null : activityId)}
             onSelectMoment={(_, momentId) => onSelectedMomentChange?.(selectedMomentId === momentId ? null : momentId)}
             onAddActivity={structureReadOnly || !hasOwner || !activeDayJoinId ? undefined : handleAddActivity}
@@ -358,6 +443,7 @@ export const ActivitiesCard: React.FC<ActivitiesCardProps> = ({
             onAddMoment={structureReadOnly ? undefined : handleAddMoment}
             onDeleteMoment={structureReadOnly ? undefined : handleDeleteMoment}
         />
+        </>
     );
 };
 

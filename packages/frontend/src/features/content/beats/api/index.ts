@@ -16,6 +16,9 @@ export const createBeatsApi = (client: ApiClient) => ({
       duration_seconds: data.duration_seconds ?? 10,
       order_index: data.order_index ?? 0,
       shot_count: data.shot_count ?? null,
+      source_activity_id: data.source_activity_id,
+      source_moment_id: data.source_moment_id,
+      source_scene_id: data.source_scene_id,
     };
     return client.post(`/api/beats/scenes/${sceneId}/beats`, payload);
   },

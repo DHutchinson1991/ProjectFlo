@@ -6,6 +6,13 @@
 
 export type FilmApiMode = 'library' | 'project' | 'inquiry';
 
+export type FilmMusicWrite = {
+  music_name: string;
+  artist?: string;
+  music_type?: string;
+  overrides_scene_music?: boolean;
+};
+
 export interface FilmContentApi {
   readonly mode: FilmApiMode;
   readonly filmId: number;
@@ -28,6 +35,7 @@ export interface FilmContentApi {
       duration_seconds?: number;
     }): Promise<unknown>;
     delete(id: number): Promise<void>;
+    reorder?(filmId: number, orderings: Array<{ id: number; order_index: number }>): Promise<unknown>;
 
     recordingSetup: {
       get(sceneId: number): Promise<unknown>;
@@ -36,6 +44,11 @@ export interface FilmContentApi {
         audio_track_ids?: number[];
         graphics_enabled?: boolean;
       }): Promise<unknown>;
+      delete(sceneId: number): Promise<unknown>;
+    };
+
+    music?: {
+      upsert(sceneId: number, data: FilmMusicWrite): Promise<unknown>;
       delete(sceneId: number): Promise<unknown>;
     };
   };
@@ -51,18 +64,32 @@ export interface FilmContentApi {
     }): Promise<unknown>;
     update(id: number, data: {
       name?: string;
+      description?: string;
       order_index?: number;
       duration?: number;
     }): Promise<unknown>;
     delete(id: number): Promise<void>;
+    getRecordingSetup(id: number): Promise<unknown>;
     clearRecordingSetup(id: number): Promise<unknown>;
     upsertRecordingSetup(id: number, data: {
       camera_track_ids?: number[];
-      camera_assignments?: Array<{ track_id: number; subject_ids?: number[]; shot_type?: string | null }>;
+      camera_assignments?: Array<{
+        track_id: number;
+        subject_ids?: number[];
+        shot_type?: string | null;
+        shot_type_locked?: boolean;
+        enabled?: boolean;
+      }>;
       audio_track_ids?: number[];
+      audio_assignments?: Array<{ track_id: number; subject_ids?: number[] }>;
       graphics_enabled?: boolean;
       graphics_title?: string | null;
     }): Promise<unknown>;
+
+    music?: {
+      upsert(momentId: number, data: FilmMusicWrite): Promise<unknown>;
+      delete(momentId: number): Promise<unknown>;
+    };
   };
 
   beats: {
@@ -71,12 +98,14 @@ export interface FilmContentApi {
       duration_seconds?: number;
       order_index?: number;
       shot_count?: number | null;
+      notes?: string | null;
     }): Promise<unknown>;
     update(beatId: number, data: {
       name?: string;
       duration_seconds?: number;
       order_index?: number;
       shot_count?: number | null;
+      notes?: string | null;
     }): Promise<unknown>;
     delete(beatId: number): Promise<void>;
 

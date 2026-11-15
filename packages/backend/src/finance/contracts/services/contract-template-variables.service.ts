@@ -2,8 +2,8 @@
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { ContractTemplatesService } from '../contract-templates.service';
 import { AVAILABLE_VARIABLES, VariableCategory } from '../constants/available-variables.constants';
-import { roundMoney } from '../../shared/pricing.utils';
-import { formatCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
+import { agreedPaymentCopy } from '../../shared/agreed-payment-terms';
+import { formatCurrency, readContractCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
 
 @Injectable()
 export class ContractTemplateVariablesService {
@@ -54,6 +54,9 @@ export class ContractTemplateVariablesService {
             payment_milestones: { orderBy: { order_index: 'asc' } },
           },
         },
+        quotes: {
+          orderBy: [{ is_primary: 'desc' }, { updated_at: 'desc' }],
+        },
         schedule_event_days: {
           include: {
             activities: true,
@@ -73,7 +76,13 @@ export class ContractTemplateVariablesService {
 
     const contact = inquiry.contact;
     const estimate = inquiry.estimates?.find((e) => e.is_primary) || inquiry.estimates?.[0];
+    const quote = inquiry.quotes?.find((item) => item.status === 'Accepted')
+      || inquiry.quotes?.find((item) => item.is_primary)
+      || inquiry.quotes?.[0];
     const pkg = inquiry.selected_package;
+    // The quote is the agreed price. The package currency is only a fallback.
+    // This formats a new document. It does not rewrite a signed contract.
+    const currency = readContractCurrency(quote?.currency, estimate?.currency, pkg?.currency);
     const eventDays = inquiry.schedule_event_days || [];
     const films = inquiry.schedule_films || [];
     const crewSlots = inquiry.schedule_day_crew_slots || [];
@@ -107,12 +116,25 @@ export class ContractTemplateVariablesService {
     const subjects = eventDays.flatMap((d) => d.subjects || []).map((s) => s.real_name || s.name).filter(Boolean);
 
     const milestones = estimate?.payment_milestones || [];
-    const milestoneSummary = milestones
-      .map(
-        (m) =>
-          `${m.label}: ${formatCurrency(Number(m.amount), pkg?.currency)} due ${formatDate(m.due_date, 'short')}`,
-      )
-      .join('\n');
+    const payment = agreedPaymentCopy({
+      currency,
+      scheduleName: scheduleTemplate?.name,
+      total: estimate ? Number(estimate.total_amount) : null,
+      milestones: milestones.map((milestone) => ({
+        label: milestone.label,
+        amount: Number(milestone.amount),
+        dueDate: milestone.due_date,
+      })),
+      rules: scheduleTemplate?.rules.map((rule) => ({
+        label: rule.label,
+        amountType: rule.amount_type,
+        amountValue: Number(rule.amount_value),
+        triggerType: rule.trigger_type,
+        triggerDays: rule.trigger_days,
+      })),
+      bookingDate: new Date(),
+    });
+    const milestoneSummary = payment.scheduleSummary;
 
     const firstSlot = eventDays
       .flatMap((d) => d.location_slots || [])
@@ -136,53 +158,22 @@ export class ContractTemplateVariablesService {
       'event.locations': locations.join(', '),
       'event.subjects': subjects.join(', '),
       'package.name': pkg?.name || '',
-      'package.price': formatCurrency(estimate ? Number(estimate.total_amount) : null, pkg?.currency),
-      'package.currency': pkg?.currency || DEFAULT_CURRENCY,
+      'package.price': formatCurrency(estimate ? Number(estimate.total_amount) : null, currency),
+      'package.currency': currency,
       'films.list': filmNames.join(', '),
       'films.count': String(filmNames.length),
       'crew.list': crewList.join('\n'),
       'crew.count': String(crewSlots.length),
-      'estimate.total': formatCurrency(estimate ? Number(estimate.total_amount) : null, pkg?.currency),
-      'estimate.deposit': formatCurrency(estimate ? Number(estimate.deposit_required) : null, pkg?.currency),
+      'estimate.total': formatCurrency(estimate ? Number(estimate.total_amount) : null, currency),
+      'estimate.deposit': formatCurrency(estimate ? Number(estimate.deposit_required) : null, currency),
       'estimate.tax_rate': estimate?.tax_rate ? `${Number(estimate.tax_rate)}%` : '',
       'estimate.payment_schedule': milestoneSummary,
       'estimate.number': estimate?.estimate_number || '',
-      'payment.schedule_name': scheduleTemplate?.name || '',
-      'payment.schedule_summary': scheduleTemplate
-        ? scheduleTemplate.rules
-            .map((r) => {
-              const totalNum = estimate ? Number(estimate.total_amount) : null;
-              const amountStr =
-                r.amount_type === 'PERCENT'
-                  ? `${Number(r.amount_value)}%${totalNum ? ` (${formatCurrency(roundMoney((totalNum * Number(r.amount_value)) / 100), pkg?.currency)})` : ''}`
-                  : formatCurrency(Number(r.amount_value), pkg?.currency);
-              const trigger =
-                r.trigger_type === 'AFTER_BOOKING'
-                  ? 'on booking'
-                  : r.trigger_type === 'BEFORE_EVENT'
-                    ? `${r.trigger_days} days before the event`
-                    : r.trigger_type === 'AFTER_EVENT'
-                      ? `${r.trigger_days} days after the event`
-                      : '';
-              return `${r.label}: ${amountStr} ${trigger}`.trim();
-            })
-            .join('; ')
-        : '',
-      'payment.deposit_amount': (() => {
-        const bookingRule = scheduleTemplate?.rules.find((r) => r.trigger_type === 'AFTER_BOOKING');
-        if (!bookingRule) return '';
-        return bookingRule.amount_type === 'PERCENT'
-          ? `${Number(bookingRule.amount_value)}%`
-          : formatCurrency(Number(bookingRule.amount_value), pkg?.currency);
-      })(),
-      'payment.final_balance_timing': (() => {
-        const beforeRule = [...(scheduleTemplate?.rules || [])]
-          .reverse()
-          .find((r) => r.trigger_type === 'BEFORE_EVENT');
-        if (beforeRule) return `${beforeRule.trigger_days} days before the event`;
-        return '';
-      })(),
-      'payment.instalment_count': String(scheduleTemplate?.rules.length || 0),
+      'payment.schedule_name': payment.scheduleName,
+      'payment.schedule_summary': payment.scheduleSummary,
+      'payment.deposit_amount': payment.depositAmount,
+      'payment.final_balance_timing': payment.finalBalanceTiming,
+      'payment.instalment_count': payment.instalmentCount,
       'brand.name': brand?.name || '',
       'brand.email': brand?.email || '',
       'brand.phone': brand?.phone || '',

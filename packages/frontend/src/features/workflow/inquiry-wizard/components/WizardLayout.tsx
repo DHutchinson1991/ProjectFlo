@@ -33,12 +33,13 @@ interface WizardLayoutProps {
     brandName: string;
     brandInitial: string;
     renderScreen: () => React.ReactNode;
+    belowError?: React.ReactNode;
 }
 
 export default function WizardLayout({
     currentScreenId, screenIdx, progress, direction, validationShake, error, onClearError,
     submitting, goBack, handleContinue, handleSubmit, goNext, responses, handleChange,
-    isOptional, currentBrand, brandName, brandInitial, renderScreen,
+    isOptional, currentBrand, brandName, brandInitial, renderScreen, belowError,
 }: WizardLayoutProps) {
     const amb = STEP_AMBIENCE[currentScreenId] ?? DEFAULT_AMB;
     const P = [
@@ -96,6 +97,7 @@ export default function WizardLayout({
             {/* Screen content */}
             <Box sx={{ position: "relative", zIndex: 1, maxWidth: 680, mx: "auto", px: { xs: 2.5, md: 0 }, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", mt: { xs: -4, md: -8 } }}>
                 {error && <Alert severity="error" onClose={onClearError} sx={{ mb: 2, bgcolor: alpha("#ef4444", 0.08), color: "#fca5a5", border: `1px solid ${alpha("#ef4444", 0.2)}`, borderRadius: 3, "& .MuiAlert-icon": { color: "#ef4444" } }}>{error}</Alert>}
+                {belowError}
                 <Box key={currentScreenId} sx={validationShake ? { "@keyframes shake": { "0%, 100%": { transform: "translateX(0)" }, "20%, 60%": { transform: "translateX(-8px)" }, "40%, 80%": { transform: "translateX(8px)" } }, animation: "shake 0.4s ease-in-out" } : { animation: `${direction === "forward" ? slideInRight : slideInLeft} 0.4s cubic-bezier(0.16, 1, 0.3, 1) both` }}>
                     {renderScreen()}
                 </Box>

@@ -3,6 +3,7 @@
 
 import React from "react";
 import { useContentBuilder } from "../../../context/ContentBuilderContext";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 import { getEquipmentLabelForTrackName } from "@/features/content/films/utils/equipmentAssignments";
 import { useMusic } from "@/features/content/music/hooks";
 import { MusicType } from "@/features/content/music/types";
@@ -111,7 +112,9 @@ export function useMomentEditorState({
     const prevMomentIdRef = React.useRef<number | undefined>(undefined);
     const prevOpenRef = React.useRef<boolean>(false);
 
-    const { equipmentAssignmentsBySlot } = useContentBuilder();
+    const { equipmentAssignmentsBySlot, scenes, setScenes } = useContentBuilder();
+    const filmApi = useOptionalFilmApi();
+    const bookedFilm = filmApi?.mode === "project" || filmApi?.mode === "inquiry";
     const {
         sceneMusic, momentMusic, isLoading: isMusicLoading,
         loadSceneMusic, loadMomentMusic,
@@ -239,6 +242,8 @@ export function useMomentEditorState({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [moment, open, videoTracks, audioTracks, trackDefaults]);
 
+    const bookedScene = bookedFilm ? scenes.find((item) => item.id === sceneId) : undefined;
+
     // ─── Music load effect ────────────────────────────────────────────────────
     React.useEffect(() => {
         if (!moment || !open || !isMusicTrack) {
@@ -248,6 +253,27 @@ export function useMomentEditorState({
         let isActive = true;
         const loadMusic = async () => {
             setMusicError(null);
+            if (bookedFilm) {
+                const scene = bookedScene;
+                const sceneRow = (scene as { scene_music?: { music_name?: string; artist?: string | null; music_type?: string } | null } | undefined)?.scene_music;
+                const momentRow = (moment as { moment_music?: { music_name?: string; artist?: string | null; music_type?: string; overrides_scene_music?: boolean } | null }).moment_music
+                    ?? (scene as { moments?: Array<{ id: number; moment_music?: { music_name?: string; artist?: string | null; music_type?: string; overrides_scene_music?: boolean } | null }> } | undefined)?.moments?.find((item) => item.id === moment.id)?.moment_music;
+                if (!isActive) return;
+                setSceneMusicEnabled(!!sceneRow?.music_name);
+                setSceneMusicForm({
+                    music_name: sceneRow?.music_name || "",
+                    artist: sceneRow?.artist || "",
+                    music_type: (sceneRow?.music_type as MusicType) || MusicType.MODERN,
+                });
+                const overrides = momentRow?.overrides_scene_music ?? true;
+                setMomentMusicEnabled(!!momentRow?.music_name && overrides);
+                setMomentMusicForm({
+                    music_name: momentRow?.music_name || "",
+                    artist: momentRow?.artist || "",
+                    music_type: (momentRow?.music_type as MusicType) || MusicType.MODERN,
+                });
+                return;
+            }
             if (sceneId) {
                 try {
                     const loaded = await loadSceneMusic(sceneId);
@@ -280,7 +306,7 @@ export function useMomentEditorState({
         };
         loadMusic();
         return () => { isActive = false; };
-    }, [moment, open, isMusicTrack, sceneId, loadSceneMusic, loadMomentMusic]);
+    }, [bookedFilm, bookedScene, moment, open, isMusicTrack, sceneId, loadSceneMusic, loadMomentMusic]);
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
     const getTrackEquipmentLabel = (trackName: string, trackType?: string) => {
@@ -297,9 +323,15 @@ export function useMomentEditorState({
         if (!sceneId) return;
         setMusicError(null);
         if (!sceneMusicEnabled) {
-            if (sceneMusic) {
+            if (sceneMusic || bookedFilm) {
                 setIsSavingMusic(true);
-                try { await removeSceneMusic(sceneId); } finally { setIsSavingMusic(false); }
+                try {
+                    if (bookedFilm && filmApi?.scenes.music) await filmApi.scenes.music.delete(sceneId);
+                    else if (sceneMusic) await removeSceneMusic(sceneId);
+                    if (bookedFilm) {
+                        setScenes((prev) => prev.map((scene) => scene.id === sceneId ? { ...scene, scene_music: null } : scene));
+                    }
+                } finally { setIsSavingMusic(false); }
             }
             return;
         }
@@ -311,7 +343,10 @@ export function useMomentEditorState({
                 artist: sceneMusicForm.artist.trim() || undefined,
                 music_type: sceneMusicForm.music_type,
             };
-            if (sceneMusic) {
+            if (bookedFilm && filmApi?.scenes.music) {
+                const saved = await filmApi.scenes.music.upsert(sceneId, payload);
+                setScenes((prev) => prev.map((scene) => scene.id === sceneId ? { ...scene, scene_music: saved } : scene));
+            } else if (sceneMusic) {
                 await updateSceneMusic(sceneId, payload);
             } else {
                 await createSceneMusic(sceneId, { film_scene_id: sceneId, ...payload });
@@ -323,9 +358,18 @@ export function useMomentEditorState({
         if (!moment?.id) return;
         setMusicError(null);
         if (!momentMusicEnabled) {
-            if (momentMusic) {
+            if (momentMusic || bookedFilm) {
                 setIsSavingMusic(true);
-                try { await removeMomentMusic(moment.id as number); } finally { setIsSavingMusic(false); }
+                try {
+                    if (bookedFilm && filmApi?.moments.music) await filmApi.moments.music.delete(moment.id as number);
+                    else if (momentMusic) await removeMomentMusic(moment.id as number);
+                    if (bookedFilm) {
+                        setScenes((prev) => prev.map((scene) => ({
+                            ...scene,
+                            moments: (scene.moments || []).map((item) => item.id === moment.id ? { ...item, moment_music: null } : item),
+                        })));
+                    }
+                } finally { setIsSavingMusic(false); }
             }
             return;
         }
@@ -338,7 +382,13 @@ export function useMomentEditorState({
                 music_type: momentMusicForm.music_type,
                 overrides_scene_music: true,
             };
-            if (momentMusic) {
+            if (bookedFilm && filmApi?.moments.music) {
+                const saved = await filmApi.moments.music.upsert(moment.id as number, payload);
+                setScenes((prev) => prev.map((scene) => ({
+                    ...scene,
+                    moments: (scene.moments || []).map((item) => item.id === moment.id ? { ...item, moment_music: saved } : item),
+                })));
+            } else if (momentMusic) {
                 await updateMomentMusic(moment.id as number, payload);
             } else {
                 await createMomentMusic(moment.id as number, { moment_id: moment.id as number, ...payload });
@@ -381,15 +431,8 @@ export function useMomentEditorState({
         } finally { setIsSavingSetup(false); }
     }, [moment, onUpsertRecordingSetup, readOnly, shouldLog, selectedCameraTrackIds, selectedAudioTrackIds, cameraSubjectSelections, cameraShotSelections, graphicsEnabled, graphicsTitle, allTracks]);
 
-    React.useEffect(() => {
-        if (!isSetupDirty || !open || !moment) return;
-        if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-        autoSaveTimer.current = setTimeout(() => {
-            saveRecordingSetup();
-            setIsSetupDirty(false);
-        }, 800);
-        return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
-    }, [isSetupDirty, open, moment, saveRecordingSetup]);
+    // Recording setup is written only when the user presses Save.
+    // Cancel, Escape, and the close icon leave the stored setup unchanged.
 
     const handleSaveWithSetup = async () => {
         if (!moment) return;

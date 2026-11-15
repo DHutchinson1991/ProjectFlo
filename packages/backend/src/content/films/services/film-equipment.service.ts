@@ -27,17 +27,12 @@ export class FilmEquipmentService {
   ): Promise<void> {
     this.logger.log('Configuring equipment', { filmId, numCameras, numAudio });
 
-    // Delete existing tracks (we'll recreate them)
-    await this.prisma.filmTimelineTrack.deleteMany({
-      where: { film_id: filmId },
-    });
-
     const tracks: Array<{ name: string; type: TrackType; order_index: number }> = [];
 
     // Graphics track (always first)
     tracks.push({ name: 'Graphics', type: TrackType.GRAPHICS, order_index: 1 });
 
-    // Video tracks (Camera 3, 2, 1 in that order)
+    // Video tracks (Camera N … 1)
     for (let i = numCameras; i >= 1; i--) {
       tracks.push({
         name: `Camera ${i}`,
@@ -58,17 +53,19 @@ export class FilmEquipmentService {
     // Music track (always last)
     tracks.push({ name: 'Music', type: TrackType.MUSIC, order_index: tracks.length + 1 });
 
-    // Create all tracks
-    await this.prisma.filmTimelineTrack.createMany({
-      data: tracks.map((track) => ({
-        film_id: filmId,
-        name: track.name,
-        type: track.type,
-        order_index: track.order_index,
-        is_active: true,
-        created_at: new Date(),
-        updated_at: new Date(),
-      })),
+    await this.prisma.$transaction(async (tx) => {
+      await tx.filmTimelineTrack.deleteMany({ where: { film_id: filmId } });
+      await tx.filmTimelineTrack.createMany({
+        data: tracks.map((track) => ({
+          film_id: filmId,
+          name: track.name,
+          type: track.type,
+          order_index: track.order_index,
+          is_active: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        })),
+      });
     });
 
     this.logger.log('Equipment configured successfully', {

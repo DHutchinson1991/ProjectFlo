@@ -23,6 +23,7 @@ import {
     resolveMomentSubjectContext,
     type MomentActionRecord,
 } from '../../../utils/moment-subject-context';
+import { CoverageChoices, coverageOptionsFromEquipment, dayEquipmentItems } from '@/features/workflow/scheduling/components/shared/CoverageChoices';
 
 
 // ─── Types ───────────────────────────────────────────────────────────
@@ -35,6 +36,7 @@ interface ActivityRecord {
     start_time?: string | null;
     end_time?: string | null;
     duration_minutes?: number | null;
+    coverage_slots?: string[];
     moments?: MomentRecord[];
 }
 
@@ -44,6 +46,8 @@ interface MomentRecord {
     description?: string | null;
     order_index: number;
     duration_seconds: number;
+    coverage_mode?: 'INHERIT' | 'CUSTOM';
+    custom_coverage_slots?: string[];
     actions?: MomentActionRecord[];
     subject_actions?: Record<string, string | { action: string | null; focal: string } | null> | null;
 }
@@ -75,6 +79,7 @@ interface ContextCardProps {
     readOnly?: boolean;
     onUpdateActivity?: (id: number, updates: Partial<ActivityRecord>) => Promise<void> | void;
     onUpdateMoment?: (activityId: number, momentId: number, updates: Partial<MomentRecord>) => Promise<void> | void;
+    onCoverageSaved?: (kind: 'activity' | 'moment', id: number, patch: { coverage_slots?: string[]; coverage_mode?: 'INHERIT' | 'CUSTOM'; custom_coverage_slots?: string[] }) => void;
     /** Fired when colour swatch is hovered/selected so the timeline can preview live */
     onColorPreview?: (activityId: number | null, color: string | null) => void;
 }
@@ -128,7 +133,7 @@ export function ContextCard({
     allEquipment, unmannedEquipment, PackageCrewSlots,
     formData, scheduleActiveDayId, packageEventDays, currency,
     packageName, packageDescription, readOnly,
-    onUpdateActivity, onUpdateMoment, onColorPreview,
+    onUpdateActivity, onUpdateMoment, onCoverageSaved, onColorPreview,
 }: ContextCardProps) {
     const activity = activities.find((a) => a.id === selectedActivityId) ?? null;
     const moment = selectedMomentId
@@ -1072,6 +1077,17 @@ export function ContextCard({
                             </Box>
                         )}
 
+                        {editable && (
+                            <CoverageChoices
+                                owner="package"
+                                level="activity"
+                                activityId={activity.id}
+                                options={coverageOptionsFromEquipment(dayEquipmentItems(formData?.contents, scheduleActiveDayId, packageEventDays))}
+                                activitySlots={activity.coverage_slots ?? []}
+                                onSaved={(patch) => onCoverageSaved?.('activity', activity.id, patch)}
+                            />
+                        )}
+
                         {/* Color picker */}
                         {editable && (
                             <Box>
@@ -1163,6 +1179,20 @@ export function ContextCard({
                             <Chip icon={<AccessTimeIcon sx={{ fontSize: '12px !important' }} />}
                                 label={formatDuration(moment.duration_seconds)} size="small"
                                 sx={{ height: 22, fontSize: '0.62rem', fontWeight: 600, bgcolor: 'rgba(255,255,255,0.04)', color: '#94a3b8', border: 'none', alignSelf: 'flex-start' }} />
+                        )}
+
+                        {editable && momentActivity && (
+                            <CoverageChoices
+                                owner="package"
+                                level="moment"
+                                activityId={momentActivity.id}
+                                momentId={moment.id}
+                                options={coverageOptionsFromEquipment(dayEquipmentItems(formData?.contents, scheduleActiveDayId, packageEventDays))}
+                                activitySlots={momentActivity.coverage_slots ?? []}
+                                mode={moment.coverage_mode ?? 'INHERIT'}
+                                customSlots={moment.custom_coverage_slots ?? []}
+                                onSaved={(patch) => onCoverageSaved?.('moment', moment.id, patch)}
+                            />
                         )}
                     </Stack>
                 )}

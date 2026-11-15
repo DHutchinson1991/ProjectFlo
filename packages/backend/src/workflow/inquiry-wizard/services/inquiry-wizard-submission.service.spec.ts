@@ -1,6 +1,8 @@
 import { InquiryWizardStage } from '@prisma/client';
 import { InquiryWizardSubmissionService } from './inquiry-wizard-submission.service';
 import { discoveryCallRequest } from './discovery-call-request';
+import { readDiscoveryNextAction } from './discovery-questionnaire-record';
+import { readDiscoveryQuestionnaireDisplay } from '../../../../../frontend/src/features/workflow/inquiry-wizard/selectors/discovery-questionnaire-record';
 
 describe('discoveryCallRequest', () => {
     it('ignores a declined call', () => {
@@ -38,6 +40,7 @@ describe('InquiryWizardSubmissionService.createSubmission', () => {
             { createNewInquiry: jest.fn().mockResolvedValue({ inquiryId: 9, contactId: 3 }) } as never,
             { claimDiscoveryCall } as never,
             { notifyInquiry: jest.fn() } as never,
+            { onIntakeSaved: jest.fn().mockResolvedValue(undefined), onDiscoverySaved: jest.fn().mockResolvedValue(undefined) } as never,
         );
         const payload = {
             template_id: 1,
@@ -80,5 +83,75 @@ describe('InquiryWizardSubmissionService.createSubmission', () => {
             method: 'Video Call',
             contactName: 'Ada Lovelace',
         });
+    });
+});
+
+describe('discovery questionnaire record', () => {
+    it('keeps a partial save as a draft until the studio marks it complete', () => {
+        expect(readDiscoveryQuestionnaireDisplay(false, null)).toBe('not_started');
+        expect(readDiscoveryQuestionnaireDisplay(true, 'draft')).toBe('draft');
+        expect(readDiscoveryQuestionnaireDisplay(true, 'submitted')).toBe('draft');
+        expect(readDiscoveryQuestionnaireDisplay(true, 'completed')).toBe('completed');
+    });
+
+    it('reads the agreed next step and follow-up date without inventing a task', () => {
+        const next = readDiscoveryNextAction({
+            agreed_next_steps: '["Send proposal","Send samples"]',
+            follow_up_date: '2026-11-20',
+        });
+        expect(next.steps).toEqual(['Send proposal', 'Send samples']);
+        expect(next.taskNames).toEqual(['Send Proposal']);
+        expect(next.followUpDate).toBe('2026-11-20');
+        expect(next.summary).toContain('Send proposal');
+    });
+});
+
+describe('syncDiscoveryFollowUp', () => {
+    function service() {
+        const findFirst = jest.fn().mockResolvedValue({ id: 12 });
+        const update = jest.fn().mockResolvedValue({});
+        const create = jest.fn();
+        const autoCompleteByName = jest.fn().mockResolvedValue({ id: 3 });
+        const prisma = { inquiry_tasks: { findFirst, update, create } };
+        const tasks = { autoCompleteByName };
+        const instance = new InquiryWizardSubmissionService(
+            prisma as never,
+            tasks as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            { onIntakeSaved: jest.fn(), onDiscoverySaved: jest.fn() } as never,
+        );
+        return { instance, findFirst, update, create, autoCompleteByName };
+    }
+
+    it('dates an existing proposal task and does not create or send anything', async () => {
+        const { instance, update, create, autoCompleteByName } = service();
+
+        await instance.syncDiscoveryFollowUp(595, {
+            agreed_next_steps: ['Send proposal'],
+            follow_up_date: '2026-11-20',
+        }, 'draft');
+
+        expect(update).toHaveBeenCalledWith(expect.objectContaining({
+            where: { id: 12 },
+            data: { due_date: new Date('2026-11-20T12:00:00.000Z') },
+        }));
+        expect(create).not.toHaveBeenCalled();
+        expect(autoCompleteByName).not.toHaveBeenCalled();
+    });
+
+    it('completes the existing discovery task only when the questionnaire is marked complete', async () => {
+        const { instance, autoCompleteByName, create } = service();
+
+        await instance.syncDiscoveryFollowUp(595, {
+            agreed_next_steps: ['Follow-up call'],
+            follow_up_date: '2026-11-20',
+        }, 'completed');
+
+        expect(autoCompleteByName).toHaveBeenCalledWith(595, 'Discovery Call');
+        expect(create).not.toHaveBeenCalled();
     });
 });

@@ -17,6 +17,7 @@ import type { WorkflowCardProps } from '@/features/workflow/inquiries/lib';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
 import { useInquiryContracts, useContractListMutations, useContractClauseCategories, useContractDetailMutations, useContractTemplates } from '../hooks';
 import { contractsApi } from '../api';
+import { AgreePaymentDates } from './AgreePaymentDates';
 import { useBrand } from '@/features/platform/brand';
 
 /* ── Helpers ─────────────────────────────────────────────────────── */
@@ -399,6 +400,14 @@ const ContractsCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActi
                     </Box>
                 ) : (
                     <Stack spacing={2}>
+                        <AgreePaymentDates
+                            inquiryId={inquiry.id}
+                            estimateId={(inquiry.estimates ?? []).find((estimate) => estimate.is_primary)?.id
+                                ?? inquiry.estimates?.[0]?.id
+                                ?? null}
+                            contracts={contracts}
+                            onChanged={() => { if (onRefresh) onRefresh(); }}
+                        />
                         {contracts.map((contract) => {
                             const cfg = statusConfig[contract.status] || statusConfig.Draft;
                             const signerTotal = contract.signers?.length || 0;

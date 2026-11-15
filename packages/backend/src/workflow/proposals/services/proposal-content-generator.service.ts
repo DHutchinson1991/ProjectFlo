@@ -5,20 +5,29 @@ import { randomUUID } from 'crypto';
 import { coupleLabel, readPartnerFromSubmissions } from '../../clients/couple-name';
 import { isStoredMrAndMrsTitle, resolveHeroTitle } from './proposal-hero';
 
-/** Standalone intro-message generator — usable outside the service class.
- *  Returns `greeting|body` — the pipe separates the salutation from the message. */
-export function generateIntroMessageFromTemplate(eventType: string, firstName: string): string {
+/** The name in "Dear …". A partner makes it a couple. Otherwise the contact's full name. */
+export function proposalAddressee(
+    firstName: string,
+    lastName: string,
+    partnerName?: string | null,
+): string {
+    const label = coupleLabel(firstName, lastName, partnerName);
+    return label === 'Client' ? '' : label;
+}
+
+export function generateIntroMessageFromTemplate(eventType: string, addressee: string): string {
+    const name = addressee.trim() || 'there';
     switch (eventType.toLowerCase()) {
         case 'wedding':
-            return `Dear ${firstName},|Thank you for considering us to capture your wedding day. We're truly honoured and excited to be part of this incredible chapter in your love story — and we can't wait to bring your vision to life.`;
+            return `Dear ${name},|Thank you for considering us to capture your wedding day. We're truly honoured and excited to be part of this incredible chapter in your love story — and we can't wait to bring your vision to life.`;
         case 'birthday':
-            return `Dear ${firstName},|We're thrilled to help make your birthday celebration one to remember. Every special moment deserves to be captured beautifully, and we'd love to do exactly that for you.`;
+            return `Dear ${name},|We're thrilled to help make your birthday celebration one to remember. Every special moment deserves to be captured beautifully, and we'd love to do exactly that for you.`;
         case 'corporate':
-            return `Dear ${firstName},|Thank you for considering us for your corporate event. We understand the importance of professional, polished content and we're ready to deliver exactly that.`;
+            return `Dear ${name},|Thank you for considering us for your corporate event. We understand the importance of professional, polished content and we're ready to deliver exactly that.`;
         case 'anniversary':
-            return `Dear ${firstName},|Congratulations on this wonderful milestone. We'd love to help you celebrate and capture the magic of your anniversary in a way you'll treasure forever.`;
+            return `Dear ${name},|Congratulations on this wonderful milestone. We'd love to help you celebrate and capture the magic of your anniversary in a way you'll treasure forever.`;
         default:
-            return `Dear ${firstName},|Thank you for choosing us for your upcoming ${eventType.toLowerCase()}. We can't wait to create something truly memorable for you.`;
+            return `Dear ${name},|Thank you for choosing us for your upcoming ${eventType.toLowerCase()}. We can't wait to create something truly memorable for you.`;
     }
 }
 
@@ -76,7 +85,7 @@ export class ProposalContentGeneratorService {
         const clientName = await this.clientName(inquiry.id, firstName, lastName);
 
         const heroTitle = this.generateHeroTitle(eventTypeName, firstName, lastName, clientName, defaults);
-        const introMessage = this.generateIntroMessage(eventTypeName, firstName, lastName, defaults);
+        const introMessage = this.generateIntroMessage(eventTypeName, clientName || `${firstName} ${lastName}`.trim(), defaults);
         const sections = this.buildSectionsFromDefaults(defaults, inquiry, heroTitle, introMessage, eventDate ?? null);
 
         return {
@@ -161,12 +170,12 @@ export class ProposalContentGeneratorService {
         return resolveHeroTitle(eventType, firstName, lastName, clientName, defaults.heroTitleTemplate);
     }
 
-    private generateIntroMessage(eventType: string, firstName: string, _lastName: string, defaults: ProposalDefaults): string {
+    private generateIntroMessage(eventType: string, addressee: string, defaults: ProposalDefaults): string {
         const template = defaults.introMessageTemplate;
         if (template) {
-            return this.resolveTemplate(template, { first_name: firstName, last_name: _lastName, event_type: eventType });
+            return this.resolveTemplate(template, { first_name: addressee, last_name: '', event_type: eventType });
         }
-        return generateIntroMessageFromTemplate(eventType, firstName);
+        return generateIntroMessageFromTemplate(eventType, addressee);
     }
 
     private resolveTemplate(template: string, vars: Record<string, string>): string {

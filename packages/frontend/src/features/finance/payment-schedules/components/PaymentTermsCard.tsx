@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
     Box, Typography, Stack, Chip, MenuItem, Select, FormControl,
     InputLabel, CircularProgress, Alert, Tooltip, Button,
@@ -12,15 +13,27 @@ import {
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { paymentSchedulesApi } from '@/features/finance/payment-schedules';
 import { usePaymentScheduleTemplates } from '@/features/finance/payment-schedules';
+import { paymentScheduleKeys } from '@/features/finance/payment-schedules/hooks/queryKeys';
 import { useBrand } from '@/features/platform/brand';
 import type { Estimate } from '@/features/finance/estimates/types';
 import type { Quote } from '@/features/finance/quotes/types';
 import type { WorkflowCardProps } from '@/features/workflow/inquiries/lib/types';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
 import { InquiryStatus } from '@/features/workflow/inquiries/types';
-import { roundMoney } from '@/shared/utils/pricing';
-import { allocatePercentAmounts } from '@projectflo/shared';
 import { formatCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
+import { bookingPaymentAmounts } from '@/features/finance/shared/payment-schedule-amounts';
+import { readWorkingQuote } from '@/features/workflow/inquiries/lib/inquiry-workspace';
+
+function formatMilestoneDue(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Due date not set';
+    return new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(date);
+}
 
 const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
     inquiry,
@@ -51,6 +64,16 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
     } = usePaymentScheduleTemplates();
     const templates = Array.isArray(data) ? data : [];
     const isLocked = inquiry.status === InquiryStatus.WON;
+    const primaryEstimate = (inquiry.estimates ?? []).find((estimate) => estimate.is_primary)
+        ?? (inquiry.estimates ?? [])[0]
+        ?? null;
+    const milestonesQuery = useQuery({
+        queryKey: primaryEstimate
+            ? paymentScheduleKeys.estimateMilestones(primaryEstimate.id)
+            : ['paymentSchedules', 'estimateMilestones', 'none'],
+        queryFn: () => paymentSchedulesApi.getMilestones(primaryEstimate!.id),
+        enabled: Boolean(primaryEstimate?.id),
+    });
 
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -131,14 +154,14 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
             );
             setTimeout(() => setSuccessMsg(null), 3500);
 
-            // Refresh parent so estimates/quotes cards pick up milestones
+            await milestonesQuery.refetch();
             await onRefresh?.();
         } catch {
             setError('Failed to save payment terms.');
         } finally {
             setSaving(false);
         }
-    }, [isLocked, selectedId, templates, inquiry.event_date, inquiry.id, inquiry.estimates, inquiry.quotes, onRefresh]);
+    }, [isLocked, selectedId, templates, inquiry.event_date, inquiry.id, inquiry.estimates, inquiry.quotes, onRefresh, milestonesQuery]);
 
     return (
         <WorkflowCard isActive={isActive} activeColor={activeColor}>
@@ -168,7 +191,7 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                     </Alert>
                 )}
 
-                {loading || (isFetching && templates.length === 0 && !isError) ? (
+                {loading || milestonesQuery.isLoading || (isFetching && templates.length === 0 && !isError) ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
                         <CircularProgress size={28} />
                     </Box>
@@ -224,41 +247,64 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                         </FormControl>
 
                         {/* Selected template preview — segmented bar visual with pricing */}
-                        {activeTemplate && (activeTemplate.rules?.length ?? 0) > 0 && (() => {
-                            // Compute total from all estimate amounts on this inquiry
-                            const allEstimates: Estimate[] = inquiry.estimates ?? [];
-                            const grandTotal = allEstimates.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
-                            const hasPricing = grandTotal > 0;
-                            const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
+                        {(
+                            (activeTemplate && (activeTemplate.rules?.length ?? 0) > 0)
+                            || (milestonesQuery.data?.length ?? 0) > 0
+                        ) && (() => {
+                            const workingQuote = readWorkingQuote(inquiry.quotes as Quote[] | undefined);
+                            const priceBasis = workingQuote
+                                ? {
+                                    amount: Number(workingQuote.total_amount) || 0,
+                                    currency: workingQuote.currency || currentBrand?.currency || DEFAULT_CURRENCY,
+                                    label: `From working quote ${workingQuote.quote_number || ''}`.trim(),
+                                }
+                                : primaryEstimate
+                                    ? {
+                                        amount: Number(primaryEstimate.total_amount) || 0,
+                                        currency: primaryEstimate.currency || currentBrand?.currency || DEFAULT_CURRENCY,
+                                        label: 'From the primary estimate. No working quote yet.',
+                                    }
+                                    : null;
+                            const grandTotal = priceBasis?.amount ?? 0;
+                            const currency = priceBasis?.currency ?? currentBrand?.currency ?? DEFAULT_CURRENCY;
 
-                            const sorted = activeTemplate.rules.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
-                            const percentOnly = sorted.every((rule) => rule.amount_type === 'PERCENT');
-                            const allocated = hasPricing && percentOnly
-                                ? allocatePercentAmounts(grandTotal, sorted.map((rule) => Number(rule.amount_value)))
-                                : null;
-                            const rows = sorted.map((rule, i) => {
-                                const pct = rule.amount_type === 'PERCENT' ? Number(rule.amount_value) : 0;
-                                const amount = !hasPricing
-                                    ? 0
-                                    : allocated
-                                        ? allocated[i]
-                                        : (rule.amount_type === 'PERCENT' ? roundMoney((pct / 100) * grandTotal) : Number(rule.amount_value));
-                                const trigger =
-                                    rule.trigger_type === 'AFTER_BOOKING' ? `${rule.trigger_days ?? 0}d after booking` :
-                                    rule.trigger_type === 'BEFORE_EVENT'  ? `${rule.trigger_days ?? 0}d before event`  :
-                                    rule.trigger_type === 'AFTER_EVENT'   ? `${rule.trigger_days ?? 0}d after event`   :
-                                    'On date';
-                                return {
-                                    label: rule.label,
-                                    pct,
-                                    amount,
-                                    displayPct: rule.amount_type === 'PERCENT'
-                                        ? `${rule.amount_value}%`
-                                        : formatCurrency(Number(rule.amount_value), currency),
-                                    trigger,
+                            const sorted = (activeTemplate?.rules ?? []).slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+                            const storedMilestones = (milestonesQuery.data ?? primaryEstimate?.payment_milestones ?? [])
+                                .slice()
+                                .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+                            const schedule = bookingPaymentAmounts(storedMilestones, grandTotal, sorted);
+                            const usingBooking = schedule.source === 'booking';
+                            const hasPricing = usingBooking
+                                ? schedule.amounts.some((amount) => amount > 0)
+                                : grandTotal > 0;
+                            const rows = usingBooking
+                                ? storedMilestones.map((milestone, i) => ({
+                                    label: milestone.label,
+                                    pct: schedule.amounts[i] ?? 0,
+                                    amount: schedule.amounts[i] ?? 0,
+                                    displayPct: '',
+                                    trigger: milestone.due_date ? formatMilestoneDue(milestone.due_date) : 'Due date not set',
                                     color: MILESTONE_COLORS[i % MILESTONE_COLORS.length],
-                                };
-                            });
+                                }))
+                                : sorted.map((rule, i) => {
+                                    const pct = rule.amount_type === 'PERCENT' ? Number(rule.amount_value) : 0;
+                                    const amount = !hasPricing ? 0 : (schedule.amounts[i] ?? 0);
+                                    const trigger =
+                                        rule.trigger_type === 'AFTER_BOOKING' ? `${rule.trigger_days ?? 0}d after booking` :
+                                        rule.trigger_type === 'BEFORE_EVENT'  ? `${rule.trigger_days ?? 0}d before event`  :
+                                        rule.trigger_type === 'AFTER_EVENT'   ? `${rule.trigger_days ?? 0}d after event`   :
+                                        'On date';
+                                    return {
+                                        label: rule.label,
+                                        pct,
+                                        amount,
+                                        displayPct: rule.amount_type === 'PERCENT'
+                                            ? `${rule.amount_value}%`
+                                            : formatCurrency(Number(rule.amount_value), currency),
+                                        trigger,
+                                        color: MILESTONE_COLORS[i % MILESTONE_COLORS.length],
+                                    };
+                                });
                             const barTotal = rows.reduce((s, r) => s + (r.pct || 1), 0) || 1;
 
                             return (
@@ -266,6 +312,11 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                                     <Typography variant="caption" sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.8 }}>
                                         Schedule Breakdown
                                     </Typography>
+                                    {priceBasis && (
+                                        <Typography sx={{ color: 'text.secondary', fontSize: '0.75rem', mt: 0.5 }}>
+                                            {usingBooking ? `Stored on this booking · ${currency}` : `${priceBasis.label} · ${currency}`}
+                                        </Typography>
+                                    )}
 
                                     {/* Segmented split bar */}
                                     <Box sx={{ display: 'flex', gap: 0.5, mt: 1.5, mb: 1, height: 4, borderRadius: 2, overflow: 'hidden', bgcolor: 'rgba(255,255,255,0.04)' }}>
@@ -289,7 +340,9 @@ const PaymentTermsCard: React.FC<WorkflowCardProps> = ({
                                                         <Typography sx={{ fontSize: '0.62rem', color: 'text.disabled', fontFamily: 'monospace', fontWeight: 700 }}>
                                                             {formatCurrency(r.amount, currency)}
                                                         </Typography>
-                                                        <Typography sx={{ fontSize: '0.58rem', color: 'text.secondary' }}>({r.displayPct})</Typography>
+                                                        {r.displayPct ? (
+                                                            <Typography sx={{ fontSize: '0.58rem', color: 'text.secondary' }}>({r.displayPct})</Typography>
+                                                        ) : null}
                                                     </>
                                                 ) : (
                                                     <Typography sx={{ fontSize: '0.62rem', color: 'text.disabled', fontFamily: 'monospace', fontWeight: 700 }}>

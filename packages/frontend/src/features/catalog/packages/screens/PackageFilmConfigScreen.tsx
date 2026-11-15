@@ -37,6 +37,8 @@ export function PackageFilmConfigScreen({ packageId, itemId }: PackageFilmConfig
                         pkg.contents?.equipment_template_id ?? null,
                         pkg.contents?.equipment_counts ?? null
                     );
+                    // Ensure PackageFilm junction exists even when the linked film already does.
+                    await servicePackagesApi.ensureFilms(packageId);
                     router.replace(`/films/${item.config.linked_film_id}?packageId=${packageId}&itemId=${itemId}`);
                     return;
                 }
@@ -68,9 +70,10 @@ export function PackageFilmConfigScreen({ packageId, itemId }: PackageFilmConfig
                         : existingItem
                 );
 
+                // Package update runs ensurePackageFilmsFromContents and backfills package_film_id.
                 await servicePackagesApi.update(packageId, {
                     ...pkg,
-                    contents: { items: updatedItems },
+                    contents: { ...pkg.contents, items: updatedItems },
                 });
 
                 router.replace(`/films/${newFilmId}?packageId=${packageId}&itemId=${itemId}`);

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬 ProjectFlo
+# Project Flo
 
 ### The Creative OS
 
@@ -29,7 +29,7 @@
 - [Development](#development)
 - [Database](#database)
 - [API Reference](#api-reference)
-- [Roadmap](#roadmap)
+- [Development maps](docs/README.md)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -37,13 +37,15 @@
 
 ## Overview
 
-ProjectFlo is a **comprehensive creative agency operating system** that handles the entire wedding videography business lifecycle — from the first client inquiry through to final film delivery. It replaces the patchwork of spreadsheets, generic CRMs, and project management tools with a single, integrated platform designed specifically for how creative studios actually work.
+Project Flo is an events-videography operating system. Moonrise Films is the wedding brand used to prove it. A booking runs from the public inquiry form through package, estimate, quote, proposal, contract, and a booked project, and the same system holds the production tools (films, schedules, floor plans, and planning) behind that walk.
+
+The map of what is implemented, what is verified, and which document is authoritative is in [docs/README.md](docs/README.md). The cross-system picture is [docs/PROJECT_FLO_SYSTEM_REVIEW.md](docs/PROJECT_FLO_SYSTEM_REVIEW.md). The feature list below is the product surface, not a completion record.
 
 ### Who is this for?
 
-- **Wedding videography studios** managing multiple bookings, crews, and deliverables
-- **Creative agencies** that need integrated sales pipelines, project management, and content production workflows
-- **Studio owners** who want visibility across their entire business in one dashboard
+- **Events videography studios** managing bookings, crews, and deliverables
+- **Wedding brands such as Moonrise Films**, the seeded brand the local walk uses
+- **Studio owners** who want sales, production, and delivery in one system
 
 ---
 
@@ -106,15 +108,16 @@ ProjectFlo is a **comprehensive creative agency operating system** that handles 
 
 ## Architecture
 
-ProjectFlo is a **pnpm monorepo** with two main packages:
+Project Flo is a **pnpm monorepo**:
 
 ```
-ProjectFlo/
+Project Flo/
 ├── packages/
 │   ├── backend/     → NestJS REST API (port 3002)
-│   └── frontend/    → Next.js App Router (port 3001)
-├── tools/           → Auth utilities & developer scripts
-└── test/            → Integration test harness
+│   ├── frontend/    → Next.js App Router (port 3001)
+│   └── shared/      → Types shared by both packages
+├── tools/           → Auth utilities and developer scripts
+└── docs/            → Feature register, maps, and the recovery plan
 ```
 
 ### Backend (NestJS)
@@ -125,30 +128,30 @@ Modules are grouped into five domain buckets under `src/`:
 
 | Bucket | Responsibilities |
 |--------|-----------------|
-| **`platform`** | Auth, Users/Crew, Roles, Contacts, Activity Logs, Job Roles, Payment Brackets |
-| **`catalog`** | Brands, Service Packages, Package Sets, Task Library, Skill Role Mappings, Wedding Types, Event Types |
-| **`workflow`** | Inquiries, Inquiry Wizard, Proposals, Estimates, Quotes, Contracts, Invoices, Projects |
-| **`content`** | Films, Scenes, Moments, Beats, Coverage, Music, Subjects, Schedule, Instance Films, Locations |
-| **`finance`** | Billing, Payment processing, Financial reporting |
+| **`platform`** | Auth, users, brands, roles, audit, notifications |
+| **`catalog`** | Service packages, pricing, workflow templates, presets |
+| **`workflow`** | Inquiries, wizard, proposals, clients, projects, crew, equipment, locations, tasks, calendar |
+| **`content`** | Films, scenes, moments, schedule, blueprints, planning |
+| **`finance`** | Estimates, quotes, contracts, invoices, payment schedules, Stripe |
+| **`ai`** | Gemma, ComfyUI, and blocking infrastructure used by content planning |
 
 ### Frontend (Next.js)
 
 App Router with route groups. Feature code lives in `src/features/<bucket>/<feature>/`; cross-domain primitives in `src/shared/`; routes in `src/app/`.
 
-| Route Group | Purpose |
+| Route group | Purpose |
 |-------------|---------|
-| `/(studio)/dashboard` | Main business dashboard |
-| `/(studio)/sales/*` | Inquiry pipeline, clients, needs assessments |
-| `/(studio)/projects/*` | Project management & service configuration |
-| `/(studio)/designer/*` | Film designer, content builder, templates |
-| `/(studio)/manager/*` | Crew, equipment, locations, tasks, workflows, sales ops |
-| `/(studio)/calendar` | Calendar & scheduling |
-| `/(studio)/settings` | System configuration |
+| `(studio)/(platform)` | Dashboard, calendar, settings |
+| `(studio)/(workflow)` | Inquiries, clients, projects, crew, equipment, locations, tasks |
+| `(studio)/(content)` | Packages, films, instance films, templates |
+| `(portal)` | Public wizard, proposal, contract signing, client portal |
+
+The sidebar is Dashboard, Inquiries, Customers, Projects, Services, Tasks, Assets, and Settings. Films and the calendar are routes and are not sidebar items. Controllers are mounted at `api/*` (there is no global prefix). Brand scope uses `X-Brand-Context`. Server state uses TanStack Query.
 
 ### Key Design Decisions
 
 - **Multi-tenant brand scoping** — Every request carries brand context (`X-Brand-Context` header); data is isolated per brand at the service layer
-- **Feature-bucketed frontend** — API bindings, hooks, components, and types live in `features/<bucket>/<feature>/` co-located with the code that uses them; `src/lib/api.ts` is legacy-read-only
+- **Feature-bucketed frontend** — API bindings, hooks, components, and types live in `features/<bucket>/<feature>/`. The HTTP client is `src/shared/api/`. Design tokens are `src/shared/theme/tokens.ts`.
 - **React Query for server state** — Consistent cache invalidation with brand-aware query keys
 - **Dark glassmorphism UI** — Custom design system with semi-transparent surfaces and backdrop blur
 
@@ -162,7 +165,7 @@ App Router with route groups. Feature code lives in `src/features/<bucket>/<feat
 |-------------|---------|
 | **Node.js** | v20+ |
 | **pnpm** | v8.15.9+ |
-| **PostgreSQL** | v14+ |
+| **Database** | PostgreSQL via Prisma; locally native PostgreSQL 17 after the cutover (`pnpm db:check`, `docs/database-operations.md`) |
 
 ### Installation
 
@@ -183,7 +186,7 @@ Copy the `env.example` files, or run `pnpm agent:ready` to create them:
 
 **Backend** — `packages/backend/.env`
 ```env
-DATABASE_URL="postgres://postgres:postgres@localhost:51214/projectflo?sslmode=disable"
+DATABASE_URL="<written by agent:ready, or by Agent 3 at the PostgreSQL 17 cutover; see docs/database-operations.md>"
 JWT_SECRET="projectflo-local-dev-jwt-secret"
 JWT_REFRESH_SECRET="projectflo-local-dev-refresh-secret"
 ADMIN_SEED_PASSWORD="ProjectFloDev!"
@@ -204,7 +207,9 @@ NEXT_PUBLIC_DEV_AUTO_LOGIN="true"
 All database commands run from the **project root**:
 
 ```bash
-# Local Prisma Postgres + schema + Moonrise seed (no Docker)
+# Which local database is live (native PostgreSQL 17 after the cutover), and is it healthy
+pnpm db:check
+# Env files, Moonrise seed if missing, login check (no Docker)
 pnpm agent:ready
 ```
 
@@ -236,40 +241,22 @@ In local development the login form prefills and submits those credentials. Add 
 ## Project Structure
 
 ```
-ProjectFlo/
+Project Flo/
 ├── packages/
-│   ├── backend/
-│   │   ├── prisma/
-│   │   │   ├── schema.prisma          # Database schema
-│   │   │   ├── migrations/            # Versioned migration history
-│   │   │   ├── seeds/                 # Seed orchestrators & data scripts
-│   │   │   └── utils/                 # Seed logging & metrics helpers
-│   │   └── src/
-│   │       ├── platform/              # Auth, users, roles, activity logs
-│   │       ├── catalog/               # Brands, packages, task library, wedding types
-│   │       ├── workflow/              # Inquiries, proposals, estimates, quotes, contracts
-│   │       ├── content/               # Films, scenes, schedule, subjects, music
-│   │       └── finance/               # Billing & financial operations
-│   │
-│   └── frontend/
-│       └── src/
-│           ├── app/
-│           │   ├── (studio)/          # Main app route group (all authenticated routes)
-│           │   └── providers/         # Auth, Brand, Theme context providers
-│           ├── features/              # Domain feature code (co-located API, hooks, components)
-│           │   ├── platform/          # Auth, users, settings
-│           │   ├── catalog/           # Packages, tasks, wedding types
-│           │   ├── workflow/          # Inquiries, proposals, estimates, quotes
-│           │   ├── content/           # Films, designer, schedule
-│           │   └── finance/           # Billing UI
-│           ├── shared/                # Cross-domain primitives (components, hooks, utils)
-│           └── lib/                   # Legacy API client & types (read-only)
-│
-├── tools/
-│   └── auth/                          # Auth token utilities for development
-├── test/                              # Integration tests
-├── pnpm-workspace.yaml                # Workspace configuration
-└── package.json                       # Root scripts & dependencies
+│   ├── backend/src/
+│   │   ├── platform/    # Auth, brands, users, audit, notifications
+│   │   ├── catalog/     # Packages, pricing, templates, presets
+│   │   ├── workflow/    # Inquiries, proposals, clients, projects, crew, locations, tasks
+│   │   ├── content/     # Films, schedule, blueprints, planning
+│   │   ├── finance/     # Estimates, quotes, contracts, invoices, Stripe
+│   │   └── ai/          # Gemma, ComfyUI, blocking
+│   ├── frontend/src/
+│   │   ├── app/         # Thin routes: (studio) and (portal)
+│   │   ├── features/    # platform, catalog, workflow, content, finance
+│   │   └── shared/      # API client, theme, shared UI
+│   └── shared/          # Cross-package types
+├── docs/                # Feature register, maps, recovery plan
+└── tools/               # agent:ready, auth inject, dev launchers
 ```
 
 ---
@@ -284,7 +271,7 @@ All commands run from the **project root**.
 
 | Command | Description |
 |---------|-------------|
-| `pnpm dev` | Start both frontend and backend — auto-connects to remote LM Studio, falls back to local (`127.0.0.1:1234`) |
+| `pnpm dev` | Database watch, API, Next.js, Stripe listen, and ComfyUI. Checks LM Studio and falls back to `127.0.0.1:1234` |
 | `pnpm build` | Build all packages |
 | `pnpm test` | Run tests across all packages |
 | `pnpm lint` | Lint all code |
@@ -296,26 +283,30 @@ All commands run from the **project root**.
 
 | Command | Description |
 |---------|-------------|
-| `pnpm db:generate` | Regenerate Prisma client after schema changes |
-| `pnpm db:push` | Push schema changes to DB (dev only, no migration file) |
-| `pnpm db:migrate` | Create and apply a named migration |
-| `pnpm db:seed` | Seed database with initial data |
+| `pnpm db:check` | Which database is live, identity, migrations, health |
+| `pnpm db:migrations:status` | Applied and pending migrations, drift |
+| `pnpm db:generate` | Regenerate Prisma client after schema changes (safe while the API runs) |
+| `pnpm db:migration:create <name>` | Write a migration from `schema.prisma` without applying it |
+| `pnpm db:migrate:apply` | Apply pending migrations with backup and checks (Agent 3 only) |
+| `pnpm db:backup` | Verified backup, copied to a second disk |
+| `pnpm db:seed` | Seed an empty database only |
 | `pnpm db:studio` | Open Prisma Studio at http://localhost:5555 |
-| `pnpm db:reset` | Force-reset DB and re-seed |
-| `pnpm agent:ready` | Start local Prisma Postgres, push schema, seed Moonrise, verify login |
+| `pnpm agent:ready` | Env files, Moonrise seed if missing, verify login |
+
+`pnpm db:push`, `db:reset` and `db:migrate` are blocked. See `docs/database-operations.md`.
 | `pnpm agent:login` | Print a Moonrise browser auth snippet |
 
 #### Auth (development tokens)
 
 | Command | Description |
 |---------|-------------|
-| `pnpm auth:token` | Generate a Moonrise dev auth token |
+| `pnpm auth` | Generate a Moonrise dev auth token |
 | `pnpm auth:refresh` | Silent refresh of stored tokens |
 
 ### Code Conventions
 
 - **Backend:** NestJS module pattern (`Module → Controller → Service → Prisma`). DTOs for all request validation. `PrismaService` for all database access — never raw queries.
-- **Frontend:** New API bindings go in `features/<bucket>/<feature>/api/`. React Query hooks for data fetching. Never use raw `fetch` in components. `src/lib/api.ts` is legacy-read-only.
+- **Frontend:** New API bindings go in `features/<bucket>/<feature>/api/`. TanStack Query hooks for data fetching. The shared client is `src/shared/api/`. Do not add SWR.
 - **Brand scoping:** Every data request must include brand context. Frontend injects via `BrandProvider`; backend filters at the service layer using `X-Brand-Context`.
 - **TypeScript:** Strict mode with `noImplicitAny`. New types go in `features/<bucket>/<feature>/types/` or `shared/types/` — not `src/lib/types/` (legacy-frozen).
 
@@ -332,90 +323,54 @@ The Prisma schema (`packages/backend/prisma/schema.prisma`) defines the complete
 All run from the **project root** via the `pnpm db:*` namespace:
 
 ```bash
-pnpm db:generate      # Regenerate Prisma client after schema changes
-pnpm db:migrate       # Create and apply a new migration (prompts for name)
-pnpm db:push          # Push schema changes without a migration file (dev only)
-pnpm db:seed          # Seed database with initial data
-pnpm db:studio        # Open visual database browser at :5555
-pnpm db:reset         # Force-reset and re-seed (destructive — dev only)
+pnpm db:check                     # Which database is live and whether it is healthy
+pnpm db:generate                  # Regenerate Prisma client after schema changes
+pnpm db:migration:create <name>   # Write a migration; Agent 3 applies it with db:migrate:apply
+pnpm db:migrations:status         # Pending migrations and drift
+pnpm db:studio                    # Open visual database browser at :5555
 ```
 
 ### Seed System
 
-Seeds are orchestrated via `prisma/seeds/index.ts`, which delegates to per-brand setup files:
-- `moonrise-complete-setup.seed.ts` — Moonrise demo brand with full sample data
-- `layer5-complete-setup.seed.ts` — Layer5 demo brand with full sample data
-
-Admin infrastructure (`admin-system.seed.ts`, `system-infrastructure.seed.ts`, `global-job-roles.seed.ts`) is applied first before any brand data.
+`packages/backend/prisma/seeds/index.ts` is the only orchestrator. It runs the `system-*` seeds, then the `moonrise-*` seeds, then `layer5-platform.seed.ts`. See `packages/backend/prisma/seeds/README.md`.
 
 ---
 
 ## API Reference
 
-The backend exposes a RESTful API at `http://localhost:3002`. Key endpoint groups:
+The API is `http://localhost:3002`. There is no global prefix. Controllers declare their own `api/...` path.
 
-| Endpoint | Description |
-|----------|-------------|
-| `POST /auth/login` | JWT authentication |
-| `GET /crew` | Team member management |
-| `GET /contacts` | Client contact directory |
-| `GET /projects` | Project CRUD |
-| `GET /inquiries` | Inquiry pipeline |
-| `GET /proposals` | Proposal management |
-| `GET /estimates` | Cost estimates |
-| `GET /quotes` | Quote generation |
-| `GET /contracts` | Contract management |
-| `GET /invoices` | Invoice management |
-| `GET /films` | Film library |
-| `GET /equipment` | Equipment inventory |
-| `GET /crew` | Crew management |
-| `GET /calendar` | Calendar events |
-| `GET /locations` | Location library |
-| `GET /inquiry-wizard/templates` | Inquiry wizard forms (intake + discovery-call stages) |
-| `GET /service-packages` | Service package configuration |
+| Prefix | Owns |
+|--------|------|
+| `POST /api/auth/login` | JWT login. Refresh, logout, invites, and password reset are on the same controller |
+| `/api/brands`, `/api/studio` | Brands and the studio summary |
+| `/api/inquiries` | Inquiry pipeline |
+| `/api/inquiry-wizard` | Studio and public wizard |
+| `/api/inquiries/:id/estimates` | Estimates |
+| `/api/inquiries/:id/quotes` | Quotes |
+| `/api/inquiries/:id/proposals` | Proposals. Public accept is `/api/proposals/share` |
+| `/api/inquiries/:id/contracts`, `/api/signing` | Contracts and signing |
+| `/api/inquiries/:id/invoices` | Invoices |
+| `/api/packages` | Service packages |
+| `/api/clients`, `/api/projects`, `/api/crew`, `/api/equipment`, `/api/locations` | Studio operations |
+| `/api/films`, `/api/schedule`, `/api/day-blueprints` | Production |
+| `/api/stripe` | Stripe. Do not take a live payment from a local session |
 
-All authenticated endpoints require: `Authorization: Bearer <token>`
-
-Brand-scoped endpoints also require: `X-Brand-Context: <brandId>`
+Authenticated routes expect `Authorization: Bearer <token>`. Brand-scoped routes also expect `X-Brand-Context: <brandId>`.
 
 ---
 
 ## Roadmap
 
-### ✅ Completed
+Completion is tracked in [docs/status.md](docs/status.md) and [docs/feature-register.md](docs/feature-register.md). A module is not complete because its screen exists.
 
-- Full JWT authentication with refresh flow
-- Multi-brand architecture with data isolation
-- Inquiry pipeline with guided workflow phases
-- Needs assessment with configurable questionnaires
-- Estimate, quote, proposal, contract & invoice management
-- Film designer with scenes, moments, beats, and coverage
-- Content builder with drag-and-drop interface
-- Equipment & crew management with templates
-- Schedule system with event day planning and presets
-- Package configuration with tiers, sets, and slots
-- Task library with trigger-based generation and skill mapping
-- Venue/location management with map integration
-- Dark glassmorphism UI with custom design system
-
-### 🚧 In Progress
-
-- Client portal for external collaboration
-- Advanced reporting and analytics dashboard
-- Automated workflow triggers and notifications
-
-### 🗺️ Planned
-
-- Calendar integrations (Google Calendar, Outlook)
-- File storage and asset management
-- Mobile companion app
-- Multi-currency and i18n support
+The current priority is one Moonrise wedding that travels from the public wizard to a booked project with matching client, date, package, and totals. The remaining plan is [docs/recovery-plan.md](docs/recovery-plan.md). The previous "completed / in progress / planned" list is in [docs/archive/README-2026-11-09.md](docs/archive/README-2026-11-09.md).
 
 ---
 
 ## Contributing
 
-ProjectFlo is currently a private project. If you have access to the repository:
+Project Flo is currently a private project. If you have access to the repository:
 
 1. Create a feature branch from `develop`
 2. Follow the existing code conventions (see [Development](#development))

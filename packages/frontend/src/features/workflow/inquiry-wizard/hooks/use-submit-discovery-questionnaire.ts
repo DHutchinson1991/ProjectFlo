@@ -12,6 +12,7 @@ interface SubmitParams {
     transcript?: string;
     sentiment?: Record<string, string>;
     callDurationSeconds?: number;
+    status: 'draft' | 'completed';
 }
 
 export function useSubmitDiscoveryQuestionnaire() {
@@ -26,6 +27,7 @@ export function useSubmitDiscoveryQuestionnaire() {
                 transcript: params.transcript || undefined,
                 sentiment: Object.keys(params.sentiment ?? {}).length > 0 ? params.sentiment : undefined,
                 call_duration_seconds: params.callDurationSeconds,
+                status: params.status,
             };
 
             if (params.existingSubmissionId) {
@@ -36,11 +38,15 @@ export function useSubmitDiscoveryQuestionnaire() {
                 template_id: params.templateId,
                 inquiry_id: params.inquiryId,
                 ...payload,
+                status: params.status,
             } as InquiryWizardSubmissionPayload);
         },
         onSuccess: (_data, params) => {
             queryClient.invalidateQueries({
                 queryKey: discoveryQuestionnaireKeys.submission(brandId, params.inquiryId),
+            });
+            queryClient.invalidateQueries({
+                queryKey: ['workflow', 'inquiries', params.inquiryId, 'column'],
             });
         },
     });

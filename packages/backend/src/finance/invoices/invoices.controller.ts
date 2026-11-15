@@ -77,6 +77,14 @@ export class InvoicesController {
     return this.invoicesService.remove(inquiryId, id);
   }
 
+  @Post(':id/email')
+  sendByEmail(
+    @Param('inquiryId', ParseIntPipe) inquiryId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.invoicesService.sendByEmail(inquiryId, id);
+  }
+
   @Post(':id/receipt')
   sendReceipt(
     @Param('inquiryId', ParseIntPipe) inquiryId: number,

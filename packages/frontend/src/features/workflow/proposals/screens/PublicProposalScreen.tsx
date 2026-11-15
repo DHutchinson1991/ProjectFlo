@@ -135,7 +135,7 @@ export function PublicProposalScreen() {
             Proposal Not Found
           </Typography>
           <Typography variant="body2" sx={{ color: '#a1a1aa', lineHeight: 1.6 }}>
-            {error || 'This proposal could not be found or may have expired.'}
+            This proposal could not be found or may have expired.
           </Typography>
         </Box>
       </Box>

@@ -1,0 +1,45 @@
+---
+description: Project Flo placement and data rules for the Next.js client and NestJS API
+globs: packages/**/*.{ts,tsx},packages/backend/prisma/**
+alwaysApply: false
+---
+
+# Project Flo architecture
+
+Next.js 14 App Router client, NestJS 11 API, TanStack Query, Prisma. Material UI is the component library.
+
+## Where code lives
+
+Frontend route files stay thin. Feature code lives in `packages/frontend/src/features/<bucket>/<feature>/`. Shared primitives live in `packages/frontend/src/shared/`.
+
+Backend feature code lives in one bucket: `platform`, `catalog`, `workflow`, `content`, or `finance`. `packages/backend/src/ai/` is shared model infrastructure (Gemma, ComfyUI, blocking), not a sixth product bucket.
+
+| Bucket | Owns |
+|---|---|
+| platform | Auth, users, brands, audit, notifications |
+| catalog | Packages, pricing, workflow templates, presets |
+| workflow | Inquiries, wizard, proposals, clients, projects, crew, equipment, locations, tasks, calendar |
+| content | Films, scenes, moments, schedule, blueprints, planning |
+| finance | Estimates, quotes, contracts, invoices, payment schedules, Stripe |
+
+Brands live in `platform/brands`, not in catalog. Estimates, quotes, contracts, and invoices live in `finance`, not in workflow.
+
+## Data access
+
+- HTTP client: `packages/frontend/src/shared/api/client/`. It sets `Authorization` and `X-Brand-Context`.
+- Design tokens: `packages/frontend/src/shared/theme/tokens.ts`.
+- Server state: TanStack Query hooks under the feature. Do not add SWR. Do not load server data with `useEffect` plus `useState` in new code.
+- Database: `PrismaService` only. Controllers are declared at `api/...` because there is no global prefix.
+- `app/providers/AuthProvider.tsx` re-exports `features/platform/auth`. `BrandProvider` lives in `features/platform/brand/BrandProvider.tsx`.
+
+Do not add domain code under `src/lib/` or `src/types/`.
+
+## Database
+
+Process rules (ownership, commands, prohibited operations) are in `operating.mdc`; procedures are in `docs/database-operations.md`.
+
+- Engine: native PostgreSQL 17 on `127.0.0.1:5432` after the cutover. Databases: `projectflo_dev` (shared data), `projectflo_shadow` (Prisma shadow), `projectflo_test`, `projectflo_rehearsal`, `projectflo_restore_check`. Each carries a comment marker that the tools check.
+- Roles: the API and `DATABASE_URL` use `projectflo_app` (rows only, no DDL). `projectflo_migrator` owns the schema and applies migrations.
+- Lifecycle: the Windows service starts with the machine. `pnpm dev` never manages it. Migrations change the schema; nothing changes it at startup.
+- Schema: `packages/backend/prisma/schema.prisma`. Tables and columns are snake_case. Most models share the table's snake_case name and declare `@@map`, so follow the neighbouring models. Every new relation needs an index on its foreign key.
+- Migrations: `prisma/migrations/<yyyymmddHHMMSS>_<snake_case_name>/migration.sql`, created with `pnpm db:migration:create`. Additive first: new columns are nullable or have a default; a backfill sits in the same migration; drops and renames need explicit approval and a data-preservation step. Applied migrations are immutable.

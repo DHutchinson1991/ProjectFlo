@@ -103,7 +103,7 @@ function getDefaultClauses(code: string) {
         {
             name: 'Payment Terms', description: 'Clauses related to deposits, payment schedules, and refund policies.', order_index: 0,
             clauses: [
-                { title: 'Booking Deposit',  body: 'A non-refundable booking deposit of 25% of the total fee is required to secure the date. The remaining balance is due no later than 14 days before the event date.', clause_type: 'STANDARD', order_index: 0 },
+                { title: 'Booking Deposit',  body: 'A non-refundable booking deposit of {{payment.deposit_amount}} is required to secure the date. The remaining balance is due {{payment.final_balance_timing}}.\n\nPayment Schedule: {{payment.schedule_summary}}', clause_type: 'STANDARD', order_index: 0 },
                 { title: 'Late Payment',     body: 'Invoices not paid within the agreed payment terms will incur a late payment fee of 2% per month on the outstanding balance.', clause_type: 'STANDARD', order_index: 1 },
                 { title: 'Instalment Plan',  body: 'The total fee may be paid in equal monthly instalments, with the final payment due no later than 14 days before the event. A payment schedule will be provided upon booking.', clause_type: 'EXTRA', order_index: 2 },
             ],

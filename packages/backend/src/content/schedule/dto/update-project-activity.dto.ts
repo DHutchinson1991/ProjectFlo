@@ -38,6 +38,10 @@ export class UpdateProjectActivityDto {
   order_index?: number;
 
   @IsOptional()
+  @IsInt()
+  section_id?: number | null;
+
+  @IsOptional()
   @IsString()
   notes?: string;
 

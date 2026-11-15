@@ -44,7 +44,8 @@ export const useFilmData = (filmId: number) => {
             let tracksData = await filmsApi.tracks.getAll(filmId);
             if (!tracksData || tracksData.length === 0) {
                 try {
-                    tracksData = await filmsApi.tracks.generate(filmId, { overwrite: true });
+                    // Never overwrite: if tracks appeared between getAll and generate, keep them.
+                    tracksData = await filmsApi.tracks.generate(filmId, { overwrite: false });
                 } catch {
                     tracksData = [];
                 }

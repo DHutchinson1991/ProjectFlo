@@ -7,6 +7,7 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import { C } from '../constants/wizard-config';
 import { reverseGeocode } from '@/features/workflow/locations/api/geocoding.api';
+import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '@/features/workflow/locations/map-tiles';
 
 /* ── Fix default Leaflet marker icons in Next.js ──────────────── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -76,11 +77,11 @@ export default function UKRegionMap({ onRegionSelect }: UKRegionMapProps) {
                     zoom={5}
                     style={{ height: 480, width: "100%", background: "#e8e2d9" }}
                     zoomControl
-                    attributionControl={false}
+                    attributionControl
                 >
                     <TileLayer
-                        url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-                        subdomains="abcd"
+                        url={MAP_TILE_URL}
+                        attribution={MAP_TILE_ATTRIBUTION}
                         maxZoom={19}
                     />
                     <ClickHandler onMapClick={handleMapClick} />

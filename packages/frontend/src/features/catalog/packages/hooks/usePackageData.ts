@@ -234,8 +234,6 @@ export function usePackageData({
 
                 // Load Package Day Crew Slots
                 try {
-                    // Sync all crew slots to all activities on the same day (idempotent back-fill)
-                    await crewSlotsApi.packageDay.syncCrewActivities(packageId).catch(() => {/* non-critical */});
                     const dayOps = await crewSlotsApi.packageDay.getAll(packageId) as unknown as PackageCrewSlotRecord[];
 
                     // Auto-cleanup: delete orphan "equipment-as-crew-slot" placeholder records

@@ -2,8 +2,10 @@
 
 import React, { createContext, useContext, useMemo } from 'react';
 import { instanceFilmsApi } from '@/features/content/films/api/instance-films.api';
+import { filmsApi } from '@/features/content/films/api';
 import { scenesApi } from '@/features/content/scenes/api';
 import { beatsApi } from '@/features/content/beats/api';
+import { momentsApi as musicMomentsApi } from '@/features/content/music/api/moments';
 import type { CreateSceneMomentDto, UpdateSceneMomentDto } from '@/features/content/moments/types';
 import type { CreateFilmSceneDto } from '@/features/content/scenes/types';
 import type { FilmContentApi, FilmApiMode } from '@/features/content/films/types/film-api.types';
@@ -47,11 +49,16 @@ export function createLibraryFilmApi(filmId: number): FilmContentApi {
       }),
       update: (id, data) => scenesApi.scenes.update(id, data),
       delete: (id) => scenesApi.scenes.delete(id),
+      reorder: (fId, orderings) => filmsApi.localScenes.reorder(fId, orderings),
 
       recordingSetup: {
         get: (sceneId) => scenesApi.scenes.recordingSetup.get(sceneId),
         upsert: (sceneId, data) => scenesApi.scenes.recordingSetup.upsert(sceneId, data),
         delete: (sceneId) => scenesApi.scenes.recordingSetup.delete(sceneId),
+      },
+      music: {
+        upsert: (sceneId, data) => scenesApi.scenes.music.upsert(sceneId, data),
+        delete: (sceneId) => scenesApi.scenes.music.delete(sceneId),
       },
     },
 
@@ -66,8 +73,18 @@ export function createLibraryFilmApi(filmId: number): FilmContentApi {
       } satisfies CreateSceneMomentDto),
       update: (id, data) => scenesApi.moments.update(id, data as UpdateSceneMomentDto),
       delete: (id) => scenesApi.moments.delete(id),
+      getRecordingSetup: (id) => scenesApi.moments.getRecordingSetup(id),
       clearRecordingSetup: (id) => scenesApi.moments.clearRecordingSetup(id),
       upsertRecordingSetup: (id, data) => scenesApi.moments.upsertRecordingSetup(id, data),
+      music: {
+        upsert: (momentId, data) => musicMomentsApi.createSceneMomentMusic(momentId, {
+          music_name: data.music_name,
+          artist: data.artist,
+          music_type: data.music_type as never,
+          overrides_scene_music: data.overrides_scene_music,
+        }),
+        delete: (momentId) => musicMomentsApi.deleteSceneMomentMusic(momentId),
+      },
     },
 
     beats: {
@@ -107,11 +124,16 @@ export function createProjectFilmApi(projectFilmId: number): FilmContentApi {
         }),
       update: (id, data) => instanceFilmsApi.scenes.update(id, data),
       delete: (id) => instanceFilmsApi.scenes.delete(id),
+      reorder: (_fId, orderings) => instanceFilmsApi.scenes.reorder(projectFilmId, orderings),
 
       recordingSetup: {
         get: (sceneId) => instanceFilmsApi.scenes.recordingSetup.get(sceneId),
         upsert: (sceneId, data) => instanceFilmsApi.scenes.recordingSetup.upsert(sceneId, data),
         delete: (sceneId) => instanceFilmsApi.scenes.recordingSetup.delete(sceneId),
+      },
+      music: {
+        upsert: (sceneId, data) => instanceFilmsApi.music.upsertScene(sceneId, data),
+        delete: (sceneId) => instanceFilmsApi.music.deleteScene(sceneId),
       },
     },
 
@@ -129,8 +151,13 @@ export function createProjectFilmApi(projectFilmId: number): FilmContentApi {
       },
       update: (id, data) => instanceFilmsApi.moments.update(id, data),
       delete: (id) => instanceFilmsApi.moments.delete(id),
+      getRecordingSetup: (id) => instanceFilmsApi.moments.recordingSetup.get(id),
       clearRecordingSetup: (id) => instanceFilmsApi.moments.recordingSetup.delete(id),
       upsertRecordingSetup: (id, data) => instanceFilmsApi.moments.recordingSetup.upsert(id, data),
+      music: {
+        upsert: (momentId, data) => instanceFilmsApi.music.upsertMoment(momentId, data),
+        delete: (momentId) => instanceFilmsApi.music.deleteMoment(momentId),
+      },
     },
 
     beats: {

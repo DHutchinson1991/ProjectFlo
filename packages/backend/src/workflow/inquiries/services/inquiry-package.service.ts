@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { CloneOptions, ProjectPackageCloneService } from '../../projects/project-package-clone.service';
 import { WeddingSyncService } from '../../projects/wedding-sync.service';
 import { buildPackageContentsSnapshot } from '../../projects/package-contents-snapshot.util';
+import { packagePaymentSelection } from '../../../finance/shared/agreed-payment-terms';
 import { InquiryWizardEstimateService } from '../../inquiry-wizard/services/inquiry-wizard-estimate.service';
 import { InquiryScheduleSnapshotService } from './inquiry-schedule-snapshot.service';
 
@@ -53,7 +54,9 @@ export class InquiryPackageService {
             );
             await this._syncPrimaryEstimateTitle(inquiryId, newPackageId);
             await this._stampWeddingDay(inquiryId);
+            const paymentTerms = await this._copyPackagePaymentDefault(inquiryId, newPackageId);
             await this._ensureDraftEstimate(inquiryId);
+            if (paymentTerms.applyToDraft) await this.estimates.applyDraftPaymentTerms(inquiryId);
         } else if (newPackageId) {
             await this.prisma.$transaction(async (tx) => {
                 await this.snapshotService.deleteInquiryScheduleSnapshot(inquiryId, tx);
@@ -62,7 +65,9 @@ export class InquiryPackageService {
             this.logger.log(`Cloned package ${newPackageId} → inquiry ${inquiryId}`);
             await this._syncPrimaryEstimateTitle(inquiryId, newPackageId);
             await this._stampWeddingDay(inquiryId);
+            const paymentTerms = await this._copyPackagePaymentDefault(inquiryId, newPackageId);
             await this._ensureDraftEstimate(inquiryId);
+            if (paymentTerms.applyToDraft) await this.estimates.applyDraftPaymentTerms(inquiryId);
         } else {
             await this.prisma.$transaction(async (tx) => {
                 await this.snapshotService.deleteInquiryScheduleSnapshot(inquiryId, tx);
@@ -111,6 +116,7 @@ export class InquiryPackageService {
                 contents: true,
                 source_day_blueprint_id: true,
                 source_day_blueprint_version_id: true,
+                payment_schedule_template_id: true,
                 source_day_blueprint: { select: { id: true, key: true, display_name: true } },
                 source_day_blueprint_version: { select: { id: true, version_number: true } },
             },
@@ -121,6 +127,33 @@ export class InquiryPackageService {
             data: { source_package_id: newPackageId, package_contents_snapshot: packageContentsSnapshot ?? Prisma.JsonNull },
         });
         await this.packageCloneService.clonePackageToInquiry(inquiryId, newPackageId, tx, context);
+    }
+
+    /** Copy the package's payment default onto an unsigned inquiry. A signed booking keeps its agreed template. */
+    private async _copyPackagePaymentDefault(inquiryId: number, packageId: number) {
+        const [pkg, inquiry, signedCount] = await Promise.all([
+            this.prisma.service_packages.findUnique({
+                where: { id: packageId },
+                select: { payment_schedule_template_id: true },
+            }),
+            this.prisma.inquiries.findUnique({
+                where: { id: inquiryId },
+                select: { preferred_payment_schedule_template_id: true },
+            }),
+            this.prisma.contracts.count({ where: { inquiry_id: inquiryId, status: 'Signed' } }),
+        ]);
+        const decision = packagePaymentSelection({
+            signed: signedCount > 0,
+            packageTemplateId: pkg?.payment_schedule_template_id ?? null,
+            currentTemplateId: inquiry?.preferred_payment_schedule_template_id ?? null,
+        });
+        if (decision.nextTemplateId !== (inquiry?.preferred_payment_schedule_template_id ?? null)) {
+            await this.prisma.inquiries.update({
+                where: { id: inquiryId },
+                data: { preferred_payment_schedule_template_id: decision.nextTemplateId },
+            });
+        }
+        return decision;
     }
 
     private async _syncPrimaryEstimateTitle(inquiryId: number, packageId: number) {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { DayBlueprintVersionsService } from './day-blueprint-versions.service';
@@ -7,6 +7,7 @@ import { DayBlueprintAuthoringMomentDetailsService } from './day-blueprint-autho
 import {
   CreateDayBlueprintActivityDto,
   CreateDayBlueprintDayDto,
+  CreateDayBlueprintSectionDto,
   CreateDayBlueprintLockRuleDto,
   CreateDayBlueprintMomentActionDto,
   CreateDayBlueprintMomentDto,
@@ -16,6 +17,7 @@ import {
   LinkActivityLocationDto,
   UpdateDayBlueprintActivityDto,
   UpdateDayBlueprintDayDto,
+  UpdateDayBlueprintSectionDto,
   UpdateDayBlueprintLockRuleDto,
   UpdateDayBlueprintMomentActionDto,
   UpdateDayBlueprintMomentDto,
@@ -62,6 +64,52 @@ export class DayBlueprintAuthoringService {
     return this.prisma.dayBlueprintDay.delete({ where: { id: dayId } });
   }
 
+  async createSection(dayId: number, dto: CreateDayBlueprintSectionDto) {
+    const day = await this.prisma.dayBlueprintDay.findUnique({ where: { id: dayId } });
+    if (!day) throw new NotFoundException('Day not found');
+    await this.versions.assertDraft(day.day_blueprint_version_id);
+    const last = await this.prisma.dayBlueprintSection.findFirst({
+      where: { day_blueprint_day_id: dayId },
+      orderBy: { order_index: 'desc' },
+      select: { order_index: true },
+    });
+    return this.prisma.dayBlueprintSection.create({
+      data: {
+        day_blueprint_day_id: dayId,
+        name: dto.name,
+        color: dto.color,
+        order_index: dto.order_index ?? (last ? last.order_index + 1 : 0),
+      },
+    });
+  }
+
+  async updateSection(sectionId: number, dto: UpdateDayBlueprintSectionDto) {
+    const section = await this.prisma.dayBlueprintSection.findUnique({
+      where: { id: sectionId },
+      include: { day: true },
+    });
+    if (!section) throw new NotFoundException('Section not found');
+    await this.versions.assertDraft(section.day.day_blueprint_version_id);
+    return this.prisma.dayBlueprintSection.update({ where: { id: sectionId }, data: dto });
+  }
+
+  async deleteSection(sectionId: number) {
+    const section = await this.prisma.dayBlueprintSection.findUnique({
+      where: { id: sectionId },
+      include: { day: true },
+    });
+    if (!section) throw new NotFoundException('Section not found');
+    await this.versions.assertDraft(section.day.day_blueprint_version_id);
+    return this.prisma.$transaction(async (tx) => {
+      const cleared = await tx.dayBlueprintActivity.updateMany({
+        where: { section_id: sectionId },
+        data: { section_id: null },
+      });
+      await tx.dayBlueprintSection.delete({ where: { id: sectionId } });
+      return { id: sectionId, activitiesRetained: cleared.count };
+    });
+  }
+
   async createActivity(dayId: number, dto: CreateDayBlueprintActivityDto) {
     const day = await this.prisma.dayBlueprintDay.findUnique({
       where: { id: dayId },
@@ -77,10 +125,17 @@ export class DayBlueprintAuthoringService {
     });
     if (!day) throw new NotFoundException('Day not found');
     await this.versions.assertDraft(day.day_blueprint_version_id);
+    if (dto.section_id != null) {
+      const section = await this.prisma.dayBlueprintSection.findUnique({ where: { id: dto.section_id } });
+      if (!section || section.day_blueprint_day_id !== dayId) {
+        throw new BadRequestException('Section is not on this day');
+      }
+    }
     return this.prisma.$transaction(async (tx) => {
       const activity = await tx.dayBlueprintActivity.create({
         data: {
           day_blueprint_day_id: dayId,
+          section_id: dto.section_id ?? undefined,
           name: dto.name,
           description: dto.description,
           icon: dto.icon,
@@ -116,6 +171,12 @@ export class DayBlueprintAuthoringService {
     });
     if (!activity) throw new NotFoundException('Activity not found');
     await this.versions.assertDraft(activity.day.day_blueprint_version_id);
+    if (dto.section_id != null) {
+      const section = await this.prisma.dayBlueprintSection.findUnique({ where: { id: dto.section_id } });
+      if (!section || section.day_blueprint_day_id !== activity.day_blueprint_day_id) {
+        throw new BadRequestException('Section is not on this day');
+      }
+    }
     return this.prisma.dayBlueprintActivity.update({
       where: { id: activityId },
       data: {

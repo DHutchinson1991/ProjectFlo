@@ -29,7 +29,7 @@ import {
 } from "@/features/workflow/proposals/utils/portal/animations";
 import { getPortalDashboardColors, getThemeColors } from "@/features/workflow/proposals/utils/portal/themes";
 import { formatDate, formatCurrency, formatAnswerValue } from "@/features/workflow/proposals/utils/portal/formatting";
-import { DEFAULT_CURRENCY } from "@projectflo/shared";
+import { DEFAULT_CURRENCY, readProposalCurrency } from "@projectflo/shared";
 import type { PortalBrand, PortalProposalSectionData, JourneyStep } from "@/features/workflow/proposals/types/portal";
 import ProposalView from "@/features/workflow/proposals/components/ProposalView";
 import ProposalAcceptanceBar from "@/features/workflow/proposals/components/ProposalAcceptanceBar";
@@ -1205,7 +1205,7 @@ function PackageBrowser({ colors, loading, packages: availablePackages, selected
                                     <Typography sx={{ color: colors.text, fontWeight: 600, fontSize: "0.9rem", mb: 0.5 }}>{pkg.name}</Typography>
                                     {Number(pkg._totalCost) > 0 && (
                                         <Typography sx={{ color: colors.text, fontWeight: 700, fontSize: "0.85rem", mb: 0.5 }}>
-                                            {formatCurrency(Number(pkg._totalCost), pkg.currency || "USD")}
+                                            {formatCurrency(Number(pkg._totalCost), readProposalCurrency(null, pkg.currency))}
                                         </Typography>
                                     )}
                                     {facts.length > 0 && (

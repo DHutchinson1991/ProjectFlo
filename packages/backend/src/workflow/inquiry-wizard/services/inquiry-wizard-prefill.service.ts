@@ -1,29 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
-import { GeocodingService } from '../../locations/geocoding.service';
+import { slotTextFromWizard } from '../../inquiries/wizard-response-facts';
 
 @Injectable()
 export class InquiryWizardPrefillService {
     constructor(
         private readonly prisma: PrismaService,
-        private readonly geocoding: GeocodingService,
     ) {}
 
     async prefillLocationSlots(
         inquiryId: number,
         responses: Record<string, unknown>,
-        brandId: number,
+        _brandId: number,
     ): Promise<void> {
-        const ACTIVITY_TO_RESPONSE_KEY: Record<string, string> = {
-            ceremony: 'ceremony_location',
-            'bridal prep': 'bridal_prep_location',
-            'bride prep': 'bridal_prep_location',
-            'groom prep': 'groom_prep_location',
-            reception: 'reception_location',
-        };
-
         const slots = await this.prisma.projectLocationSlot.findMany({
-            where: { inquiry_id: inquiryId, name: null },
+            where: { inquiry_id: inquiryId, name: null, location_id: null },
             include: {
                 activity_assignments: {
                     include: { project_activity: { select: { name: true } } },
@@ -35,63 +26,17 @@ export class InquiryWizardPrefillService {
 
         for (const slot of slots) {
             const assignedNames = slot.activity_assignments
-                .map((a) => a.project_activity?.name?.toLowerCase() ?? '')
+                .map((a) => a.project_activity?.name ?? '')
                 .filter(Boolean);
-            let locationName: string | null = null;
-            let locationAddress: string | null = null;
-
-            for (const [keyword, responseKey] of Object.entries(ACTIVITY_TO_RESPONSE_KEY)) {
-                if (assignedNames.some((name) => name.includes(keyword))) {
-                    const val = responses[responseKey];
-                    if (val && typeof val === 'string' && val.trim()) {
-                        locationName = val.trim();
-                        const addrVal = responses[`${responseKey}_address`];
-                        if (addrVal && typeof addrVal === 'string' && addrVal.trim()) {
-                            locationAddress = addrVal.trim();
-                        }
-                        break;
-                    }
-                }
-            }
-
-            if (!locationName) {
-                // Prefer venue_name (actual place name, e.g. "Buckatree Hall Hotel")
-                // over venue_details (short address like "Ercall Lane, Telford, TF6 5AL")
-                const venueName = responses['venue_name'];
-                const venueDetails = responses['venue_details'];
-                const fallback = responses['ceremony_location'] ?? venueName ?? venueDetails;
-                if (fallback && typeof fallback === 'string' && fallback.trim()) {
-                    locationName = fallback.trim();
-                    // If we used venue_name as the name, use venue_details as the address
-                    if (venueName && typeof venueName === 'string' && venueName.trim() && !locationAddress) {
-                        const detailsAddr = venueDetails ?? responses['venue_address'];
-                        if (detailsAddr && typeof detailsAddr === 'string' && detailsAddr.trim()) {
-                            locationAddress = (detailsAddr as string).trim();
-                        }
-                    }
-                    const fallbackAddr = responses['ceremony_location_address'] ?? responses['venue_address'];
-                    if (!locationAddress && fallbackAddr && typeof fallbackAddr === 'string' && fallbackAddr.trim()) {
-                        locationAddress = fallbackAddr.trim();
-                    }
-                }
-            }
-
-            if (locationName) {
-                // Use lat/lng from wizard responses if available (avoids re-geocoding)
-                const lat = responses['venue_lat'] != null ? Number(responses['venue_lat']) : null;
-                const lng = responses['venue_lng'] != null ? Number(responses['venue_lng']) : null;
-                const coords = (lat && lng && !isNaN(lat) && !isNaN(lng)) ? { lat, lng } : null;
-
-                const libEntry = await this.resolveOrCreateLibraryEntry(locationName, locationAddress, brandId, coords);
-                await this.prisma.projectLocationSlot.update({
-                    where: { id: slot.id },
-                    data: {
-                        location_id: libEntry.id,
-                        name: locationName,
-                        ...(locationAddress ? { address: locationAddress } : {}),
-                    },
-                });
-            }
+            const place = slotTextFromWizard(responses, assignedNames);
+            if (!place) continue;
+            await this.prisma.projectLocationSlot.update({
+                where: { id: slot.id },
+                data: {
+                    name: place.name,
+                    ...(place.address ? { address: place.address } : {}),
+                },
+            });
         }
     }
 
@@ -186,37 +131,4 @@ export class InquiryWizardPrefillService {
         }
     }
 
-    private async resolveOrCreateLibraryEntry(
-        locationName: string,
-        locationAddress: string | null,
-        brandId: number,
-        knownCoords?: { lat: number; lng: number } | null,
-    ): Promise<{ id: number }> {
-        const existing = await this.prisma.locationsLibrary.findFirst({
-            where: {
-                name: { equals: locationName, mode: 'insensitive' },
-                brand_id: brandId,
-                is_active: true,
-            },
-            select: { id: true },
-        });
-        if (existing) return existing;
-
-        // Prefer coordinates already captured by the wizard (from Nominatim on the frontend)
-        let coords = knownCoords ?? null;
-        if (!coords) {
-            const geocodeQuery = locationAddress ? `${locationName}, ${locationAddress}` : locationName;
-            coords = await this.geocoding.geocodeAddress(geocodeQuery);
-        }
-
-        return this.prisma.locationsLibrary.create({
-            data: {
-                name: locationName,
-                brand_id: brandId,
-                ...(locationAddress ? { address_line1: locationAddress } : {}),
-                ...(coords ? { lat: coords.lat, lng: coords.lng, precision: 'EXACT' } : {}),
-            },
-            select: { id: true },
-        });
-    }
 }

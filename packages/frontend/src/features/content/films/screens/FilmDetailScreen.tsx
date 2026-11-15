@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Box } from "@mui/material";
+import { Box, Alert, Button } from "@mui/material";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ContentBuilder } from "@/features/content/content-builder";
 import { FilmRightPanel, FilmEditorShell } from "../components";
+import { FilmApiProvider, createLibraryFilmApi } from "../components/FilmApiContext";
 import { useFilmData, useFilmEquipment } from "../hooks";
 import { useTimelineStorage, useTimelineSave } from "@/features/content/content-builder/hooks/data";
 import { useSubjects } from "@/features/content/subjects";
@@ -21,6 +22,7 @@ interface FilmDetailScreenProps {
 }
 
 export function FilmDetailScreen({ filmId }: FilmDetailScreenProps) {
+    const filmApi = React.useMemo(() => createLibraryFilmApi(filmId), [filmId]);
     const router = useRouter();
     const searchParams = useSearchParams();
     const hasInitialized = useRef(false);
@@ -111,6 +113,9 @@ export function FilmDetailScreen({ filmId }: FilmDetailScreenProps) {
     const urlActivityId = searchParams.get("activityId") ?? (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("activityId") : null);
     const [resolvedPackageId, setResolvedPackageId] = useState<number | null>(urlPackageId ? Number(urlPackageId) : null);
     const [resolvedActivityId, setResolvedActivityId] = useState<number | null>(urlActivityId ? Number(urlActivityId) : null);
+    const [generatingScenes, setGeneratingScenes] = useState(false);
+    const [generateMessage, setGenerateMessage] = useState<string | null>(null);
+    const [generateError, setGenerateError] = useState<string | null>(null);
 
     useEffect(() => {
         if (urlPackageId) {
@@ -203,6 +208,39 @@ export function FilmDetailScreen({ filmId }: FilmDetailScreenProps) {
         loadAll,
     });
 
+    const handleGenerateScenes = useCallback(async () => {
+        if (!urlPackageId) return;
+        const packageId = Number(urlPackageId);
+        setGeneratingScenes(true);
+        setGenerateError(null);
+        setGenerateMessage(null);
+        try {
+            const packageFilms = await scheduleApi.packageFilms.getAll(packageId) as Array<{ id: number; film_id?: number }>;
+            const packageFilm = packageFilms.find((row) => row.film_id === filmId);
+            if (!packageFilm) {
+                throw new Error("This film is not attached to the package yet. Save the package film link, then try again.");
+            }
+            const result = await scheduleApi.packageFilms.generateScenesFromSchedule(packageId, packageFilm.id);
+            const names = result.scenes.map((scene) => scene.name);
+            const added = result.activityCount === 0
+                ? "This package doesn’t have a wedding-day schedule yet. Add the day’s activities, then generate scenes."
+                : result.created > 0
+                ? `Added ${result.created} filming scene${result.created === 1 ? "" : "s"}${names.length ? `: ${names.join(", ")}` : ""}.`
+                : "Every part of the schedule already has a filming scene.";
+            const kept = result.alreadyCovered > 0 ? ` Left ${result.alreadyCovered} existing scene${result.alreadyCovered === 1 ? "" : "s"} unchanged.` : "";
+            setGenerateMessage(`${added}${kept} Booked weddings were not changed.`);
+            if (result.forkedFilmId && result.forkedFilmId !== filmId) {
+                router.replace(`/films/${result.forkedFilmId}?packageId=${packageId}`);
+                return;
+            }
+            await loadAll();
+        } catch (err) {
+            setGenerateError(err instanceof Error ? err.message : "Could not generate filming scenes");
+        } finally {
+            setGeneratingScenes(false);
+        }
+    }, [filmId, loadAll, router, urlPackageId]);
+
     // Right panel with all tabs
     const rightPanel = film ? (
         <FilmRightPanel
@@ -228,7 +266,27 @@ export function FilmDetailScreen({ filmId }: FilmDetailScreenProps) {
             filmReady={!!film}
             onBack={() => router.push("/designer/films")}
             backLabel="Back to Films"
+            packageAlert={urlPackageId ? (
+                <Alert
+                    severity={generateError ? "error" : "info"}
+                    action={(
+                        <Button
+                            color="inherit"
+                            size="small"
+                            disabled={generatingScenes}
+                            onClick={() => { void handleGenerateScenes(); }}
+                        >
+                            {generatingScenes ? "Generating…" : "Generate filming scenes from schedule"}
+                        </Button>
+                    )}
+                >
+                    {generateError
+                        || generateMessage
+                        || "Build a filming scene for each part of this package’s wedding day, such as Bridal Preparation and Ceremony. Existing scenes and booked weddings stay as they are."}
+                </Alert>
+            ) : undefined}
         >
+            <FilmApiProvider filmApi={filmApi}>
             <ContentBuilder
                 filmId={filmId}
                 film={film!}
@@ -243,6 +301,7 @@ export function FilmDetailScreen({ filmId }: FilmDetailScreenProps) {
                 equipmentConfig={equipmentSummary || undefined}
                 equipmentAssignmentsBySlot={equipmentAssignmentsBySlot}
             />
+            </FilmApiProvider>
         </FilmEditorShell>
     );
 }

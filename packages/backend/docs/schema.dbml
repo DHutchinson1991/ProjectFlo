@@ -86,6 +86,7 @@ Table brands {
   equipment_presets equipment_presets [not null]
   day_blueprints day_blueprints [not null]
   day_blueprint_location_roles day_blueprint_location_roles [not null]
+  clients clients [not null]
 }
 
 Table brand_settings {
@@ -141,7 +142,6 @@ Table contacts {
   brand_id Int
   archived_at DateTime
   activities activities [not null]
-  client clients
   communications_log communications_log [not null]
   brand brands
   crew crew
@@ -151,6 +151,8 @@ Table contacts {
   inquiry_wizard_submissions inquiry_wizard_submissions [not null]
   projects projects [not null]
   project_day_subjects project_day_subjects [not null]
+  primary_accounts clients [not null]
+  memberships client_contacts [not null]
 }
 
 Table user_accounts {
@@ -378,6 +380,8 @@ Table inquiries {
   id Int [pk, increment]
   contact_id Int [not null]
   wedding_date DateTime
+  date_state inquiry_date_state [not null, default: 'Unknown']
+  event_timeframe String
   status inquiries_status [not null, default: 'New']
   notes String
   follow_up_due_date DateTime
@@ -397,6 +401,8 @@ Table inquiries {
   activities activities [not null]
   calendar_events calendar_events [not null]
   client clients
+  client_id Int
+  customer_account clients
   contracts contracts [not null]
   documents documents [not null]
   estimates estimates [not null]
@@ -433,6 +439,19 @@ Table inquiries {
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [default: `now()`, not null]
   welcome_sent_at DateTime
+  customer_snapshot String
+  snapshot_mode String [not null, default: 'automatic']
+  snapshot_fingerprint String
+  ceremony_location_id Int
+  reception_location_id Int
+  ceremony_customer_text String
+  reception_customer_text String
+  ceremony_research_key String
+  reception_research_key String
+  ceremony_candidates Json
+  reception_candidates Json
+  ceremony_location locations_library
+  reception_location locations_library
 }
 
 Table inquiry_wizard_templates {
@@ -500,15 +519,40 @@ Table inquiry_wizard_submissions {
 
 Table clients {
   id Int [pk, increment]
-  contact_id Int [unique, not null]
+  contact_id Int [not null, note: 'Primary person. Not unique: the same person can head more than one account.']
   inquiry_id Int [unique]
+  brand_id Int
+  display_name String
+  account_type customer_account_type [not null, default: 'Individual']
   archived_at DateTime
   client_user client_users
   contact contacts [not null]
   inquiry inquiries
+  brand brands
+  memberships client_contacts [not null]
+  account_inquiries inquiries [not null]
   equipment_availability equipment_availability [not null]
   equipment_rentals equipment_rentals [not null]
   projects projects [not null]
+}
+
+Table client_contacts {
+  id Int [pk, increment]
+  client_id Int [not null]
+  contact_id Int [not null]
+  is_primary Boolean [not null, default: false]
+  account_role String [not null, default: 'member']
+  email_updates Boolean [not null, default: false]
+  sms_updates Boolean [not null, default: false]
+  created_at DateTime [default: `now()`, not null]
+  client clients [not null]
+  contact contacts [not null]
+
+  indexes {
+    (client_id, contact_id) [unique]
+  }
+
+  Note: 'A person on a customer account. Membership is not a signer, a billing recipient, or portal access.'
 }
 
 Table client_users {
@@ -875,6 +919,8 @@ Table invoices {
   amount Decimal [not null]
   amount_paid Decimal [default: 0]
   status String [not null, default: 'Draft']
+  email_attempted_at DateTime [note: 'Set when the studio asks the mailer to send this invoice. Null means no email was attempted.']
+  email_accepted_at DateTime [note: 'Set only when the mail provider accepts the message. Null means it was not delivered.']
   currency String [default: 'USD']
   notes String
   terms String
@@ -1630,6 +1676,27 @@ Table locations_library {
   contact_email String
   capacity Int
   notes String
+  website String
+  sourced_description String
+  description_attribution String
+  photo_url String
+  photo_author String
+  photo_license String
+  photo_source_url String
+  photo_provenance String
+  osm_type String
+  osm_id String
+  bbox_south Float
+  bbox_north Float
+  bbox_west Float
+  bbox_east Float
+  suggested_lat Float
+  suggested_lng Float
+  field_locks Json
+  identity_status String
+  identity_note String
+  research_suggestions Json
+  researched_at DateTime
   brand_id Int
   is_active Boolean [not null, default: true]
   created_at DateTime [default: `now()`, not null]
@@ -1643,6 +1710,8 @@ Table locations_library {
   brand brands
   spaces location_spaces [not null]
   floor_plans floor_plans [not null]
+  ceremony_inquiries inquiries [not null]
+  reception_inquiries inquiries [not null]
 }
 
 Table location_spaces {
@@ -2348,6 +2417,7 @@ Table film_scene_moments {
   duration Int [not null, default: 60]
   source_activity_id Int
   package_activity_moment_id Int
+  link_state MomentLinkState [not null, default: 'UNLINKED']
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   film_scene film_scenes [not null]
@@ -2371,9 +2441,11 @@ Table film_scene_beats {
   order_index Int [not null]
   shot_count Int
   duration_seconds Int [not null, default: 10]
+  notes String
   source_activity_id Int
   source_moment_id Int
   source_scene_id Int
+  link_state MomentLinkState [not null, default: 'UNLINKED']
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   film_scene film_scenes [not null]
@@ -2405,6 +2477,7 @@ Table moment_recording_setups {
   audio_track_ids Int[] [not null]
   graphics_enabled Boolean [not null, default: false]
   graphics_title String
+  coverage_origin CoverageOrigin [not null, default: 'SAVED']
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   moment film_scene_moments [not null]
@@ -2457,6 +2530,31 @@ Table moment_music {
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   moment film_scene_moments [not null]
+}
+
+Table project_scene_music {
+  id Int [pk, increment]
+  project_scene_id Int [unique, not null]
+  music_name String [not null]
+  artist String
+  duration Int
+  music_type MusicType [not null, default: 'MODERN']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  project_scene project_film_scenes [not null]
+}
+
+Table project_moment_music {
+  id Int [pk, increment]
+  project_moment_id Int [unique, not null]
+  music_name String [not null]
+  artist String
+  duration Int
+  music_type MusicType [not null, default: 'MODERN']
+  overrides_scene_music Boolean [not null, default: true]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  project_moment project_film_scene_moments [not null]
 }
 
 Table shot_previews {
@@ -2543,6 +2641,7 @@ Table scene_audio_sources {
   duration_seconds Int
   order_index Int [not null, default: 0]
   notes String
+  link_state MomentLinkState [not null, default: 'UNLINKED']
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   scene film_scenes [not null]
@@ -2579,6 +2678,7 @@ Table service_packages {
   inquiry_source_refs inquiries [not null]
   projects_from_package projects [not null]
   workflow_template_id Int
+  payment_schedule_template_id Int [note: 'Default payment terms for inquiries that select this package. The inquiry keeps its own copy.']
   package_films package_films [not null]
   package_deliverables package_deliverables [not null]
   package_event_days package_event_days [not null]
@@ -2593,6 +2693,7 @@ Table service_packages {
   package_set_slots package_set_slots [not null]
   project_tasks project_tasks [not null]
   workflow_template workflow_templates
+  payment_schedule payment_schedule_templates
 }
 
 Table schedule_presets {
@@ -2873,11 +2974,27 @@ Table package_event_days {
   package service_packages [not null]
   event_day event_days [not null]
   activities package_activities [not null]
+  sections package_schedule_sections [not null]
   crew_slots package_crew_slots [not null]
 
   indexes {
     (package_id, event_day_template_id) [unique]
   }
+}
+
+Table package_schedule_sections {
+  id Int [pk, increment]
+  package_event_day_id Int [not null]
+  source_day_blueprint_section_id Int
+  name String [not null]
+  color String
+  order_index Int [not null, default: 0]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  package_event_day package_event_days [not null]
+  source_day_blueprint_section day_blueprint_sections
+  activities package_activities [not null]
+  project_sections project_schedule_sections [not null]
 }
 
 Table package_activities {
@@ -2894,10 +3011,13 @@ Table package_activities {
   end_time String
   duration_minutes Int
   order_index Int [not null, default: 0]
+  section_id Int
+  coverage_slots String[] [not null]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   package service_packages [not null]
   package_event_day package_event_days [not null]
+  section package_schedule_sections
   source_day_blueprint_activity day_blueprint_activities
   scene_schedules package_film_scene_schedules [not null]
   locations package_event_day_locations [not null]
@@ -2924,6 +3044,9 @@ Table package_activity_moments {
   duration_seconds Int [not null, default: 60]
   is_required Boolean [not null, default: true]
   notes String
+  coverage_mode CoverageMode [not null, default: 'INHERIT']
+  custom_coverage_slots String[] [not null]
+  removed_at DateTime
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   package_activity package_activities [not null]
@@ -3098,10 +3221,25 @@ Table project_event_days {
   event_day_template event_days
   scene_schedules project_film_scene_schedules [not null]
   activities project_activities [not null]
+  sections project_schedule_sections [not null]
   day_crew_slots project_crew_slots [not null]
   subjects project_day_subjects [not null]
   location_slots project_location_slots [not null]
   space_slots project_space_slots [not null]
+}
+
+Table project_schedule_sections {
+  id Int [pk, increment]
+  project_event_day_id Int [not null]
+  source_package_section_id Int
+  name String [not null]
+  color String
+  order_index Int [not null, default: 0]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  project_event_day project_event_days [not null]
+  source_package_section package_schedule_sections
+  activities project_activities [not null]
 }
 
 Table project_activities {
@@ -3119,13 +3257,16 @@ Table project_activities {
   end_time String
   duration_minutes Int
   order_index Int [not null, default: 0]
+  section_id Int
   notes String
   is_locked Boolean [not null, default: false]
+  coverage_slots String[] [not null]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   project projects
   inquiry inquiries
   project_event_day project_event_days [not null]
+  section project_schedule_sections
   package_activity package_activities
   scene_schedules project_film_scene_schedules [not null]
   moments project_activity_moments [not null]
@@ -3133,6 +3274,7 @@ Table project_activities {
   subject_assignments project_day_subject_activities [not null]
   location_assignments project_location_activity_assignments [not null]
   space_assignments project_space_activity_assignments [not null]
+  scene_audio_sources project_scene_audio_sources [not null]
 }
 
 Table project_films {
@@ -3270,6 +3412,7 @@ Table project_film_scenes {
   template scene_templates
   moments project_film_scene_moments [not null]
   beats project_film_scene_beats [not null]
+  scene_music project_scene_music
   subjects project_film_scene_subjects [not null]
   location_assignment project_film_scene_locations
   recording_setup project_scene_recording_setups
@@ -3277,6 +3420,30 @@ Table project_film_scenes {
   scene_spaces project_film_scene_spaces [not null]
   camera_positions project_scene_camera_positions [not null]
   subject_positions project_scene_subject_positions [not null]
+  audio_sources project_scene_audio_sources [not null]
+  sourced_audio project_scene_audio_sources [not null]
+}
+
+Table project_scene_audio_sources {
+  id Int [pk, increment]
+  project_scene_id Int [not null]
+  source_audio_source_id Int
+  source_type AudioSourceType [not null]
+  project_activity_id Int
+  project_activity_moment_id Int
+  project_source_scene_id Int
+  track_type AudioTrackType [not null, default: 'SPEECH']
+  start_offset_seconds Int
+  duration_seconds Int
+  order_index Int [not null, default: 0]
+  notes String
+  link_state MomentLinkState [not null, default: 'UNLINKED']
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  project_scene project_film_scenes [not null]
+  project_activity project_activities
+  project_activity_moment project_activity_moments
+  project_source_scene project_film_scenes
 }
 
 Table project_film_scene_moments {
@@ -3285,6 +3452,8 @@ Table project_film_scene_moments {
   inquiry_id Int
   project_scene_id Int [not null]
   source_moment_id Int
+  project_activity_moment_id Int
+  link_state MomentLinkState [not null, default: 'UNLINKED']
   name String [not null]
   description String
   order_index Int [not null]
@@ -3295,7 +3464,9 @@ Table project_film_scene_moments {
   inquiry inquiries
   project_scene project_film_scenes [not null]
   source_moment film_scene_moments
+  project_activity_moment project_activity_moments
   recording_setup project_moment_recording_setups
+  moment_music project_moment_music
   subjects project_film_scene_moment_subjects [not null]
 }
 
@@ -3305,10 +3476,13 @@ Table project_film_scene_beats {
   inquiry_id Int
   project_scene_id Int [not null]
   source_beat_id Int
+  project_activity_moment_id Int
+  link_state MomentLinkState [not null, default: 'UNLINKED']
   name String [not null]
   order_index Int [not null]
   shot_count Int
   duration_seconds Int [not null, default: 10]
+  notes String
   captured Boolean [not null, default: false]
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
@@ -3316,6 +3490,7 @@ Table project_film_scene_beats {
   inquiry inquiries
   project_scene project_film_scenes [not null]
   source_beat film_scene_beats
+  project_activity_moment project_activity_moments
   recording_setup project_beat_recording_setups
 }
 
@@ -3484,6 +3659,7 @@ Table project_moment_recording_setups {
   audio_track_ids Int[] [not null]
   graphics_enabled Boolean [not null, default: false]
   graphics_title String
+  coverage_origin CoverageOrigin [not null, default: 'SAVED']
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   project_moment project_film_scene_moments [not null]
@@ -3529,11 +3705,17 @@ Table project_activity_moments {
   duration_seconds Int [not null, default: 60]
   is_required Boolean [not null, default: true]
   notes String
+  coverage_mode CoverageMode [not null, default: 'INHERIT']
+  custom_coverage_slots String[] [not null]
+  removed_at DateTime
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   project projects
   inquiry inquiries
   project_activity project_activities [not null]
+  film_usages project_film_scene_moments [not null]
+  beat_usages project_film_scene_beats [not null]
+  audio_usages project_scene_audio_sources [not null]
 }
 
 Table project_day_subjects {
@@ -3931,6 +4113,7 @@ Table payment_schedule_templates {
   rules payment_schedule_rules [not null]
   contract_templates contract_templates [not null]
   inquiries inquiries [not null]
+  packages service_packages [not null]
 
   indexes {
     (brand_id, name) [unique]
@@ -4234,10 +4417,28 @@ Table day_blueprint_days {
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   version day_blueprint_versions [not null]
+  sections day_blueprint_sections [not null]
   activities day_blueprint_activities [not null]
 
   indexes {
     (day_blueprint_version_id, order_index) [unique]
+  }
+}
+
+Table day_blueprint_sections {
+  id Int [pk, increment]
+  day_blueprint_day_id Int [not null]
+  name String [not null]
+  color String
+  order_index Int [not null, default: 0]
+  created_at DateTime [default: `now()`, not null]
+  updated_at DateTime [not null]
+  day day_blueprint_days [not null]
+  activities day_blueprint_activities [not null]
+  package_sections package_schedule_sections [not null]
+
+  indexes {
+    (day_blueprint_day_id, order_index) [unique]
   }
 }
 
@@ -4254,12 +4455,14 @@ Table day_blueprint_activities {
   duration_max_minutes Int
   target_moment_count Int
   order_index Int [not null, default: 0]
+  section_id Int
   criticality DayBlueprintActivityCriticality [not null, default: 'REQUIRED']
   lock_flags Json
   source_event_day_activity_id Int
   created_at DateTime [default: `now()`, not null]
   updated_at DateTime [not null]
   day day_blueprint_days [not null]
+  section day_blueprint_sections
   moments day_blueprint_moments [not null]
   activity_locations day_blueprint_activity_locations [not null]
   source_package_activities package_activities [not null]
@@ -4492,9 +4695,21 @@ Enum auth_token_kind {
   reset
 }
 
+Enum inquiry_date_state {
+  Exact
+  Approximate
+  Unknown
+}
+
 Enum InquiryWizardStage {
   INTAKE
   DISCOVERY_CALL
+}
+
+Enum customer_account_type {
+  Individual
+  Couple
+  Business
 }
 
 Enum LocationPrecision {
@@ -4795,6 +5010,22 @@ Enum AudioTrackType {
   SPEECH
   AMBIENT
   MUSIC
+}
+
+Enum CoverageMode {
+  INHERIT
+  CUSTOM
+}
+
+Enum MomentLinkState {
+  LINKED
+  UNLINKED
+  NEEDS_REVIEW
+}
+
+Enum CoverageOrigin {
+  SAVED
+  INHERITED
 }
 
 Enum TrackType {
@@ -5125,9 +5356,15 @@ Ref: inquiries.selected_package_id > service_packages.id
 
 Ref: inquiries.source_package_id > service_packages.id
 
+Ref: inquiries.client_id - clients.id
+
 Ref: inquiries.contact_id > contacts.id
 
 Ref: inquiries.preferred_payment_schedule_template_id > payment_schedule_templates.id [delete: Set Null]
+
+Ref: inquiries.ceremony_location_id > locations_library.id [delete: Set Null]
+
+Ref: inquiries.reception_location_id > locations_library.id [delete: Set Null]
 
 Ref: inquiry_wizard_templates.brand_id > brands.id [delete: Cascade]
 
@@ -5141,9 +5378,15 @@ Ref: inquiry_wizard_submissions.inquiry_id > inquiries.id
 
 Ref: inquiry_wizard_submissions.contact_id > contacts.id
 
-Ref: clients.contact_id - contacts.id [delete: Cascade]
+Ref: clients.contact_id > contacts.id [delete: Cascade]
 
 Ref: clients.inquiry_id - inquiries.id
+
+Ref: clients.brand_id > brands.id
+
+Ref: client_contacts.client_id > clients.id [delete: Cascade]
+
+Ref: client_contacts.contact_id > contacts.id [delete: Cascade]
 
 Ref: client_users.client_id - clients.id [delete: Cascade]
 
@@ -5549,6 +5792,10 @@ Ref: scene_music.film_scene_id - film_scenes.id [delete: Cascade]
 
 Ref: moment_music.moment_id - film_scene_moments.id [delete: Cascade]
 
+Ref: project_scene_music.project_scene_id - project_film_scenes.id [delete: Cascade]
+
+Ref: project_moment_music.project_moment_id - project_film_scene_moments.id [delete: Cascade]
+
 Ref: shot_previews.film_id > films.id [delete: Cascade]
 
 Ref: shot_previews.brand_id > brands.id [delete: Cascade]
@@ -5576,6 +5823,8 @@ Ref: service_packages.source_day_blueprint_id > day_blueprints.id [delete: Set N
 Ref: service_packages.source_day_blueprint_version_id > day_blueprint_versions.id [delete: Set Null]
 
 Ref: service_packages.workflow_template_id > workflow_templates.id [delete: Set Null]
+
+Ref: service_packages.payment_schedule_template_id > payment_schedule_templates.id [delete: Set Null]
 
 Ref: schedule_presets.brand_id > brands.id [delete: Cascade]
 
@@ -5623,9 +5872,15 @@ Ref: package_event_days.package_id > service_packages.id [delete: Cascade]
 
 Ref: package_event_days.event_day_template_id > event_days.id [delete: Cascade]
 
+Ref: package_schedule_sections.package_event_day_id > package_event_days.id [delete: Cascade]
+
+Ref: package_schedule_sections.source_day_blueprint_section_id > day_blueprint_sections.id [delete: Set Null]
+
 Ref: package_activities.package_id > service_packages.id [delete: Cascade]
 
 Ref: package_activities.package_event_day_id > package_event_days.id [delete: Cascade]
+
+Ref: package_activities.section_id > package_schedule_sections.id [delete: Set Null]
 
 Ref: package_activities.source_day_blueprint_activity_id > day_blueprint_activities.id [delete: Set Null]
 
@@ -5681,11 +5936,17 @@ Ref: project_event_days.inquiry_id > inquiries.id [delete: Cascade]
 
 Ref: project_event_days.event_day_template_id > event_days.id [delete: Set Null]
 
+Ref: project_schedule_sections.project_event_day_id > project_event_days.id [delete: Cascade]
+
+Ref: project_schedule_sections.source_package_section_id > package_schedule_sections.id [delete: Set Null]
+
 Ref: project_activities.project_id > projects.id [delete: Cascade]
 
 Ref: project_activities.inquiry_id > inquiries.id [delete: Cascade]
 
 Ref: project_activities.project_event_day_id > project_event_days.id [delete: Cascade]
+
+Ref: project_activities.section_id > project_schedule_sections.id [delete: Set Null]
 
 Ref: project_activities.package_activity_id > package_activities.id [delete: Set Null]
 
@@ -5745,6 +6006,14 @@ Ref: project_film_scenes.source_scene_id > film_scenes.id [delete: Set Null]
 
 Ref: project_film_scenes.scene_template_id > scene_templates.id
 
+Ref: project_scene_audio_sources.project_scene_id > project_film_scenes.id [delete: Cascade]
+
+Ref: project_scene_audio_sources.project_activity_id > project_activities.id [delete: Restrict]
+
+Ref: project_scene_audio_sources.project_activity_moment_id > project_activity_moments.id [delete: Restrict]
+
+Ref: project_scene_audio_sources.project_source_scene_id > project_film_scenes.id [delete: Cascade]
+
 Ref: project_film_scene_moments.project_id > projects.id [delete: Cascade]
 
 Ref: project_film_scene_moments.inquiry_id > inquiries.id [delete: Cascade]
@@ -5753,6 +6022,8 @@ Ref: project_film_scene_moments.project_scene_id > project_film_scenes.id [delet
 
 Ref: project_film_scene_moments.source_moment_id > film_scene_moments.id [delete: Set Null]
 
+Ref: project_film_scene_moments.project_activity_moment_id > project_activity_moments.id [delete: Restrict]
+
 Ref: project_film_scene_beats.project_id > projects.id [delete: Cascade]
 
 Ref: project_film_scene_beats.inquiry_id > inquiries.id [delete: Cascade]
@@ -5760,6 +6031,8 @@ Ref: project_film_scene_beats.inquiry_id > inquiries.id [delete: Cascade]
 Ref: project_film_scene_beats.project_scene_id > project_film_scenes.id [delete: Cascade]
 
 Ref: project_film_scene_beats.source_beat_id > film_scene_beats.id [delete: Set Null]
+
+Ref: project_film_scene_beats.project_activity_moment_id > project_activity_moments.id [delete: Restrict]
 
 Ref: project_film_scene_subjects.project_scene_id > project_film_scenes.id [delete: Cascade]
 
@@ -5995,7 +6268,11 @@ Ref: day_blueprint_versions.day_blueprint_id - day_blueprints.id [delete: Cascad
 
 Ref: day_blueprint_days.day_blueprint_version_id > day_blueprint_versions.id [delete: Cascade]
 
+Ref: day_blueprint_sections.day_blueprint_day_id > day_blueprint_days.id [delete: Cascade]
+
 Ref: day_blueprint_activities.day_blueprint_day_id > day_blueprint_days.id [delete: Cascade]
+
+Ref: day_blueprint_activities.section_id > day_blueprint_sections.id [delete: Set Null]
 
 Ref: day_blueprint_moments.day_blueprint_activity_id > day_blueprint_activities.id [delete: Cascade]
 

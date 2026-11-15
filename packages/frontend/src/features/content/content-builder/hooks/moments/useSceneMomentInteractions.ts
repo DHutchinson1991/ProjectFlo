@@ -3,6 +3,7 @@
 import React from "react";
 import { scenesApi } from "@/features/content/scenes/api";
 import { momentsApi } from "@/features/content/moments/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 import type { TimelineScene } from "@/features/content/content-builder/types/timeline";
 import type { TimelineSceneMoment } from "@/features/content/moments/types";
 import type { MomentRecordingSetupWithAssignments } from "@/features/content/moments/types/recording-setup";
@@ -39,6 +40,7 @@ export const useSceneMomentInteractions = ({
     zoomLevel,
     onUpdateScene,
 }: UseSceneMomentInteractionsProps) => {
+    const filmApi = useOptionalFilmApi();
     const [editingMoment, setEditingMoment] = React.useState<MomentEditorMoment | null>(null);
     const [activeSceneForEdit, setActiveSceneForEdit] = React.useState<TimelineScene | null>(null);
 
@@ -116,9 +118,13 @@ export const useSceneMomentInteractions = ({
             // Persist to database
             const finalDuration = pendingDuration ?? resizeStartDuration;
             if (resizingMomentId && finalDuration !== resizeStartDuration) {
-                momentsApi.update(resizingMomentId, {
-                    duration: Math.round(finalDuration * 10) / 10,
-                }).catch(err => console.error('[useSceneMomentInteractions] Failed to persist resize:', err));
+                const duration = Math.round(finalDuration * 10) / 10;
+                const persist = filmApi
+                    ? filmApi.moments.update(resizingMomentId, { duration })
+                    : momentsApi.update(resizingMomentId, { duration });
+                Promise.resolve(persist).catch(err =>
+                    console.error('[useSceneMomentInteractions] Failed to persist resize:', err),
+                );
             }
 
             setResizingMomentId(null);
@@ -232,18 +238,26 @@ export const useSceneMomentInteractions = ({
 
         updateSceneMoments(activeSceneForEdit, updatedMoments);
 
-        // Persist name/duration changes to the database
-        const oldMoment = moments.find(m => m.id === updatedMoment.id);
-        if (updatedMoment.id && oldMoment && (updatedMoment.name !== oldMoment.name || updatedMoment.duration !== oldMoment.duration)) {
-            momentsApi.update(updatedMoment.id as number, {
+        // The editor is the source of truth on close. Comparing against the
+        // in-memory moment missed saves when that object already carried the
+        // typed duration while the database still had the previous value.
+        if (updatedMoment.id) {
+            const duration = Number(updatedMoment.duration);
+            const payload = {
                 name: updatedMoment.name,
-                duration: updatedMoment.duration,
-            }).catch(err => console.error('[handleMomentSave] Failed to persist moment update:', err));
+                ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}),
+            };
+            const persist = filmApi
+                ? filmApi.moments.update(updatedMoment.id as number, payload)
+                : momentsApi.update(updatedMoment.id as number, payload);
+            Promise.resolve(persist).catch(err =>
+                console.error('[handleMomentSave] Failed to persist moment update:', err),
+            );
         }
 
         setEditingMoment(null);
         setActiveSceneForEdit(null);
-    }, [activeSceneForEdit, editingMoment, updateSceneMoments]);
+    }, [activeSceneForEdit, editingMoment, updateSceneMoments, filmApi]);
 
     const handleMomentRecordingSetupSave = React.useCallback(async (
         momentId: number, 
@@ -255,7 +269,9 @@ export const useSceneMomentInteractions = ({
             momentId,
             data,
         });
-        const setup = await scenesApi.moments.upsertRecordingSetup(momentId, data);
+        const setup = filmApi
+            ? await filmApi.moments.upsertRecordingSetup(momentId, data)
+            : await scenesApi.moments.upsertRecordingSetup(momentId, data);
 
         const response = setup as Partial<MomentRecordingSetupWithAssignments> & {
             camera_track_ids?: number[];
@@ -320,7 +336,11 @@ export const useSceneMomentInteractions = ({
 
         // CRITICAL: Refetch the complete scene data to get updated subjects with role_template
         console.log('[handleMomentRecordingSetupSave] About to refetch scene', activeSceneForEdit.id);
-        const refreshedScene = await scenesApi.scenes.getById(activeSceneForEdit.id);
+        const refreshedScene = (filmApi
+            ? await filmApi.scenes.getById(activeSceneForEdit.id)
+            : await scenesApi.scenes.getById(activeSceneForEdit.id)) as {
+            moments?: SceneMomentWithSetup[];
+        };
         const refreshedMoments = (refreshedScene.moments || []) as unknown as SceneMomentWithSetup[];
         console.log('[handleMomentRecordingSetupSave] Refreshed scene moments:', refreshedMoments.map((m) => ({
             id: m.id,
@@ -378,13 +398,17 @@ export const useSceneMomentInteractions = ({
             graphics_enabled: updated?.recording_setup?.graphics_enabled,
             graphics_title: updated?.recording_setup?.graphics_title,
         });
-    }, [activeSceneForEdit, scenesApi, updateSceneMoments]);
+    }, [activeSceneForEdit, filmApi, updateSceneMoments]);
 
     const handleClearMomentRecordingSetup = React.useCallback(async (momentId?: number) => {
         if (!activeSceneForEdit || !momentId) return;
 
         try {
-            await scenesApi.moments.clearRecordingSetup(momentId);
+            if (filmApi) {
+                await filmApi.moments.clearRecordingSetup(momentId);
+            } else {
+                await scenesApi.moments.clearRecordingSetup(momentId);
+            }
 
             const moments = getSceneMoments(activeSceneForEdit);
             const updatedMoments = moments.map((moment) =>
@@ -400,7 +424,7 @@ export const useSceneMomentInteractions = ({
             setEditingMoment(null);
             setActiveSceneForEdit(null);
         }
-    }, [activeSceneForEdit, scenesApi, updateSceneMoments]);
+    }, [activeSceneForEdit, filmApi, updateSceneMoments]);
 
     const closeMomentEditor = React.useCallback(() => {
         setEditingMoment(null);

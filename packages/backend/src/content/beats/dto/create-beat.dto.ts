@@ -35,4 +35,8 @@ export class CreateBeatDto {
     @IsNumber()
     @IsOptional()
     source_scene_id?: number;
+
+    @IsString()
+    @IsOptional()
+    notes?: string;
 }

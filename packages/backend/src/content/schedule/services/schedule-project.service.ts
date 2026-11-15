@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { Prisma, ProjectFilm } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
+import { ProjectFilmCloneService } from '../../../workflow/projects/project-film-clone.service';
 import {
   CreateProjectEventDayDto,
   UpdateProjectEventDayDto,
@@ -9,15 +10,23 @@ import {
   CreateProjectActivityDto,
   UpdateProjectActivityDto,
 } from '../dto';
+import { assertProjectSectionOnDay } from './schedule-section.service';
 
 @Injectable()
 export class ScheduleProjectService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => ProjectFilmCloneService))
+    private readonly filmCloneService: ProjectFilmCloneService,
+  ) {}
 
   async getProjectEventDays(projectId: number) {
     return this.prisma.projectEventDay.findMany({
       where: { project_id: projectId },
-      include: { event_day_template: true },
+      include: {
+        event_day_template: true,
+        activities: { orderBy: { order_index: 'asc' } },
+      },
       orderBy: { order_index: 'asc' },
     });
   }
@@ -115,6 +124,7 @@ export class ScheduleProjectService {
       where: { project_id: projectId, project_event_day_id: projectEventDayId },
       include: {
         package_activity: true,
+        section: { select: { id: true, name: true, order_index: true, color: true } },
         scene_schedules: { include: { scene: true, project_film: { include: { film: true } } } },
       },
       orderBy: { order_index: 'asc' },
@@ -122,6 +132,7 @@ export class ScheduleProjectService {
   }
 
   async createProjectActivity(projectId: number, dto: CreateProjectActivityDto) {
+    await assertProjectSectionOnDay(this.prisma, dto.project_event_day_id, dto.section_id);
     return this.prisma.projectActivity.create({
       data: {
         project_id: projectId, project_event_day_id: dto.project_event_day_id,
@@ -129,6 +140,7 @@ export class ScheduleProjectService {
         description: dto.description, color: dto.color, icon: dto.icon,
         start_time: dto.start_time, end_time: dto.end_time,
         duration_minutes: dto.duration_minutes, order_index: dto.order_index ?? 0, notes: dto.notes,
+        section_id: dto.section_id ?? undefined,
       },
       include: { package_activity: true },
     });
@@ -137,6 +149,7 @@ export class ScheduleProjectService {
   async updateProjectActivity(activityId: number, dto: UpdateProjectActivityDto) {
     const existing = await this.prisma.projectActivity.findUnique({ where: { id: activityId } });
     if (!existing) throw new NotFoundException('Project activity not found');
+    await assertProjectSectionOnDay(this.prisma, existing.project_event_day_id, dto.section_id);
     return this.prisma.projectActivity.update({
       where: { id: activityId }, data: dto,
       include: { package_activity: true },
@@ -203,7 +216,14 @@ export class ScheduleProjectService {
     const result: ProjectFilm[] = [];
     for (const pf of packageFilms) {
       const existing = await this.prisma.projectFilm.findUnique({ where: { project_id_film_id: { project_id: projectId, film_id: pf.film_id } } });
-      if (existing) { result.push(existing); continue; }
+      if (existing) {
+        await this.filmCloneService.cloneFilmContent(
+          { projectId, projectFilmId: existing.id },
+          pf.film_id,
+        );
+        result.push(existing);
+        continue;
+      }
       const projectFilm = await this.prisma.projectFilm.create({ data: { project_id: projectId, film_id: pf.film_id, package_film_id: pf.id, order_index: pf.order_index } });
       if (pf.film?.scenes) {
         for (const scene of pf.film.scenes) {
@@ -221,6 +241,10 @@ export class ScheduleProjectService {
           }
         }
       }
+      await this.filmCloneService.cloneFilmContent(
+        { projectId, projectFilmId: projectFilm.id },
+        pf.film_id,
+      );
       result.push(projectFilm);
     }
     return result;

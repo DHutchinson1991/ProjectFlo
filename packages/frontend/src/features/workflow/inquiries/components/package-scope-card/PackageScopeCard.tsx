@@ -8,12 +8,15 @@ import {
     CheckCircle,
     Build,
     SwapHoriz,
+    OpenInNew,
 } from '@mui/icons-material';
+import { useRouter } from 'next/navigation';
 import { packageSetsApi, servicePackagesApi } from '@/features/catalog/packages/api';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { scheduleApi } from '@/features/workflow/scheduling/instance';
 import { useBrand } from '@/features/platform/brand';
-import { DEFAULT_CURRENCY } from '@projectflo/shared';
+import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
+import { recommendPackages } from '@/features/workflow/inquiry-wizard/selectors/package-recommendation';
 import { computeTaxBreakdown } from '@/shared/utils/pricing';
 import { getPackageStats, getCategoryColor, getTierColor } from '@/features/catalog/packages/components/listing/listing-helpers';
 import PackageSelector from './PackageSelector';
@@ -28,6 +31,7 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
     submission,
     WorkflowCard,
 }) => {
+    const router = useRouter();
     const { currentBrand } = useBrand();
     const currencyCode = currentBrand?.currency ?? DEFAULT_CURRENCY;
 
@@ -40,6 +44,10 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
     const builderFilms = responses.builder_films as { type: string; activityName?: string }[] | undefined;
     const naCrewCount = responses.operator_count as number | undefined;
     const naCameraCount = responses.camera_count as number | undefined;
+    const bespokeBrief = typeof responses.bespoke_brief === 'string' ? responses.bespoke_brief : '';
+    const recommendationExplanation = typeof responses.package_recommendation?.explanation === 'string'
+        ? responses.package_recommendation.explanation
+        : '';
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [availablePackages, setAvailablePackages] = useState<any[]>([]);
@@ -63,7 +71,10 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
 
     useEffect(() => {
         let cancelled = false;
-        scheduleApi.inquiryFilms.getAll(inquiry.id)
+        const loadFilms = inquiry.project_id
+            ? inquiriesApi.projectFilms(inquiry.project_id)
+            : scheduleApi.inquiryFilms.getAll(inquiry.id);
+        loadFilms
             .then((films) => {
                 if (cancelled) return;
                 setLiveFilms((films as InquiryFilmRecord[]) || []);
@@ -83,7 +94,7 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
                 setHasLoadedLiveFilms(false);
             });
         return () => { cancelled = true; };
-    }, [inquiry.id]);
+    }, [inquiry.id, inquiry.project_id]);
 
     // Build a map of packageId → set/tier info
     const packageSetInfoMap = useMemo(() => {
@@ -155,20 +166,22 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
         };
     }, [availablePackages]);
 
-    // Budget-aware suggestion
+    // Name a package only when one declared price is inside the range and another is above it.
     const suggestedPackage = useMemo(() => {
         if (!budgetRange || !availablePackages.length) return null;
-        const matches = budgetRange.match(/[\d,]+/g);
-        if (!matches || matches.length < 2) return null;
-        const min = parseInt(matches[0].replace(/,/g, ''));
-        const max = parseInt(matches[1].replace(/,/g, ''));
-        if (isNaN(min) || isNaN(max)) return null;
-        const inRange = availablePackages
-            .filter((p) => activePackageIds.has(p.id))
-            .filter((p) => { const price = getEffectivePrice(p); return price >= min && price <= max; })
-            .sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b));
-        return inRange[0] ?? null;
-    }, [budgetRange, availablePackages, activePackageIds]);
+        const recommendation = recommendPackages({
+            packages: availablePackages
+                .filter((pkg) => activePackageIds.has(pkg.id))
+                .map((pkg) => {
+                    const price = getEffectivePrice(pkg);
+                    return { id: pkg.id, name: pkg.name, price: price > 0 ? price : null };
+                }),
+            budgetLabel: budgetRange,
+            formatPrice: (amount) => formatCurrency(amount, currencyCode),
+        });
+        if (recommendation.outcome !== 'strong_match' || recommendation.recommendedId == null) return null;
+        return availablePackages.find((pkg) => pkg.id === recommendation.recommendedId) ?? null;
+    }, [budgetRange, availablePackages, activePackageIds, currencyCode]);
 
     // Assign / Swap handler
     const handleAssignPackage = async () => {
@@ -214,12 +227,20 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     {packagePath === 'build'
                                         ? <Build sx={{ fontSize: 13, color: '#f59e0b' }} />
-                                        : <CheckCircle sx={{ fontSize: 13, color: '#10b981' }} />}
+                                        : packagePath === 'pick' && inquiry.selected_package_id
+                                            ? <CheckCircle sx={{ fontSize: 13, color: '#10b981' }} />
+                                            : null}
                                     <Typography sx={{
                                         fontSize: '0.72rem', fontWeight: 600,
-                                        color: packagePath === 'build' ? '#f59e0b' : '#10b981',
+                                        color: packagePath === 'build' ? '#f59e0b' : packagePath === 'assist' ? '#38bdf8' : inquiry.selected_package_id ? '#10b981' : '#94a3b8',
                                     }}>
-                                        {packagePath === 'build' ? 'Custom Build' : 'Picked'}
+                                        {packagePath === 'build'
+                                            ? 'Custom build'
+                                            : packagePath === 'assist'
+                                                ? 'Design it with us'
+                                                : inquiry.selected_package_id
+                                                    ? 'Package selected'
+                                                    : 'Decide later'}
                                     </Typography>
                                 </Box>
                             )}
@@ -278,7 +299,9 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
                             <Typography sx={{ fontSize: '0.7rem', color: '#94a3b8' }}>{builderActivities.length} activities</Typography>
                         )}
                         {builderFilms && builderFilms.length > 0 && (
-                            <Typography sx={{ fontSize: '0.7rem', color: '#94a3b8' }}>{builderFilms.length} films</Typography>
+                            <Typography sx={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+                                {builderFilms.map((film) => film.activityName || (film.type === 'FEATURE' ? 'Feature film' : film.type === 'MONTAGE' ? 'Highlight' : 'Activity film')).join(', ')}
+                            </Typography>
                         )}
                         {naCrewCount && (
                             <Typography sx={{ fontSize: '0.7rem', color: '#94a3b8' }}>{naCrewCount} crew slots</Typography>
@@ -286,6 +309,41 @@ const PackageScopeCard: React.FC<PackageScopeCardProps> = ({
                         {naCameraCount && (
                             <Typography sx={{ fontSize: '0.7rem', color: '#94a3b8' }}>{naCameraCount} cameras</Typography>
                         )}
+                    </Box>
+                )}
+
+                {packagePath === 'assist' && bespokeBrief && (
+                    <Box sx={{ px: 2.5, py: 1.25, borderBottom: '1px solid rgba(52, 58, 68, 0.2)' }}>
+                        <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: '#38bdf8', mb: 0.4 }}>
+                            Customer brief
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.8rem', color: '#e2e8f0', whiteSpace: 'pre-wrap' }}>{bespokeBrief}</Typography>
+                        <Typography sx={{ fontSize: '0.68rem', color: '#64748b', mt: 0.6 }}>
+                            The brief is not a priced package. Assign a catalogue package below, or open package review to scope deliberately.
+                        </Typography>
+                        <Button
+                            size="small"
+                            startIcon={<OpenInNew sx={{ fontSize: 13 }} />}
+                            onClick={() => router.push(`/inquiries/${inquiry.id}/package`)}
+                            sx={{
+                                mt: 0.75, color: '#38bdf8', textTransform: 'none', fontSize: '0.7rem',
+                                fontWeight: 600, px: 0.5, minWidth: 'auto',
+                                '&:hover': { bgcolor: 'rgba(56,189,248,0.08)' },
+                            }}
+                        >
+                            Open package review
+                        </Button>
+                    </Box>
+                )}
+                {noPackageSelected && recommendationExplanation && (
+                    <Box sx={{ px: 2.5, pt: 1.25 }}>
+                        <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8', mb: 0.35 }}>
+                            Recommendation evidence
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.72rem', color: '#94a3b8' }}>{recommendationExplanation}</Typography>
+                        <Typography sx={{ fontSize: '0.68rem', color: '#64748b', mt: 0.5 }}>
+                            Not a selected package. Assign one below when the studio is ready.
+                        </Typography>
                     </Box>
                 )}
 

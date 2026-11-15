@@ -9,3 +9,4 @@ export { UpdateInstanceTrackDto } from './update-instance-track.dto';
 export { CreateInstanceSubjectDto } from './create-instance-subject.dto';
 export { UpdateInstanceSubjectDto } from './update-instance-subject.dto';
 export { UpsertRecordingSetupDto } from './upsert-recording-setup.dto';
+export { UpsertInstanceMusicDto } from './upsert-instance-music.dto';

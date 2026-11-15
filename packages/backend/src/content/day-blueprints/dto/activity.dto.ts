@@ -15,6 +15,8 @@ export class CreateDayBlueprintActivityDto {
    *  the brand's density library. Capped at 24 to keep prefixItems tractable. */
   @IsOptional() @IsInt() @Min(1) @Max(24) target_moment_count?: number | null;
   @IsOptional() @IsInt() @Min(0) order_index?: number;
+  /** Optional heading on this day. Null leaves the activity without a section. */
+  @IsOptional() @IsInt() section_id?: number | null;
   @IsOptional() @IsEnum(DayBlueprintActivityCriticality) criticality?: DayBlueprintActivityCriticality;
   /** Shape: { name: bool, order: bool, duration: bool }. */
   @IsOptional() @IsObject() lock_flags?: Record<string, unknown>;

@@ -25,6 +25,9 @@ import { InquiryPackageService } from './services/inquiry-package.service';
 import { InquiryScheduleSnapshotService } from './services/inquiry-schedule-snapshot.service';
 import { InquiryLifecycleService } from './services/inquiry-lifecycle.service';
 import { PricingModule } from '../../catalog/pricing/pricing.module';
+import { LocationsModule } from '../locations/locations.module';
+import { InquiryColumnController } from './inquiry-column.controller';
+import { InquiryColumnService } from './services/inquiry-column.service';
 
 @Module({
     imports: [
@@ -35,8 +38,9 @@ import { PricingModule } from '../../catalog/pricing/pricing.module';
         forwardRef(() => ProposalsModule),
         forwardRef(() => InquiryWizardModule),
         PricingModule,
+        LocationsModule,
     ],
-    controllers: [InquiriesController, InquiryAvailabilityController, PublicClientPortalController],
+    controllers: [InquiriesController, InquiryAvailabilityController, PublicClientPortalController, InquiryColumnController],
     providers: [
         ClientPortalService,
         ClientPortalDataService,
@@ -52,8 +56,10 @@ import { PricingModule } from '../../catalog/pricing/pricing.module';
         InquiryPackageService,
         InquiryScheduleSnapshotService,
         InquiryLifecycleService,
+        InquiryColumnService,
     ],
     exports: [
+        InquiryColumnService,
         InquiryCrudService,
         InquiryPackageService,
         InquiryScheduleSnapshotService,

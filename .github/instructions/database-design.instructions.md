@@ -17,8 +17,8 @@ This file governs database design and Prisma access policy.
 
 - `packages/backend/prisma/schema.prisma` is the only schema source of truth.
 - Persistent schema changes must end in a committed Prisma migration.
-- `npx prisma db push` is local-only tooling for disposable development states. It is never the final repo state for a real schema change.
-- After schema changes, run `npx prisma generate` before validating callers.
+- `prisma db push` is not used against the shared database. Create migrations with `pnpm db:migration:create`; Agent 3 applies them (`docs/database-operations.md`).
+- After schema changes, run `pnpm db:generate` before validating callers.
 
 ## Schema design
 
@@ -78,8 +78,8 @@ If any answer is unknown, keep investigating before editing the schema.
 ## Verification checklist
 
 - Update `prisma/schema.prisma`.
-- Create the migration.
-- Run `npx prisma generate`.
+- Create the migration with `pnpm db:migration:create`; Agent 3 applies it.
+- Run `pnpm db:generate`.
 - After any broad rename or find/replace in `schema.prisma`, inspect the touched models for accidental type/relation renames and rerun `pnpm -w run db:generate` before continuing.
 - Update backend callers, DTOs, mappers, and frontend contract code in the same change.
 - Review indexes and uniques.

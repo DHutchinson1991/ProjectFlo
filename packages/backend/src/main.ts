@@ -1,8 +1,9 @@
-import { NestFactory } from "@nestjs/core";
-import { ValidationPipe } from "@nestjs/common";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
+import { Logger, ValidationPipe } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { join } from "path";
 import { AppModule } from "./app.module";
+import { DatabaseUnavailableFilter } from "./platform/prisma/database-unavailable.filter";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -20,6 +21,22 @@ async function bootstrap() {
     forbidNonWhitelisted: false,
   }));
 
-  await app.listen(process.env.PORT ?? 3002);
+  app.useGlobalFilters(new DatabaseUnavailableFilter(app.get(HttpAdapterHost).httpAdapter));
+
+  const port = Number(process.env.PORT ?? 3002);
+  try {
+    await app.listen(port);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'EADDRINUSE') {
+      Logger.error(
+        `Port ${port} is already in use, almost always by another Project Flo backend. ` +
+          'Run `pnpm dev:health` to check it, or `pnpm dev:stop` to stop the other session.',
+        'Bootstrap',
+      );
+      await app.close().catch(() => undefined);
+      process.exit(1);
+    }
+    throw error;
+  }
 }
 void bootstrap();

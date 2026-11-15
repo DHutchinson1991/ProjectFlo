@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, Typography, Chip } from '@mui/material';
+import { Box, Button, Typography, Chip } from '@mui/material';
 import {
     ErrorOutline,
 } from '@mui/icons-material';
@@ -166,6 +166,14 @@ const PackageDetails: React.FC<PackageDetailsProps> = ({
                         No films added
                     </Typography>
                 )}
+                <Button
+                    component="a"
+                    href="?tab=content"
+                    size="small"
+                    sx={{ textTransform: 'none', mt: 1.25, px: 0, color: '#648CFF', minWidth: 0 }}
+                >
+                    Plan films in Content
+                </Button>
             </Box>
         </Box>
     );

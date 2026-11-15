@@ -52,7 +52,7 @@ export default function QualifyCard({ inquiry, inquiryTasks, submission, onRefre
         const lines: string[] = [];
         if (!inquiry.event_date) lines.push('Could you confirm your event date?');
         if (!inquiry.venue_details && !inquiry.venue_address) lines.push('Do you already have a venue in mind?');
-        if (!inquiry.budget_range && !responses.guest_count) lines.push('Approximately how many guests are expected?');
+        if (!inquiry.budget_range && !responses.guest_count && responses.guest_count_state !== 'unknown') lines.push('Approximately how many guests are expected?');
         return lines;
     }, [inquiry, responses.guest_count]);
 

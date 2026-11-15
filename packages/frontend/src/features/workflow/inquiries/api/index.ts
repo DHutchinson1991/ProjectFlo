@@ -22,6 +22,52 @@ import type {
 import type { InquiryApiResponse } from '../types/inquiry-api';
 import { mapInquiryResponse } from '../mappers/inquiry-mappers';
 
+export interface InquiryColumnPlace {
+    role: 'ceremony' | 'reception';
+    kind: string;
+    label: string;
+    identity: string | null;
+    customerText: string | null;
+    locationId: number | null;
+    name: string | null;
+    address: string | null;
+    website: string | null;
+    description: string | null;
+    attribution: string | null;
+    photoUrl: string | null;
+    photoAuthor: string | null;
+    photoLicense: string | null;
+    photoSourceUrl: string | null;
+    photoProvenance: string | null;
+    showPin: boolean;
+    lat: number | null;
+    lng: number | null;
+    pinSource: string | null;
+    bounds: { south: number; north: number; west: number; east: number } | null;
+    identityNote: string | null;
+    filmingNotes: string | null;
+    suggestions: Array<{ field: string; proposed: string }>;
+    candidates: Array<{ name: string; address: string | null; locationId?: number; osmId?: string }>;
+}
+
+export interface InquiryColumnBrief {
+    snapshot: string | null;
+    snapshotMode: 'automatic' | 'manual';
+    snapshotStale: boolean;
+    priorities: Array<{ label: string; text: string }>;
+    ceremony: InquiryColumnPlace;
+    reception: InquiryColumnPlace;
+    receptionSamePlace: boolean;
+    receptionState: 'same' | 'different' | 'unsure' | 'unset';
+    agreedLocations: Array<{ name: string | null; address: string | null }>;
+}
+
+export interface InquiryFilmSummary {
+    id: number;
+    film?: { name?: string | null } | null;
+    name?: string | null;
+}
+
 function createInquiryScheduleSnapshotApi(client: ApiClient) {
     return {
         getSummary: (inquiryId: number) =>
@@ -60,6 +106,16 @@ export function createInquiriesApi(client: ApiClient) {
             client.post<{ projectId: number }>(`/api/inquiries/${inquiryId}/convert`),
         delete: (inquiryId: number) => client.delete<void>(`/api/inquiries/${inquiryId}`),
 
+        getColumn: (inquiryId: number) => client.get<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/column`),
+        refreshLocations: (inquiryId: number) => client.post<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/location-research`, {}),
+        chooseLocation: (inquiryId: number, body: { role: 'ceremony' | 'reception'; locationId?: number; osmId?: string }) =>
+            client.post<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/location-choice`, body),
+        confirmLocation: (inquiryId: number, role: 'ceremony' | 'reception') =>
+            client.post<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/location-confirm`, { role }),
+        saveSnapshot: (inquiryId: number, text: string) =>
+            client.put<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/snapshot`, { text }),
+        restoreSnapshot: (inquiryId: number) =>
+            client.post<InquiryColumnBrief>(`/api/inquiries/${inquiryId}/snapshot/restore`, {}),
         getDiscoveryCall: (inquiryId: number) =>
             client.get<{
                 id: number;
@@ -135,6 +191,8 @@ export function createInquiriesApi(client: ApiClient) {
                 client.get<InquiryTaskEvent[]>(`/api/inquiries/${inquiryId}/tasks/${taskId}/events`),
         },
         scheduleSnapshot: createInquiryScheduleSnapshotApi(client),
+        projectFilms: (projectId: number) =>
+            client.get<InquiryFilmSummary[]>(`/api/projects/${projectId}/package-snapshot/films`),
     };
 }
 

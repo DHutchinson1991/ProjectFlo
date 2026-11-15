@@ -23,11 +23,16 @@ const buildPrismaTx = () => ({
         create: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
+        count: jest.fn().mockResolvedValue(1),
     },
     quote_items: {
         createMany: jest.fn(),
         deleteMany: jest.fn(),
         create: jest.fn(),
+    },
+    quote_payment_milestones: {
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+        deleteMany: jest.fn(),
     },
     inquiries: {
         findUnique: jest.fn().mockResolvedValue({
@@ -114,6 +119,90 @@ describe('QuotesService', () => {
             prisma.quotes.findFirst.mockResolvedValue(sampleQuote());
             const q = await service.findOne(10, 1);
             expect(q.total_with_tax).toBe(2400);
+        });
+    });
+
+    describe('create', () => {
+        it('marks the first quote on an inquiry as primary', async () => {
+            const tx = buildPrismaTx();
+            tx.quotes.count.mockResolvedValue(0);
+            tx.quotes.create.mockImplementation(async ({ data }) => ({ id: 5, ...data }));
+            prisma.$transaction.mockImplementation((fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
+
+            await service.create(10, {
+                quote_number: 'QUO-1',
+                title: 'Quote from Pass 2 Wedding Package',
+                issue_date: '2026-11-09',
+                expiry_date: '2026-12-09',
+                is_primary: false,
+                items: [{ description: 'Pass 2 Wedding Package', quantity: 1, unit_price: 1151.97 }],
+            });
+
+            expect(tx.quotes.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({ is_primary: true }),
+            }));
+        });
+    });
+
+    describe('createFromEstimate', () => {
+        it('skips when a quote already exists', async () => {
+            prisma.quotes.findFirst.mockResolvedValue({ id: 9 });
+            const created = await service.createFromEstimate(10);
+            expect(created).toBeNull();
+        });
+
+        it('copies primary estimate lines into a new primary quote with matching totals', async () => {
+            prisma.quotes.findFirst.mockResolvedValue(null);
+            (prisma as any).estimates = {
+                findFirst: jest.fn().mockResolvedValue({
+                    id: 265,
+                    title: 'Wedding Package',
+                    tax_rate: new Decimal('0'),
+                    deposit_required: new Decimal('1429.25'),
+                    payment_method: 'Bank Transfer',
+                    installments: 2,
+                    notes: null,
+                    schedule_template_id: null,
+                    total_amount: new Decimal('2858.50'),
+                    items: [
+                        { description: 'Equipment', category: 'Equipment', quantity: new Decimal('1'), unit: 'Qty', unit_price: new Decimal('12'), service_date: null, start_time: null, end_time: null },
+                        { description: 'Tasks', category: 'Tasks', quantity: new Decimal('1'), unit: 'Qty', unit_price: new Decimal('1046.50'), service_date: null, start_time: null, end_time: null },
+                        { description: 'Wedding film', category: 'Wedding film', quantity: new Decimal('1'), unit: 'Qty', unit_price: new Decimal('1800'), service_date: null, start_time: null, end_time: null },
+                    ],
+                    payment_milestones: [
+                        { id: 1, label: 'Deposit', amount: new Decimal('1429.25'), due_date: null, status: 'Pending', notes: null, order_index: 0 },
+                        { id: 2, label: 'Balance', amount: new Decimal('1429.25'), due_date: null, status: 'Pending', notes: null, order_index: 1 },
+                    ],
+                }),
+            };
+
+            const createSpy = jest.spyOn(service, 'create').mockResolvedValue({
+                id: 501,
+                inquiry_id: 10,
+                total_amount: 2858.5,
+                is_primary: true,
+                items: [
+                    { description: 'Equipment', quantity: 1, unit_price: 12 },
+                    { description: 'Tasks', quantity: 1, unit_price: 1046.5 },
+                    { description: 'Wedding film', quantity: 1, unit_price: 1800 },
+                ],
+            } as any);
+
+            const quote = await service.createFromEstimate(10);
+
+            expect(createSpy).toHaveBeenCalledWith(10, expect.objectContaining({
+                is_primary: true,
+                deposit_required: 1429.25,
+                items: expect.arrayContaining([
+                    expect.objectContaining({ description: 'Equipment', unit_price: 12 }),
+                    expect.objectContaining({ description: 'Wedding film', unit_price: 1800 }),
+                ]),
+            }));
+            const lineTotal = (createSpy.mock.calls[0][1].items || [])
+                .reduce((sum: number, item: { quantity: number; unit_price: number }) => sum + (item.quantity * item.unit_price), 0);
+            expect(lineTotal).toBe(2858.5);
+            expect(quote?.total_amount).toBe(2858.5);
+            createSpy.mockRestore();
         });
     });
 

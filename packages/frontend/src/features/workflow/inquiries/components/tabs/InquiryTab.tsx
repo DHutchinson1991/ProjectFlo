@@ -51,7 +51,7 @@ export default function InquiryTab({
                     </div>
                     {packageId && (
                         <div id="subjects-section">
-                            <InquirySubjectsCard inquiryId={inquiryId} guestCount={responses.guest_count ?? null} />
+                            <InquirySubjectsCard inquiryId={inquiryId} guestCount={responses.guest_count_state === 'unknown' ? "We're not sure yet" : (responses.guest_count ?? null)} />
                         </div>
                     )}
                 </Stack>

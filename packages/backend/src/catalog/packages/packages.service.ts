@@ -1,10 +1,14 @@
-﻿import { Injectable, NotFoundException } from '@nestjs/common';
+﻿import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PlanningStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { PricingService } from '../pricing/pricing.service';
 import { CreatePackageDto } from './dto/create-package.dto';
 import { UpdatePackageDto } from './dto/update-package.dto';
 import { ensurePackageDeliverables, toDeliverableRow } from './services/package-deliverable-rows';
+import {
+  ensurePackageFilmsFromContents,
+  remapPackageFilmContents,
+} from './services/ensure-package-films';
 
 @Injectable()
 export class PackagesService {
@@ -305,7 +309,7 @@ export class PackagesService {
       ? await this.nextOfferOrder(brandId)
       : undefined;
 
-    return this.prisma.service_packages.update({
+    await this.prisma.service_packages.update({
       where: { id },
       data: {
          ...updateDto,
@@ -313,6 +317,31 @@ export class PackagesService {
          ...(offerOrder !== undefined ? { offer_order: offerOrder } : {}),
       },
     });
+
+    // Keep sold film items aligned with PackageFilm junctions (PF-24/25).
+    try {
+      await ensurePackageFilmsFromContents(this.prisma, id, { strict: true });
+    } catch (err) {
+      throw new BadRequestException(
+        err instanceof Error ? err.message : 'Failed to ensure package films',
+      );
+    }
+
+    return this.findOne(id, brandId);
+  }
+
+  /** Explicit repair for catalogue packages with JSON film items but no junctions. */
+  async ensureFilms(id: number, brandId: number) {
+    await this.findOne(id, brandId);
+    try {
+      const result = await ensurePackageFilmsFromContents(this.prisma, id, { strict: true });
+      const pkg = await this.findOne(id, brandId);
+      return { package: pkg, ...result };
+    } catch (err) {
+      throw new BadRequestException(
+        err instanceof Error ? err.message : 'Failed to ensure package films',
+      );
+    }
   }
 
   /** Place a newly activated package after the current offer. */
@@ -351,7 +380,10 @@ export class PackagesService {
       where: { id, brand_id: brandId },
       include: {
         package_event_days: { orderBy: { order_index: 'asc' } },
-        package_films: { orderBy: { order_index: 'asc' } },
+        package_films: {
+          orderBy: { order_index: 'asc' },
+          include: { scene_schedules: { orderBy: { order_index: 'asc' } } },
+        },
         package_activities: { orderBy: { order_index: 'asc' } },
         package_crew_slots: {
           include: { equipment: true, activity_assignments: true },
@@ -363,7 +395,7 @@ export class PackagesService {
     });
     if (!source) throw new NotFoundException('Package not found');
 
-    return this.prisma.$transaction(async (tx) => {
+    const duplicated = await this.prisma.$transaction(async (tx) => {
       const created = await tx.service_packages.create({
         data: {
           brand_id: brandId,
@@ -458,6 +490,30 @@ export class PackagesService {
         activityMap.set(activity.id, copy.id);
       }
 
+      // Copy package film scene schedules after activities so activity FKs can remap.
+      for (const film of source.package_films) {
+        const newFilmId = filmMap.get(film.id);
+        if (!newFilmId) continue;
+        for (const schedule of film.scene_schedules) {
+          await tx.packageFilmSceneSchedule.create({
+            data: {
+              package_film_id: newFilmId,
+              scene_id: schedule.scene_id,
+              event_day_template_id: schedule.event_day_template_id,
+              package_activity_id: schedule.package_activity_id
+                ? activityMap.get(schedule.package_activity_id) ?? null
+                : null,
+              scheduled_start_time: schedule.scheduled_start_time,
+              scheduled_duration_minutes: schedule.scheduled_duration_minutes,
+              moment_schedules: schedule.moment_schedules ?? undefined,
+              beat_schedules: schedule.beat_schedules ?? undefined,
+              notes: schedule.notes,
+              order_index: schedule.order_index,
+            },
+          });
+        }
+      }
+
       const activityLinks = source.package_crew_slots.flatMap((slot) => {
         const slotId = slotMap.get(slot.id);
         if (!slotId) return [];
@@ -500,8 +556,26 @@ export class PackagesService {
         });
       }
 
+      const remappedContents = remapPackageFilmContents(
+        source.contents as Prisma.JsonValue,
+        filmMap,
+      );
+      await tx.service_packages.update({
+        where: { id: created.id },
+        data: { contents: remappedContents as Prisma.InputJsonValue },
+      });
+
       return created;
     });
+
+    // Repair any film items that existed in JSON without junctions on the source.
+    try {
+      await ensurePackageFilmsFromContents(this.prisma, duplicated.id, { strict: false });
+    } catch {
+      // Duplicate already has remapped junctions; non-strict ensure is best-effort.
+    }
+
+    return this.findOne(duplicated.id, brandId);
   }
 
   async listDeliverables(id: number, brandId: number) {

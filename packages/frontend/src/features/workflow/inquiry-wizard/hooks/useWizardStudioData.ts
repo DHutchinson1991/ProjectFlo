@@ -8,6 +8,24 @@ import type { WelcomeSettings } from '@/features/platform/brand/types';
 import type { Crew } from '@/shared/types/users';
 import { useBrand } from '@/features/platform/brand';
 
+/** Studio package sets store a category string. The occasion cards read event_type.name. */
+function withOccasion(sets: PackageSet[]): PackageSet[] {
+    return sets.map((set) => {
+        if (set.event_type?.name) return set;
+        const categoryName = set.event_category?.trim();
+        if (!categoryName) return set;
+        return {
+            ...set,
+            event_type: {
+                id: set.event_type_id ?? 0,
+                name: categoryName,
+                icon: set.emoji ?? null,
+                color: null,
+            },
+        };
+    });
+}
+
 interface WizardStudioData {
     template: InquiryWizardTemplate | null;
     allPackages: ServicePackage[];
@@ -49,7 +67,7 @@ export function useWizardStudioData(): WizardStudioData {
                 ]);
                 setTemplate(t);
                 setAllPackages(p || []);
-                setPackageSets(s || []);
+                setPackageSets(withOccasion(s || []));
                 setEventTypes(et || []);
                 const videographerCount = (cr || []).filter((c: Crew) =>
                     (c.job_role_assignments || []).some((cjr) =>

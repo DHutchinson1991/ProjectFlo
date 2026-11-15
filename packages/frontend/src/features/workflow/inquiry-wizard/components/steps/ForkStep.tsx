@@ -195,7 +195,7 @@ export default function ForkScreen({ ctx }: { ctx: NACtx }) {
                     icon={<PackagesIcon sx={{ fontSize: 24, color: "#a78bfa" }} />}
                     iconBg="#a78bfa"
                     title="Browse Our Packages"
-                    badge="Recommended"
+                    badge="Our packages"
                     description="Professionally curated packages designed around what works best for your type of event. Everything's thought out — just pick the one that fits."
                     bullets={[
                         "Pre-built for your event type",
@@ -221,6 +221,15 @@ export default function ForkScreen({ ctx }: { ctx: NACtx }) {
                     cta="Start customising"
                 />
             </Box>
+            <Typography
+                onClick={() => singleSelect("package_path", "assist")}
+                sx={{
+                    color: C.muted, fontSize: "0.82rem", mt: 2.5, textAlign: "center", cursor: "pointer",
+                    "&:hover": { color: C.accent },
+                }}
+            >
+                Want us to design it with you? <Box component="span" sx={{ color: C.accent, fontWeight: 600 }}>Leave a short note</Box>
+            </Typography>
         </Q>
     );
 }

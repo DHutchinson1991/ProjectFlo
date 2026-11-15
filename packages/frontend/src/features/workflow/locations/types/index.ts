@@ -14,6 +14,15 @@ export interface LocationsLibrary {
     contact_email?: string;
     capacity?: number;
     notes?: string;
+    website?: string | null;
+    sourced_description?: string | null;
+    photo_url?: string | null;
+    photo_author?: string | null;
+    photo_license?: string | null;
+    photo_source_url?: string | null;
+    photo_provenance?: string | null;
+    identity_status?: string | null;
+    identity_note?: string | null;
     brand_id?: number;
     lat?: number;
     lng?: number;

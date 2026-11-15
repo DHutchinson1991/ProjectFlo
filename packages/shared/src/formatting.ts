@@ -11,6 +11,37 @@
  */
 export const DEFAULT_CURRENCY = 'GBP';
 
+/**
+ * Currency for a proposal the couple is reading.
+ * The priced quote wins. The package currency is only a fallback when the
+ * quote has none. A missing value is the studio default, never a hardcoded dollar.
+ */
+export function readProposalCurrency(
+  pricedCurrency: string | null | undefined,
+  packageCurrency?: string | null,
+): string {
+  const priced = typeof pricedCurrency === 'string' ? pricedCurrency.trim() : '';
+  if (priced) return priced.toUpperCase();
+  const packaged = typeof packageCurrency === 'string' ? packageCurrency.trim() : '';
+  if (packaged) return packaged.toUpperCase();
+  return DEFAULT_CURRENCY;
+}
+
+/**
+ * Currency for a contract the couple is signing.
+ * The accepted quote wins, then the estimate, then the package.
+ * A package still marked USD must not relabel a pound quote.
+ */
+export function readContractCurrency(
+  quoteCurrency: string | null | undefined,
+  estimateCurrency: string | null | undefined,
+  packageCurrency?: string | null,
+): string {
+  const quote = typeof quoteCurrency === 'string' ? quoteCurrency.trim() : '';
+  const estimate = typeof estimateCurrency === 'string' ? estimateCurrency.trim() : '';
+  return readProposalCurrency(quote || estimate, packageCurrency);
+}
+
 const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$', GBP: '£', EUR: '€', AUD: 'A$', CAD: 'C$', NZD: 'NZ$',
   JPY: '¥', CHF: 'CHF', ZAR: 'R', INR: '₹', SGD: 'S$',

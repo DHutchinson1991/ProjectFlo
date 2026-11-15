@@ -190,11 +190,12 @@ export class InquiryQueryService {
         const inquiry = await this.prisma.inquiries.findFirst({
             where: { id, contact: { brand_id: brandId } },
             select: {
-                id: true, status: true, wedding_date: true, notes: true, lead_source: true,
+                id: true, status: true, wedding_date: true, date_state: true, event_timeframe: true, notes: true, lead_source: true,
                 lead_source_details: true, selected_package_id: true, source_package_id: true,
-                contact_id: true, package_contents_snapshot: true, preferred_payment_schedule_template_id: true,
+                contact_id: true, client_id: true, package_contents_snapshot: true, preferred_payment_schedule_template_id: true,
                 event_category: true, guest_count: true, welcome_sent_at: true, created_at: true, updated_at: true,
                 contact: { select: { id: true, first_name: true, last_name: true, email: true, phone_number: true, company_name: true, brand_id: true } },
+                client: { select: { id: true, display_name: true, account_type: true } },
                 estimates: { orderBy: { id: 'desc' } },
                 proposals: { orderBy: { id: 'desc' } },
                 quotes: { orderBy: { id: 'desc' } },
@@ -275,6 +276,8 @@ export class InquiryQueryService {
 
         return {
             id: inquiry.id, status: inquiry.status, event_date: inquiry.wedding_date, wedding_date: inquiry.wedding_date,
+            date_state: inquiry.date_state ?? 'Unknown',
+            event_timeframe: inquiry.event_timeframe ?? null,
             source: inquiry.lead_source || 'OTHER', notes: inquiry.notes,
             guest_count: inquiry.guest_count ?? null,
             venue_details: firstFilled(detailSlot?.location?.name, detailSlot?.name, wizardVenue.name),
@@ -290,6 +293,10 @@ export class InquiryQueryService {
             created_at: inquiry.created_at, updated_at: inquiry.updated_at,
             contact: { id: inquiry.contact.id, first_name: inquiry.contact.first_name, last_name: inquiry.contact.last_name, email: inquiry.contact.email, phone_number: inquiry.contact.phone_number, company_name: inquiry.contact.company_name, brand_id: inquiry.contact.brand_id },
             brand_id: inquiry.contact.brand_id, contact_id: inquiry.contact_id,
+            client_id: inquiry.client_id ?? null,
+            client: inquiry.client
+                ? { id: inquiry.client.id, display_name: inquiry.client.display_name, account_type: inquiry.client.account_type }
+                : null,
             event_type_id: null, event_type: inquiry.event_category ?? null,
             estimates: inquiry.estimates, proposals: inquiry.proposals, quotes: inquiry.quotes,
             contracts: inquiry.contracts, invoices: inquiry.invoices,

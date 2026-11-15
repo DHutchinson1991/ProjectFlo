@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
+import { momentsApi } from '../api';
 import type { MomentFormData } from '../types';
 
 interface UseMomentFormProps {
@@ -92,6 +93,14 @@ export const useMomentForm = ({
       duration_seconds: editDuration,
     };
     onSave(updatedMoment);
+    if (updatedMoment.id && editDuration > 0) {
+      void momentsApi.update(updatedMoment.id, {
+        name: updatedMoment.name,
+        duration: editDuration,
+      }).catch((error) => {
+        console.error('[useMomentForm] Failed to save moment duration', error);
+      });
+    }
     onClose();
   };
 

@@ -80,7 +80,7 @@ export function LoginModal() {
               letterSpacing: "0.04em",
             }}
           >
-            Your session has ended — please sign in again
+            Please sign in to continue
           </Typography>
         </Box>
 

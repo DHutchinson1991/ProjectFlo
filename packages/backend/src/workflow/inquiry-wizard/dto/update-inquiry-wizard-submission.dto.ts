@@ -26,4 +26,9 @@ export class UpdateInquiryWizardSubmissionDto {
     @IsOptional()
     @IsInt()
     call_duration_seconds?: number;
+
+    /** draft keeps the questionnaire open. completed is an explicit studio action. */
+    @IsOptional()
+    @IsString()
+    status?: string;
 }

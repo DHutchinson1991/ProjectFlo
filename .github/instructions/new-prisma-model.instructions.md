@@ -46,11 +46,10 @@ Verify: no TypeScript errors in `PrismaService` usages.
 ### 3. Create Migration
 
 ```bash
-pnpm db:migrate
-# When prompted, name it: add-<model-name>  (e.g. add-equipment-items)
+pnpm db:migration:create add_<model_name>   # e.g. add_equipment_items; writes the file, applies nothing
 ```
 
-- Never use `pnpm db:push` for a model that will go to production — always create a migration file
+- Ask Agent 3 to apply it (`pnpm db:migrate:apply`). Never use `db push` or `prisma migrate dev`; they are blocked.
 - See `migrations.instructions.md` for naming conventions and seeding migrations
 
 ### 4. Backend — Service Layer (`packages/backend/src/<bucket>/<feature>/`)

@@ -297,6 +297,7 @@ After a pattern appears ≥2 times or is high-impact, update the relevant `.gith
 - **Trigger**: Squashed migrations but suggested the user manually run `prisma migrate resolve` via the Render Shell instead of embedding it in the deploy command.
 - **Category**: Pattern
 - **Resolution**: When squashing migrations, always update `render.yaml` buildCommand with `prisma migrate resolve --applied 0_baseline || true` before `prisma migrate deploy`.
+- **Superseded (13–14 Nov 2026)**: do not do this. It records the baseline as applied without running it, and `|| true` hides checksum failures. Do not squash migrations; see `migrations.instructions.md` and `docs/database-migration-recovery.md`.
 - **Instruction updated**: migrations.instructions.md
 - **Status**: Resolved
 

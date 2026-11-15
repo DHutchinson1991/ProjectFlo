@@ -60,6 +60,7 @@ export class DayBlueprintSnapshotService {
         days: {
           orderBy: { order_index: 'asc' },
           include: {
+            sections: { orderBy: { order_index: 'asc' } },
             activities: {
               orderBy: { order_index: 'asc' },
               include: {
@@ -181,6 +182,27 @@ export class DayBlueprintSnapshotService {
           packageSubjectDaysEnsured.add(pkgDay.id);
         }
 
+        const sectionMap = new Map<number, number>();
+        const neededSectionIds = new Set(
+          bpDay.activities
+            .filter((activity) => !allowedActivityIds || allowedActivityIds.has(activity.id))
+            .map((activity) => activity.section_id)
+            .filter((id): id is number => id != null),
+        );
+        for (const section of bpDay.sections ?? []) {
+          if (!neededSectionIds.has(section.id)) continue;
+          const createdSection = await tx.packageScheduleSection.create({
+            data: {
+              package_event_day_id: pkgDay.id,
+              source_day_blueprint_section_id: section.id,
+              name: section.name,
+              color: section.color,
+              order_index: section.order_index,
+            },
+          });
+          sectionMap.set(section.id, createdSection.id);
+        }
+
         for (const bpActivity of bpDay.activities) {
           if (allowedActivityIds && !allowedActivityIds.has(bpActivity.id)) {
             continue;
@@ -190,6 +212,7 @@ export class DayBlueprintSnapshotService {
               package_id: packageId,
               package_event_day_id: pkgDay.id,
               source_day_blueprint_activity_id: bpActivity.id,
+              section_id: bpActivity.section_id ? sectionMap.get(bpActivity.section_id) : undefined,
               name: bpActivity.name,
               description: bpActivity.description ?? undefined,
               icon: bpActivity.icon ?? undefined,

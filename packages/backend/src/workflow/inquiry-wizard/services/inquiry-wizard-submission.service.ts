@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, forwardRef } from '@nestjs/common';
 import { Prisma, InquiryWizardStage } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { CreateInquiryWizardSubmissionDto } from '../dto/create-inquiry-wizard-submission.dto';
@@ -9,7 +9,9 @@ import { InquiryWizardEstimateService } from './inquiry-wizard-estimate.service'
 import { InquiryWizardLinkService } from './inquiry-wizard-link.service';
 import { CalendarDiscoveryService } from '../../calendar/services/calendar-discovery.service';
 import { discoveryCallRequest } from './discovery-call-request';
+import { readDiscoveryNextAction } from './discovery-questionnaire-record';
 import { NotificationsService } from '../../../platform/notifications/notifications.service';
+import { InquiryColumnService } from '../../inquiries/services/inquiry-column.service';
 
 @Injectable()
 export class InquiryWizardSubmissionService {
@@ -21,6 +23,8 @@ export class InquiryWizardSubmissionService {
         private readonly linkService: InquiryWizardLinkService,
         private readonly discoveryService: CalendarDiscoveryService,
         private readonly notifications: NotificationsService,
+        @Inject(forwardRef(() => InquiryColumnService))
+        private readonly column: InquiryColumnService,
     ) {}
 
     async listSubmissions(brandId?: number, inquiryId?: number, stage?: InquiryWizardStage) {
@@ -58,7 +62,11 @@ export class InquiryWizardSubmissionService {
         });
     }
 
-    async createSubmission(payload: CreateInquiryWizardSubmissionDto, brandId: number) {
+    async createSubmission(
+        payload: CreateInquiryWizardSubmissionDto,
+        brandId: number,
+        source: 'public' | 'studio' = 'studio',
+    ) {
         const template = await this.templateService.getTemplateById(payload.template_id, brandId);
 
         if (template.stage === InquiryWizardStage.DISCOVERY_CALL) {
@@ -67,15 +75,17 @@ export class InquiryWizardSubmissionService {
 
         let inquiryId: number | undefined;
         let contactId: number | undefined;
+        let reviewNote: string | undefined;
 
         if (payload.inquiry_id) {
             const result = await this.linkService.linkToExistingInquiry(payload, brandId);
             inquiryId = result.inquiryId;
             contactId = result.contactId;
         } else if (payload.create_inquiry) {
-            const result = await this.linkService.createNewInquiry(payload, brandId);
+            const result = await this.linkService.createNewInquiry(payload, brandId, source);
             inquiryId = result.inquiryId;
             contactId = result.contactId;
+            reviewNote = result.reviewNote;
         }
 
         const submission = await this.prisma.inquiry_wizard_submissions.create({
@@ -86,6 +96,7 @@ export class InquiryWizardSubmissionService {
                 contact_id: contactId,
                 status: payload.status || 'submitted',
                 responses: payload.responses as Prisma.InputJsonValue,
+                ...(reviewNote ? { review_notes: reviewNote } : {}),
             },
             include: {
                 template: { include: { questions: { orderBy: { order_index: 'asc' } } } },
@@ -95,6 +106,7 @@ export class InquiryWizardSubmissionService {
         });
 
         if (inquiryId) {
+            await this.column.onIntakeSaved(inquiryId, brandId);
             await this.estimateService.autoCreateDraftEstimate(inquiryId);
             try {
                 await this.holdRequestedDiscoveryCall(inquiryId, brandId, payload);
@@ -173,7 +185,7 @@ export class InquiryWizardSubmissionService {
                 brand_id: brandId,
                 template_id: templateId,
                 inquiry_id: payload.inquiry_id,
-                status: payload.status || 'submitted',
+                status: payload.status === 'completed' ? 'completed' : 'draft',
                 responses: payload.responses as Prisma.InputJsonValue,
                 call_notes: payload.call_notes,
                 transcript: payload.transcript,
@@ -188,14 +200,57 @@ export class InquiryWizardSubmissionService {
         });
 
         if (payload.inquiry_id) {
-            try {
-                await this.inquiryTasksService.autoCompleteByName(payload.inquiry_id, 'Discovery Call');
-            } catch {
-                // Best-effort — don't fail the submission if task auto-complete errors
-            }
+            await this.syncDiscoveryFollowUp(
+                payload.inquiry_id,
+                payload.sentiment,
+                payload.status === 'completed' ? 'completed' : 'draft',
+            );
+            await this.column.onDiscoverySaved(payload.inquiry_id, brandId);
         }
 
         return submission;
+    }
+
+    /**
+     * Dates an existing task from the questionnaire. Does not create tasks,
+     * send proposals, create quotes, or contact the customer.
+     * The Discovery Call task is completed only when the studio marks the questionnaire complete.
+     */
+    async syncDiscoveryFollowUp(
+        inquiryId: number,
+        sentiment: unknown,
+        status: 'draft' | 'completed',
+    ) {
+        const next = readDiscoveryNextAction(sentiment);
+        const dueDate = next.followUpDate ? new Date(`${next.followUpDate}T12:00:00.000Z`) : null;
+
+        if (dueDate) {
+            for (const taskName of next.taskNames) {
+                if (status === 'completed' && taskName === 'Discovery Call') continue;
+                const task = await this.prisma.inquiry_tasks.findFirst({
+                    where: {
+                        inquiry_id: inquiryId,
+                        name: taskName,
+                        is_active: true,
+                        status: { not: 'Completed' },
+                    },
+                    select: { id: true },
+                });
+                if (!task) continue;
+                await this.prisma.inquiry_tasks.update({
+                    where: { id: task.id },
+                    data: { due_date: dueDate },
+                });
+            }
+        }
+
+        if (status !== 'completed') return;
+
+        try {
+            await this.inquiryTasksService.autoCompleteByName(inquiryId, 'Discovery Call');
+        } catch {
+            // A task with subtasks stays as it is. The questionnaire is still saved.
+        }
     }
 
     /** DISCOVERY_CALL-stage only: patch responses/call notes/transcript/sentiment on an existing submission. */
@@ -207,9 +262,16 @@ export class InquiryWizardSubmissionService {
             throw new NotFoundException('Inquiry wizard submission not found');
         }
 
-        return this.prisma.inquiry_wizard_submissions.update({
+        const status = payload.status === 'completed'
+            ? 'completed'
+            : payload.status === 'draft'
+                ? 'draft'
+                : undefined;
+
+        const updated = await this.prisma.inquiry_wizard_submissions.update({
             where: { id: submissionId },
             data: {
+                ...(status ? { status } : {}),
                 ...(payload.responses !== undefined && { responses: payload.responses as Prisma.InputJsonValue }),
                 ...(payload.call_notes !== undefined && { call_notes: payload.call_notes }),
                 ...(payload.transcript !== undefined && { transcript: payload.transcript }),
@@ -222,6 +284,19 @@ export class InquiryWizardSubmissionService {
                 contact: true,
             },
         });
+
+        if (existing.inquiry_id && status) {
+            await this.syncDiscoveryFollowUp(
+                existing.inquiry_id,
+                payload.sentiment ?? existing.sentiment,
+                status,
+            );
+        }
+        if (existing.inquiry_id) {
+            await this.column.onDiscoverySaved(existing.inquiry_id, brandId);
+        }
+
+        return updated;
     }
 
     async convertSubmission(submissionId: number, brandId: number) {
@@ -273,22 +348,16 @@ export class InquiryWizardSubmissionService {
         const submission = await this.createSubmission(
             { ...payload, template_id: template.id },
             template.brand_id,
+            'public',
         );
         const inquiryId = submission.inquiry_id ?? submission.inquiry?.id;
-        if (!inquiryId) return submission;
-
-        await this.notifications.notifyInquiry(inquiryId, (name) => ({
-            message: `New inquiry from ${name}`,
-            linkUrl: `/inquiries/${inquiryId}`,
-        }));
-
-        const event = await this.prisma.calendar_events.findFirst({
-            where: { inquiry_id: inquiryId, event_type: 'DISCOVERY_CALL' },
-            select: { meeting_url: true },
-            orderBy: { id: 'desc' },
-        });
-        if (!event?.meeting_url) return submission;
-        return { ...submission, discovery_call: { meeting_url: event.meeting_url } };
+        if (inquiryId) {
+            await this.notifications.notifyInquiry(inquiryId, (name) => ({
+                message: `New inquiry from ${name}`,
+                linkUrl: `/inquiries/${inquiryId}`,
+            }));
+        }
+        return { received: true };
     }
 
     async updateSubmissionResponses(submissionId: number, responses: Record<string, unknown>) {
@@ -311,6 +380,10 @@ export class InquiryWizardSubmissionService {
         });
 
         // Sync payment schedule template ID to inquiry if it was updated
+        if (submission.inquiry_id) {
+            await this.column.onIntakeSaved(submission.inquiry_id, await this.brandForInquiry(submission.inquiry_id));
+        }
+
         if ('payment_schedule_template_id' in responses && submission.inquiry_id) {
             const templateId = responses.payment_schedule_template_id;
             await this.prisma.inquiries.update({
@@ -323,6 +396,14 @@ export class InquiryWizardSubmissionService {
         }
 
         return updated;
+    }
+
+    private async brandForInquiry(inquiryId: number): Promise<number> {
+        const inquiry = await this.prisma.inquiries.findUnique({
+            where: { id: inquiryId },
+            select: { contact: { select: { brand_id: true } } },
+        });
+        return inquiry?.contact.brand_id ?? 0;
     }
 }
 

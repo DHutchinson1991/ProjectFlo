@@ -1,4 +1,4 @@
-import { buildOfferEstimateLines, computeOfferCrewCost, computePackagePricing, countSlotsMissingRate } from '@projectflo/shared';
+import { buildOfferEstimateLines, computeOfferCrewCost, computePackagePricing, countSlotsMissingRate, scheduledDeposit } from '@projectflo/shared';
 
 describe('offer price', () => {
   it('keeps tax outside the pre-tax subtotal', () => {
@@ -28,6 +28,25 @@ describe('offer price', () => {
     const sum = lines.reduce((total, line) => total + line.quantity * line.unit_price, 0);
     expect(lines.map((line) => line.description)).toEqual(['Crew', 'Equipment', 'Tasks', 'Highlight film']);
     expect(sum).toBe(100);
+  });
+
+  it('names a lone task line after the package', () => {
+    const lines = buildOfferEstimateLines({
+      crewCost: 0,
+      equipmentCost: 0,
+      taskCost: 1151.97,
+      deliverables: [],
+      packageName: 'Pass 2 Wedding Package',
+    });
+    expect(lines).toEqual([
+      { description: 'Pass 2 Wedding Package', quantity: 1, unit_price: 1151.97 },
+    ]);
+  });
+
+  it('uses the schedule deposit ahead of a stale stored deposit', () => {
+    expect(scheduledDeposit(442.63, [{ amount: 575.99 }, { amount: 575.98 }])).toBe(575.99);
+    expect(scheduledDeposit(442.63, [])).toBe(442.63);
+    expect(scheduledDeposit(null, [])).toBeNull();
   });
 
   it('skips the day-rate add-on when that person is already on a task', () => {

@@ -5,6 +5,7 @@ import type { MomentRecordingSetup } from '../types/recording-setup';
 
 type CreateMomentInput = Omit<CreateSceneMomentDto, 'film_scene_id'> & {
   source_activity_id?: number;
+  package_activity_moment_id?: number;
 };
 
 export const createMomentsApi = (client: ApiClient) => ({
@@ -20,6 +21,7 @@ export const createMomentsApi = (client: ApiClient) => ({
       duration: data.duration ?? 10,
       order_index: data.order_index ?? 0,
       source_activity_id: data.source_activity_id,
+      package_activity_moment_id: data.package_activity_moment_id,
     }),
 
   update: (momentId: number, data: UpdateSceneMomentDto): Promise<SceneMoment> =>

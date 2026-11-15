@@ -7,6 +7,7 @@ import { InstanceMomentService } from './services/instance-moment.service';
 import { InstanceSceneService } from './services/instance-scene.service';
 import { InstanceStructureService } from './services/instance-structure.service';
 import { InstanceFilmCloneService } from './services/instance-film-clone.service';
+import { InstanceMusicService } from './services/instance-music.service';
 import { PrismaModule } from '../../platform/prisma/prisma.module';
 import { ProjectsModule } from '../../workflow/projects/projects.module';
 
@@ -23,6 +24,7 @@ import { ProjectsModule } from '../../workflow/projects/projects.module';
     InstanceSceneService,
     InstanceStructureService,
     InstanceFilmCloneService,
+    InstanceMusicService,
   ],
 })
 export class InstanceFilmsModule {}

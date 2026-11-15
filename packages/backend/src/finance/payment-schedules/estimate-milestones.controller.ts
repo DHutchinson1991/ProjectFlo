@@ -24,6 +24,14 @@ export class EstimateMilestonesController {
     return this.svc.applyToEstimate(estimateId, dto);
   }
 
+  @Patch('milestones/:milestoneId/due-date')
+  agreeDueDate(
+    @Param('milestoneId', ParseIntPipe) milestoneId: number,
+    @Body('due_date') dueDate: string,
+  ) {
+    return this.svc.agreeMilestoneDueDate(milestoneId, dueDate);
+  }
+
   @Patch('milestones/:milestoneId/status')
   updateStatus(
     @Param('milestoneId', ParseIntPipe) milestoneId: number,

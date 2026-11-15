@@ -46,6 +46,7 @@ export class DayBlueprintVersionsService {
       include: {
         days: {
           include: {
+            sections: { orderBy: { order_index: 'asc' } },
             activities: {
               include: {
                 activity_locations: {

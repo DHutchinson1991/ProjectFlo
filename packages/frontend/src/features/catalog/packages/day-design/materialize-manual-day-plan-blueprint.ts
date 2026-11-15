@@ -75,10 +75,29 @@ export async function materializeManualDayPlanBlueprint(params: {
     }
 
     const selectedActivities = planDay.activities.filter((activity) => activity.selected);
-    for (let activityOrder = 0; activityOrder < selectedActivities.length; activityOrder += 1) {
-      const planActivity = selectedActivities[activityOrder];
+    const sectionIds = new Map<string, number>();
+    let timeline = 0;
+    for (const planActivity of selectedActivities) {
+      let sectionId: number | undefined;
+      if (planActivity.sectionKey) {
+        const existingSection = sectionIds.get(planActivity.sectionKey);
+        if (existingSection) {
+          sectionId = existingSection;
+        } else {
+          const createdSection = await dayBlueprintsAuthoringApi.sections.create(blueprintDay.id, {
+            name: planActivity.sectionName?.trim() || 'Section',
+            color: planActivity.color,
+            order_index: timeline,
+          });
+          sectionIds.set(planActivity.sectionKey, createdSection.id);
+          sectionId = createdSection.id;
+        }
+      }
+      const activityOrder = timeline;
+      timeline += 1;
       const createdActivity = await dayBlueprintsAuthoringApi.activities.create(blueprintDay.id, {
         name: planActivity.name,
+        section_id: sectionId,
         default_duration_minutes: planActivity.durationMinutes,
         duration_min_minutes: Math.max(5, planActivity.durationMinutes - 10),
         duration_max_minutes: planActivity.durationMinutes + 10,
@@ -95,7 +114,7 @@ export async function materializeManualDayPlanBlueprint(params: {
           duration_seconds: planMoment.durationSeconds ?? 60,
           order_index: momentOrder,
           is_key_moment: planMoment.isKeyMoment ?? false,
-          criticality: planMoment.isKeyMoment ? 'REQUIRED' : 'PREFERRED',
+          criticality: planMoment.isKeyMoment ? 'KEY' : 'STANDARD',
         });
       }
     }

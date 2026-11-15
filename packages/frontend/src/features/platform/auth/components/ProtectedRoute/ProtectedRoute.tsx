@@ -22,7 +22,7 @@ export function ProtectedRoute({
     requiredRoles = [],
     showUnauthorizedPage = false,
 }: ProtectedRouteProps) {
-    const { user, isAuthenticated, isLoading } = useAuth();
+    const { user, isAuthenticated, isLoading, connectionError } = useAuth();
     const router = useRouter();
 
     const mergedRoles = requiredRole ? [...requiredRoles, requiredRole] : requiredRoles;
@@ -30,7 +30,11 @@ export function ProtectedRoute({
     // Hold the studio tree until the session and brand key exist.
     // A logged-out visit shows only the login modal, so page effects cannot call the API.
     if (isLoading) {
-        return <Loading message="Checking authentication..." />;
+        return (
+            <Loading
+                message={connectionError ? `${connectionError} Your session is kept — retrying…` : "Checking authentication..."}
+            />
+        );
     }
 
     if (!isAuthenticated) {

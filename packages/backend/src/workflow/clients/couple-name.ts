@@ -46,6 +46,35 @@ export function readVenueFromResponses(responses: unknown): { name: string | nul
     return { name, address };
 }
 
+/**
+ * A name safe to paint on every activity of the day.
+ * An area, an unknown place, or a separate reception stays off that stamp.
+ */
+export function readDayWideVenueFromResponses(responses: unknown): { name: string | null; address: string | null } {
+    if (!responses || typeof responses !== 'object' || Array.isArray(responses)) {
+        return { name: null, address: null };
+    }
+    const record = responses as Record<string, unknown>;
+    const certainty = typeof record.venue_certainty === 'string' ? record.venue_certainty : '';
+    const same = typeof record.reception_same_place === 'string' ? record.reception_same_place : '';
+    if (certainty === 'unknown' || certainty === 'area' || certainty === 'unsure') {
+        return { name: null, address: null };
+    }
+    if (same === 'no' || same === 'unsure') return { name: null, address: null };
+    return readVenueFromResponses(responses);
+}
+
+export function readDayWideVenueFromSubmissions(
+    submissions: Array<{ responses: unknown }> | null | undefined,
+): { name: string | null; address: string | null } {
+    let found = { name: null as string | null, address: null as string | null };
+    for (const submission of submissions ?? []) {
+        const venue = readDayWideVenueFromResponses(submission.responses);
+        if (venue.name) found = venue;
+    }
+    return found;
+}
+
 /** Latest submission that names a venue. A later form often has none. */
 export function readVenueFromSubmissions(
     submissions: Array<{ responses: unknown }> | null | undefined,

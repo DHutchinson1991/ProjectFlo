@@ -5,10 +5,12 @@ applyTo:
   - "packages/frontend/src/features/**/api/**"
 ---
 
-# React Query Conventions — ProjectFlo
+# React Query Conventions — Project Flo
+
+This file wins over the optional Vercel performance skill, which mentions SWR. Project Flo uses TanStack Query only.
 
 ## Core rule
-Never load server data with `useEffect` + `useState` + direct API calls. Use feature hooks built with React Query.
+Never load server data with `useEffect` + `useState` + direct API calls in new code. Use feature hooks built with React Query. `StudioHome` still loads `/api/studio/summary` that older way; do not copy it.
 
 ## Required patterns
 - Put `useQuery` and `useMutation` in `features/<bucket>/<feature>/hooks/`.

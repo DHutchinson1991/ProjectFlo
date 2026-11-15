@@ -102,6 +102,7 @@ model brands {
   equipment_presets              EquipmentPreset[]
   day_blueprints                 DayBlueprint[]
   day_blueprint_location_roles   DayBlueprintLocationRole[]
+  clients                        clients[]
 
   @@map("brands")
 }
@@ -164,7 +165,6 @@ model contacts {
   brand_id                     Int?
   archived_at                  DateTime?
   activities                   activities[]
-  client                       clients?
   communications_log           communications_log[]
   brand                        brands?                        @relation(fields: [brand_id], references: [id])
   crew                  Crew?
@@ -174,6 +174,8 @@ model contacts {
   inquiry_wizard_submissions inquiry_wizard_submissions[]
   projects                     projects[]
   project_day_subjects         ProjectDaySubject[]
+  primary_accounts             clients[]                      @relation("ClientPrimaryContact")
+  memberships                  client_contacts[]
 
   @@index([email])
   @@index([type])
@@ -446,10 +448,20 @@ model role_permissions {
   @@map("role_permissions")
 }
 
+enum inquiry_date_state {
+  Exact
+  Approximate
+  Unknown
+
+  @@map("inquiry_date_state")
+}
+
 model inquiries {
   id                           Int                            @id @default(autoincrement())
   contact_id                   Int
   wedding_date                 DateTime?
+  date_state                   inquiry_date_state             @default(Unknown)
+  event_timeframe              String?
   status                       inquiries_status               @default(New)
   notes                        String?
   follow_up_due_date           DateTime?
@@ -468,7 +480,9 @@ model inquiries {
   source_package_for_inquiry   service_packages?              @relation("InquirySourcePackage", fields: [source_package_id], references: [id], onDelete: SetNull)
   activities                   activities[]
   calendar_events              calendar_events[]
-  client                       clients?
+  client                       clients?                   @relation("ClientDisplayInquiry")
+  client_id                    Int?
+  customer_account             clients?                   @relation("AccountInquiries", fields: [client_id], references: [id], onDelete: SetNull)
   contracts                    contracts[]
   documents                    documents[]
   estimates                    estimates[]
@@ -507,9 +521,25 @@ model inquiries {
   created_at                   DateTime                       @default(now())
   updated_at                   DateTime                       @default(now()) @updatedAt
   welcome_sent_at              DateTime?
+  customer_snapshot            String?                    @db.Text
+  snapshot_mode                String                     @default("automatic")
+  snapshot_fingerprint         String?
+  ceremony_location_id         Int?
+  reception_location_id        Int?
+  ceremony_customer_text       String?
+  reception_customer_text      String?
+  ceremony_research_key        String?
+  reception_research_key       String?
+  ceremony_candidates          Json?
+  reception_candidates         Json?
+  ceremony_location            LocationsLibrary?          @relation("InquiryCeremonyLocation", fields: [ceremony_location_id], references: [id], onDelete: SetNull)
+  reception_location           LocationsLibrary?          @relation("InquiryReceptionLocation", fields: [reception_location_id], references: [id], onDelete: SetNull)
 
   @@index([source_package_id])
+  @@index([ceremony_location_id])
+  @@index([reception_location_id])
   @@index([preferred_payment_schedule_template_id])
+  @@index([client_id])
   @@map("inquiries")
 }
 
@@ -598,19 +628,55 @@ model inquiry_wizard_submissions {
   @@index([inquiry_id])
 }
 
+enum customer_account_type {
+  Individual
+  Couple
+  Business
+
+  @@map("customer_account_type")
+}
+
 model clients {
   id                     Int                      @id @default(autoincrement())
-  contact_id             Int                      @unique
+  /// Primary person. Not unique: the same person can head more than one account.
+  contact_id             Int
   inquiry_id             Int?                     @unique
+  brand_id               Int?
+  display_name           String?
+  account_type           customer_account_type    @default(Individual)
   archived_at            DateTime?
   client_user            client_users?
-  contact                contacts                 @relation(fields: [contact_id], references: [id], onDelete: Cascade)
-  inquiry                inquiries?               @relation(fields: [inquiry_id], references: [id])
+  contact                contacts                 @relation("ClientPrimaryContact", fields: [contact_id], references: [id], onDelete: Cascade)
+  inquiry                inquiries?               @relation("ClientDisplayInquiry", fields: [inquiry_id], references: [id])
+  brand                  brands?                  @relation(fields: [brand_id], references: [id])
+  memberships            client_contacts[]
+  account_inquiries      inquiries[]              @relation("AccountInquiries")
   equipment_availability equipment_availability[]
   equipment_rentals      equipment_rentals[]
   projects               projects[]
 
+  @@index([contact_id])
+  @@index([brand_id])
   @@map("clients")
+}
+
+/// A person on a customer account. Membership is not a signer, a billing recipient, or portal access.
+model client_contacts {
+  id            Int      @id @default(autoincrement())
+  client_id     Int
+  contact_id    Int
+  is_primary    Boolean  @default(false)
+  account_role  String   @default("member")
+  email_updates Boolean  @default(false)
+  sms_updates   Boolean  @default(false)
+  created_at    DateTime @default(now())
+  client        clients  @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  contact       contacts @relation(fields: [contact_id], references: [id], onDelete: Cascade)
+
+  @@unique([client_id, contact_id])
+  @@index([contact_id])
+  @@index([client_id])
+  @@map("client_contacts")
 }
 
 model client_users {
@@ -1026,6 +1092,10 @@ model invoices {
   amount         Decimal         @db.Decimal(10, 2)
   amount_paid    Decimal?        @default(0.00) @db.Decimal(10, 2)
   status         String          @default("Draft")
+  /// Set when the studio asks the mailer to send this invoice. Null means no email was attempted.
+  email_attempted_at DateTime?
+  /// Set only when the mail provider accepts the message. Null means it was not delivered.
+  email_accepted_at  DateTime?
   currency       String?         @default("USD") @db.VarChar(3)
   notes          String?         @db.Text
   terms          String?         @db.Text
@@ -1944,6 +2014,27 @@ model LocationsLibrary {
   contact_email               String?
   capacity                    Int?
   notes                       String?
+  website                     String?
+  sourced_description         String?                   @db.Text
+  description_attribution     String?
+  photo_url                   String?
+  photo_author                String?
+  photo_license               String?
+  photo_source_url            String?
+  photo_provenance            String?
+  osm_type                    String?
+  osm_id                      String?
+  bbox_south                  Float?
+  bbox_north                  Float?
+  bbox_west                   Float?
+  bbox_east                   Float?
+  suggested_lat               Float?
+  suggested_lng               Float?
+  field_locks                 Json?
+  identity_status             String?
+  identity_note               String?
+  research_suggestions        Json?
+  researched_at               DateTime?
   brand_id                    Int?
   is_active                   Boolean                   @default(true)
   created_at                  DateTime                  @default(now())
@@ -1957,8 +2048,11 @@ model LocationsLibrary {
   brand                       brands?                   @relation(fields: [brand_id], references: [id])
   spaces                      LocationSpace[]
   floor_plans                 FloorPlan[]
+  ceremony_inquiries          inquiries[]               @relation("InquiryCeremonyLocation")
+  reception_inquiries         inquiries[]               @relation("InquiryReceptionLocation")
 
   @@index([brand_id])
+  @@index([osm_type, osm_id])
   @@map("locations_library")
 }
 
@@ -3118,6 +3212,7 @@ model SceneMoment {
   // film-side flows must not create or backfill it — the package planner owns it.
   // Nullable because realtime/montage scenes may not originate from a package moment.
   package_activity_moment_id Int?
+  link_state     MomentLinkState @default(UNLINKED)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 
@@ -3143,9 +3238,11 @@ model SceneBeat {
   order_index         Int
   shot_count          Int?
   duration_seconds    Int      @default(10)
+  notes               String?  // Editing notes for this film's beat. Not the scheduled moment.
   source_activity_id  Int?     // PackageActivity providing footage
   source_moment_id    Int?     // Specific PackageActivityMoment (cherry-picked)
   source_scene_id     Int?     // Reference to a realtime FilmScene in another film
+  link_state          MomentLinkState @default(UNLINKED)
   created_at          DateTime @default(now())
   updated_at          DateTime @updatedAt
 
@@ -3185,6 +3282,7 @@ model MomentRecordingSetup {
   audio_track_ids  Int[]
   graphics_enabled Boolean  @default(false)
   graphics_title   String?
+  coverage_origin  CoverageOrigin @default(SAVED)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
@@ -3249,6 +3347,39 @@ model MomentMusic {
   moment SceneMoment @relation(fields: [moment_id], references: [id], onDelete: Cascade)
 
   @@map("moment_music")
+}
+
+// Booked copy of a montage scene's music. Independent of the catalogue scene.
+model ProjectSceneMusic {
+  id               Int       @id @default(autoincrement())
+  project_scene_id Int       @unique
+  music_name       String
+  artist           String?
+  duration         Int?
+  music_type       MusicType @default(MODERN)
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+
+  project_scene ProjectFilmScene @relation(fields: [project_scene_id], references: [id], onDelete: Cascade)
+
+  @@map("project_scene_music")
+}
+
+// Booked copy of a real-time moment's music. Independent of the catalogue moment.
+model ProjectMomentMusic {
+  id                    Int       @id @default(autoincrement())
+  project_moment_id     Int       @unique
+  music_name            String
+  artist                String?
+  duration              Int?
+  music_type            MusicType @default(MODERN)
+  overrides_scene_music Boolean   @default(true)
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+
+  project_moment ProjectFilmSceneMoment @relation(fields: [project_moment_id], references: [id], onDelete: Cascade)
+
+  @@map("project_moment_music")
 }
 
 // ─── Shot Previews (AI-generated shot visualisations) ───
@@ -3349,6 +3480,7 @@ model SceneAudioSource {
   duration_seconds     Int?            // How much to use
   order_index          Int             @default(0) // Layering order
   notes                String?         // Editor notes ("use emotional part of vows")
+  link_state           MomentLinkState @default(UNLINKED)
   created_at           DateTime        @default(now())
   updated_at           DateTime        @updatedAt
 
@@ -3382,6 +3514,22 @@ enum AudioTrackType {
   SPEECH
   AMBIENT
   MUSIC
+}
+
+enum CoverageMode {
+  INHERIT
+  CUSTOM
+}
+
+enum MomentLinkState {
+  LINKED
+  UNLINKED
+  NEEDS_REVIEW
+}
+
+enum CoverageOrigin {
+  SAVED
+  INHERITED
 }
 
 enum TrackType {
@@ -3597,6 +3745,8 @@ model service_packages {
   inquiry_source_refs   inquiries[]             @relation("InquirySourcePackage")
   projects_from_package projects[]              @relation("ProjectSourcePackage")
   workflow_template_id Int? // Default workflow template for projects using this package
+  /// Default payment terms for inquiries that select this package. The inquiry keeps its own copy.
+  payment_schedule_template_id Int?
 
   package_films               PackageFilm[]
   package_deliverables        PackageDeliverable[]
@@ -3612,12 +3762,14 @@ model service_packages {
   package_set_slots            package_set_slots[]
   project_tasks               project_tasks[]
   workflow_template           workflow_templates?       @relation(fields: [workflow_template_id], references: [id], onDelete: SetNull)
+  payment_schedule            payment_schedule_templates? @relation("PackagePaymentSchedule", fields: [payment_schedule_template_id], references: [id], onDelete: SetNull)
 
   @@index([brand_id])
   @@index([brand_id, offer_order])
   @@index([event_category])
   @@index([created_from_package_template_id])
   @@index([workflow_template_id])
+  @@index([payment_schedule_template_id])
   @@index([source_day_blueprint_id])
   @@index([source_day_blueprint_version_id])
   @@map("service_packages")
@@ -3964,6 +4116,7 @@ model PackageEventDay {
   package    service_packages  @relation(fields: [package_id], references: [id], onDelete: Cascade)
   event_day  EventDay  @relation(fields: [event_day_template_id], references: [id], onDelete: Cascade)
   activities PackageActivity[]
+  sections   PackageScheduleSection[]
   crew_slots PackageCrewSlot[]
 
   @@unique([package_id, event_day_template_id])
@@ -3975,6 +4128,28 @@ model PackageEventDay {
 // ─── Activities (real-world schedule blocks within an event day) ──────
 // Activities represent what actually happens during a day: Bridal Prep, Ceremony,
 // Reception, Portraits, etc. Film scenes and crew slots are assigned TO activities.
+// A section is an optional heading on the day. It does not own coverage, crew,
+// moments, or film scenes. Deleting a section leaves its activities in place.
+
+model PackageScheduleSection {
+  id                                Int      @id @default(autoincrement())
+  package_event_day_id              Int
+  source_day_blueprint_section_id   Int?
+  name                              String
+  color                             String?
+  order_index                       Int      @default(0)
+  created_at                        DateTime @default(now())
+  updated_at                        DateTime @updatedAt
+
+  package_event_day                 PackageEventDay       @relation(fields: [package_event_day_id], references: [id], onDelete: Cascade)
+  source_day_blueprint_section      DayBlueprintSection?  @relation(fields: [source_day_blueprint_section_id], references: [id], onDelete: SetNull)
+  activities                        PackageActivity[]
+  project_sections                  ProjectScheduleSection[]
+
+  @@index([package_event_day_id])
+  @@index([source_day_blueprint_section_id])
+  @@map("package_schedule_sections")
+}
 
 // Package-level activities (template schedule blocks)
 model PackageActivity {
@@ -3994,11 +4169,15 @@ model PackageActivity {
   end_time             String? // "HH:MM" format, e.g. "15:30"
   duration_minutes     Int? // Estimated duration (alternative to end_time)
   order_index          Int      @default(0)
+  section_id           Int?
+  // Slot keys already used by equipment notes, such as camera-1 and audio-2.
+  coverage_slots       String[] @default([])
   created_at           DateTime @default(now())
   updated_at           DateTime @updatedAt
 
   package              service_packages             @relation(fields: [package_id], references: [id], onDelete: Cascade)
   package_event_day    PackageEventDay              @relation(fields: [package_event_day_id], references: [id], onDelete: Cascade)
+  section              PackageScheduleSection?      @relation(fields: [section_id], references: [id], onDelete: SetNull)
   source_day_blueprint_activity DayBlueprintActivity? @relation("PackageActivitySourceDayBlueprintActivity", fields: [source_day_blueprint_activity_id], references: [id], onDelete: SetNull)
   scene_schedules      PackageFilmSceneSchedule[]
   locations            PackageEventDayLocation[]
@@ -4014,6 +4193,7 @@ model PackageActivity {
 
   @@index([package_id])
   @@index([package_event_day_id])
+  @@index([section_id])
   @@index([source_day_blueprint_activity_id])
   @@map("package_activities")
 }
@@ -4033,6 +4213,9 @@ model PackageActivityMoment {
   duration_seconds    Int      @default(60) // Default estimated duration in seconds
   is_required         Boolean  @default(true) // Whether this moment must appear in linked scenes
   notes               String?
+  coverage_mode       CoverageMode @default(INHERIT)
+  custom_coverage_slots String[]   @default([])
+  removed_at          DateTime?
   created_at          DateTime @default(now())
   updated_at          DateTime @updatedAt
 
@@ -4247,6 +4430,7 @@ model ProjectEventDay {
   event_day_template EventDay?          @relation(fields: [event_day_template_id], references: [id], onDelete: SetNull)
   scene_schedules    ProjectFilmSceneSchedule[]
   activities         ProjectActivity[]
+  sections           ProjectScheduleSection[]
   day_crew_slots    ProjectCrewSlot[]
   subjects           ProjectDaySubject[]
   location_slots     ProjectLocationSlot[]
@@ -4256,6 +4440,26 @@ model ProjectEventDay {
   @@index([inquiry_id])
   @@index([event_day_template_id])
   @@map("project_event_days")
+}
+
+// Optional heading on a booked or inquiry day. Removing it keeps the activities.
+model ProjectScheduleSection {
+  id                      Int      @id @default(autoincrement())
+  project_event_day_id    Int
+  source_package_section_id Int?
+  name                    String
+  color                   String?
+  order_index             Int      @default(0)
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+
+  project_event_day       ProjectEventDay         @relation(fields: [project_event_day_id], references: [id], onDelete: Cascade)
+  source_package_section  PackageScheduleSection? @relation(fields: [source_package_section_id], references: [id], onDelete: SetNull)
+  activities              ProjectActivity[]
+
+  @@index([project_event_day_id])
+  @@index([source_package_section_id])
+  @@map("project_schedule_sections")
 }
 
 // Project-level activities (actual scheduled activities with real times)
@@ -4275,14 +4479,17 @@ model ProjectActivity {
   end_time             String? // Actual "HH:MM"
   duration_minutes     Int?
   order_index          Int      @default(0)
+  section_id           Int?
   notes                String?
   is_locked            Boolean  @default(false)
+  coverage_slots       String[] @default([])
   created_at           DateTime @default(now())
   updated_at           DateTime @updatedAt
 
   project           projects?                  @relation(fields: [project_id], references: [id], onDelete: Cascade)
   inquiry           inquiries?                 @relation(fields: [inquiry_id], references: [id], onDelete: Cascade)
   project_event_day ProjectEventDay            @relation(fields: [project_event_day_id], references: [id], onDelete: Cascade)
+  section           ProjectScheduleSection?    @relation(fields: [section_id], references: [id], onDelete: SetNull)
   package_activity  PackageActivity?           @relation(fields: [package_activity_id], references: [id], onDelete: SetNull)
   scene_schedules   ProjectFilmSceneSchedule[]
   moments           ProjectActivityMoment[]
@@ -4290,9 +4497,11 @@ model ProjectActivity {
   subject_assignments   ProjectDaySubjectActivity[]
   location_assignments  ProjectLocationActivityAssignment[]
   space_assignments     ProjectSpaceActivityAssignment[]
+  scene_audio_sources   ProjectSceneAudioSource[]
 
   @@index([inquiry_id])
   @@index([project_event_day_id])
+  @@index([section_id])
   @@index([package_activity_id])
   @@map("project_activities")
 }
@@ -4477,6 +4686,7 @@ model ProjectFilmScene {
   template            SceneTemplate?               @relation(fields: [scene_template_id], references: [id])
   moments             ProjectFilmSceneMoment[]
   beats               ProjectFilmSceneBeat[]
+  scene_music         ProjectSceneMusic?
   subjects            ProjectFilmSceneSubject[]
   location_assignment ProjectFilmSceneLocation?
   recording_setup     ProjectSceneRecordingSetup?
@@ -4484,6 +4694,8 @@ model ProjectFilmScene {
   scene_spaces         ProjectFilmSceneSpace[]
   camera_positions     ProjectSceneCameraPosition[]
   subject_positions    ProjectSceneSubjectPosition[]
+  audio_sources        ProjectSceneAudioSource[]
+  sourced_audio        ProjectSceneAudioSource[] @relation("ProjectAudioSourceScene")
 
   @@index([project_id])
   @@index([inquiry_id])
@@ -4493,6 +4705,36 @@ model ProjectFilmScene {
   @@map("project_film_scenes")
 }
 
+// Booked copy of a montage scene's audio source. Existing bookings are not backfilled.
+model ProjectSceneAudioSource {
+  id                         Int             @id @default(autoincrement())
+  project_scene_id           Int
+  source_audio_source_id     Int?
+  source_type                AudioSourceType
+  project_activity_id        Int?
+  project_activity_moment_id Int?
+  project_source_scene_id    Int?
+  track_type                 AudioTrackType  @default(SPEECH)
+  start_offset_seconds       Int?
+  duration_seconds           Int?
+  order_index                Int             @default(0)
+  notes                      String?
+  link_state                 MomentLinkState @default(UNLINKED)
+  created_at                 DateTime        @default(now())
+  updated_at                 DateTime        @updatedAt
+
+  project_scene           ProjectFilmScene       @relation(fields: [project_scene_id], references: [id], onDelete: Cascade)
+  project_activity        ProjectActivity?       @relation(fields: [project_activity_id], references: [id], onDelete: Restrict)
+  project_activity_moment ProjectActivityMoment? @relation(fields: [project_activity_moment_id], references: [id], onDelete: Restrict)
+  project_source_scene    ProjectFilmScene?      @relation("ProjectAudioSourceScene", fields: [project_source_scene_id], references: [id], onDelete: Restrict)
+
+  @@index([project_scene_id])
+  @@index([project_activity_id])
+  @@index([project_activity_moment_id])
+  @@index([project_source_scene_id])
+  @@map("project_scene_audio_sources")
+}
+
 // Instance of SceneMoment — project-owned copy
 model ProjectFilmSceneMoment {
   id                Int      @id @default(autoincrement())
@@ -4500,6 +4742,8 @@ model ProjectFilmSceneMoment {
   inquiry_id        Int?
   project_scene_id  Int
   source_moment_id  Int?     // Traceability FK → SceneMoment
+  project_activity_moment_id Int?
+  link_state        MomentLinkState @default(UNLINKED)
   name              String
   description       String? // Template description — supports {{variable}} placeholders
   order_index       Int
@@ -4511,13 +4755,16 @@ model ProjectFilmSceneMoment {
   inquiry        inquiries?           @relation(fields: [inquiry_id], references: [id], onDelete: Cascade)
   project_scene  ProjectFilmScene     @relation(fields: [project_scene_id], references: [id], onDelete: Cascade)
   source_moment  SceneMoment?         @relation(fields: [source_moment_id], references: [id], onDelete: SetNull)
+  project_activity_moment ProjectActivityMoment? @relation(fields: [project_activity_moment_id], references: [id], onDelete: Restrict)
   recording_setup ProjectMomentRecordingSetup?
+  moment_music    ProjectMomentMusic?
   subjects        ProjectFilmSceneMomentSubject[]
 
   @@index([project_id])
   @@index([inquiry_id])
   @@index([project_scene_id])
   @@index([source_moment_id])
+  @@index([project_activity_moment_id])
   @@map("project_film_scene_moments")
 }
 
@@ -4528,10 +4775,13 @@ model ProjectFilmSceneBeat {
   inquiry_id       Int?
   project_scene_id Int
   source_beat_id   Int?     // Traceability FK → SceneBeat
+  project_activity_moment_id Int?
+  link_state       MomentLinkState @default(UNLINKED)
   name             String
   order_index      Int
   shot_count       Int?
   duration_seconds Int      @default(10)
+  notes            String?  // Editing notes for this booked film's beat. Not the scheduled moment.
   captured         Boolean  @default(false)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
@@ -4540,12 +4790,14 @@ model ProjectFilmSceneBeat {
   inquiry       inquiries?       @relation(fields: [inquiry_id], references: [id], onDelete: Cascade)
   project_scene ProjectFilmScene @relation(fields: [project_scene_id], references: [id], onDelete: Cascade)
   source_beat   SceneBeat?       @relation(fields: [source_beat_id], references: [id], onDelete: SetNull)
+  project_activity_moment ProjectActivityMoment? @relation(fields: [project_activity_moment_id], references: [id], onDelete: Restrict)
   recording_setup ProjectBeatRecordingSetup?
 
   @@index([project_id])
   @@index([inquiry_id])
   @@index([project_scene_id])
   @@index([source_beat_id])
+  @@index([project_activity_moment_id])
   @@map("project_film_scene_beats")
 }
 
@@ -4757,6 +5009,7 @@ model ProjectMomentRecordingSetup {
   audio_track_ids  Int[]
   graphics_enabled Boolean  @default(false)
   graphics_title   String?
+  coverage_origin  CoverageOrigin @default(SAVED)
   created_at       DateTime @default(now())
   updated_at       DateTime @updatedAt
 
@@ -4819,12 +5072,18 @@ model ProjectActivityMoment {
   duration_seconds      Int      @default(60)
   is_required           Boolean  @default(true)
   notes                 String?
+  coverage_mode         CoverageMode @default(INHERIT)
+  custom_coverage_slots String[]     @default([])
+  removed_at            DateTime?
   created_at            DateTime @default(now())
   updated_at            DateTime @updatedAt
 
   project          projects?        @relation(fields: [project_id], references: [id], onDelete: Cascade)
   inquiry          inquiries?       @relation(fields: [inquiry_id], references: [id], onDelete: Cascade)
   project_activity ProjectActivity  @relation(fields: [project_activity_id], references: [id], onDelete: Cascade)
+  film_usages      ProjectFilmSceneMoment[]
+  beat_usages      ProjectFilmSceneBeat[]
+  audio_usages     ProjectSceneAudioSource[]
 
   @@index([project_id])
   @@index([inquiry_id])
@@ -5366,6 +5625,7 @@ model payment_schedule_templates {
   rules     payment_schedule_rules[]
   contract_templates contract_templates[] @relation("contract_payment_schedule")
   inquiries  inquiries[]                  @relation("InquiryPreferredPaymentSchedule")
+  packages   service_packages[]           @relation("PackagePaymentSchedule")
 
   @@unique([brand_id, name])
   @@index([brand_id])
@@ -5832,12 +6092,32 @@ model DayBlueprintDay {
   updated_at                 DateTime @updatedAt
 
   version                    DayBlueprintVersion @relation(fields: [day_blueprint_version_id], references: [id], onDelete: Cascade)
+  sections                   DayBlueprintSection[]
   activities                 DayBlueprintActivity[]
 
   @@unique([day_blueprint_version_id, order_index])
   @@index([day_blueprint_version_id])
   @@index([source_event_day_id])
   @@map("day_blueprint_days")
+}
+
+// Optional heading inside a blueprint day. Activities keep coverage and moments.
+model DayBlueprintSection {
+  id                       Int      @id @default(autoincrement())
+  day_blueprint_day_id     Int
+  name                     String
+  color                    String?
+  order_index              Int      @default(0)
+  created_at               DateTime @default(now())
+  updated_at               DateTime @updatedAt
+
+  day                      DayBlueprintDay          @relation(fields: [day_blueprint_day_id], references: [id], onDelete: Cascade)
+  activities               DayBlueprintActivity[]
+  package_sections         PackageScheduleSection[]
+
+  @@unique([day_blueprint_day_id, order_index])
+  @@index([day_blueprint_day_id])
+  @@map("day_blueprint_sections")
 }
 
 // ─── DayBlueprintActivity ────────────────────────────────────────────
@@ -5859,6 +6139,7 @@ model DayBlueprintActivity {
   // should carve this activity into. When null, product default density rules apply.
   target_moment_count            Int?
   order_index                    Int                             @default(0)
+  section_id                     Int?
   criticality                    DayBlueprintActivityCriticality @default(REQUIRED)
   // Flags controlling what Day Designer AI may change on this row.
   // Shape: { name: bool, order: bool, duration: bool }.
@@ -5868,12 +6149,14 @@ model DayBlueprintActivity {
   updated_at                     DateTime                        @updatedAt
 
   day                            DayBlueprintDay                 @relation(fields: [day_blueprint_day_id], references: [id], onDelete: Cascade)
+  section                        DayBlueprintSection?            @relation(fields: [section_id], references: [id], onDelete: SetNull)
   moments                        DayBlueprintMoment[]
   activity_locations             DayBlueprintActivityLocation[]
   source_package_activities      PackageActivity[]               @relation("PackageActivitySourceDayBlueprintActivity")
 
   @@unique([day_blueprint_day_id, order_index])
   @@index([day_blueprint_day_id])
+  @@index([section_id])
   @@index([source_event_day_activity_id])
   @@map("day_blueprint_activities")
 }

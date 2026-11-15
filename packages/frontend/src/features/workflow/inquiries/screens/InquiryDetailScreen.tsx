@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { useBrand } from '@/features/platform/brand';
 import {
     Box,
@@ -19,7 +20,8 @@ import { inquiriesApi } from '@/features/workflow/inquiries';
 import { taskLibraryApi } from '@/features/catalog/task-library';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
 import { calendarApi, type BackendUserAccount } from '@/features/workflow/calendar/api';
-import { computeTaxBreakdown } from '@/shared/utils/pricing';
+import { DEFAULT_CURRENCY } from '@projectflo/shared';
+import { discoveryQuestionnaireKeys } from '@/features/workflow/inquiry-wizard/constants/query-keys';
 
 import {
     getConversionScore,
@@ -35,13 +37,24 @@ import {
     CommandCenterHeader,
 } from '../components';
 import {
-    InquiryTab,
     DiscoveryTab,
-    ProposalTab,
-    ScheduleTab,
-    navigateToSection,
 } from '../components/tabs';
-import type { InquiryTabId } from '../components/tabs';
+import OverviewWorkspace from '../components/tabs/OverviewWorkspace';
+import CommercialWorkspace from '../components/tabs/CommercialWorkspace';
+import EventPlanWorkspace from '../components/tabs/EventPlanWorkspace';
+import ContentWorkspace from '../components/tabs/ContentWorkspace';
+import type { CommercialStep, InquiryTabId } from '../components/tabs';
+import {
+    parseCommercialStep,
+    parseInquiryTab,
+    workspaceForSection,
+    readBookingStage,
+    readCommercialHeadline,
+    readInquiryGaps,
+    readInquiryNextAction,
+    readWorkingQuote,
+} from '../lib/inquiry-workspace';
+import { readDiscoveryQuestionnaireDisplay } from '@/features/workflow/inquiry-wizard/selectors/discovery-questionnaire-record';
 
 
 /* ================================================================== */
@@ -49,6 +62,8 @@ import type { InquiryTabId } from '../components/tabs';
 /* ================================================================== */
 export default function InquiryDetailScreen() {
     const params = useParams();
+    const router = useRouter();
+    const pathname = usePathname();
     const inquiryId = parseInt(params.id as string);
     const { currentBrand } = useBrand();
 
@@ -59,7 +74,8 @@ export default function InquiryDetailScreen() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
-    const [activeTab, setActiveTab] = useState<InquiryTabId>('inquiry');
+    const [activeTab, setActiveTab] = useState<InquiryTabId>('overview');
+    const [commercialStep, setCommercialStep] = useState<CommercialStep>('package');
 
     const [pipelineTasks, setPipelineTasks] = useState<PipelineTask[]>([]);
     const [inquiryTasksData, setInquiryTasksData] = useState<InquiryTask[]>([]);
@@ -85,8 +101,8 @@ export default function InquiryDetailScreen() {
             setInquiry(data);
 
             try {
-                const submissions = await inquiryWizardSubmissionsApi.getByInquiryId(inquiryId, 'INTAKE');
-                setInquiryWizardSubmission(submissions[0] || null);
+                const submission = await inquiryWizardSubmissionsApi.getSingleByInquiryId(inquiryId, 'INTAKE');
+                setInquiryWizardSubmission(submission || null);
             } catch {
                 setInquiryWizardSubmission(null);
             }
@@ -156,17 +172,60 @@ export default function InquiryDetailScreen() {
         await Promise.all([loadInquiry(false), loadPipelineTasks()]);
     };
 
+    const openWorkspace = (tab: InquiryTabId, step?: CommercialStep) => {
+        setActiveTab(tab);
+        const nextStep = step ?? commercialStep;
+        if (step) setCommercialStep(step);
+        const search = new URLSearchParams(window.location.search);
+        search.set('tab', tab);
+        if (tab === 'booking') search.set('step', nextStep);
+        else search.delete('step');
+        const hash = window.location.hash;
+        const nextUrl = `${pathname}?${search.toString()}${hash}`;
+        const currentUrl = `${pathname}?${new URLSearchParams(window.location.search).toString()}${window.location.hash}`;
+        if (nextUrl !== currentUrl) router.push(nextUrl, { scroll: false });
+    };
+
     useEffect(() => {
-        const handleHashNavigation = () => {
+        const syncFromUrl = () => {
+            const search = new URLSearchParams(window.location.search);
+            const rawTab = search.get('tab');
+            setActiveTab(parseInquiryTab(rawTab));
+            setCommercialStep(rawTab === 'proposal' && !search.get('step')
+                ? 'proposal'
+                : parseCommercialStep(search.get('step')));
             const hash = window.location.hash?.replace(/^#/, '');
             if (!hash) return;
-            navigateToSection(hash, setActiveTab);
+            const target = workspaceForSection(hash);
+            if (target) {
+                setActiveTab(target.tab);
+                if (target.step) setCommercialStep(target.step);
+            }
+            requestAnimationFrame(() => {
+                document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
         };
 
-        handleHashNavigation();
-        window.addEventListener('hashchange', handleHashNavigation);
-        return () => window.removeEventListener('hashchange', handleHashNavigation);
+        syncFromUrl();
+        window.addEventListener('popstate', syncFromUrl);
+        window.addEventListener('hashchange', syncFromUrl);
+        return () => {
+            window.removeEventListener('popstate', syncFromUrl);
+            window.removeEventListener('hashchange', syncFromUrl);
+        };
     }, []);
+
+    const brandKey = currentBrand?.id ? String(currentBrand.id) : '';
+    const discoveryQuery = useQuery({
+        queryKey: discoveryQuestionnaireKeys.submission(brandKey, inquiryId),
+        queryFn: () => inquiryWizardSubmissionsApi.getSingleByInquiryId(inquiryId, 'DISCOVERY_CALL'),
+        enabled: Boolean(brandKey && inquiryId),
+    });
+    const columnQuery = useQuery({
+        queryKey: ['workflow', 'inquiries', inquiryId, 'column'],
+        queryFn: () => inquiriesApi.getColumn(inquiryId),
+        enabled: Number.isFinite(inquiryId),
+    });
 
     /* ---- loading / error guards ---- */
     if (loading) {
@@ -193,15 +252,78 @@ export default function InquiryDetailScreen() {
 
     const conversionData = getConversionScore(inquiry);
     const daysInPipeline = getDaysInPipeline(inquiry);
-    const primaryEst = inquiry.estimates?.find(e => e.is_primary) ?? inquiry.estimates?.[0];
-    const dealValue = primaryEst ? computeTaxBreakdown(Number(primaryEst.total_amount ?? 0), Number(currentBrand?.default_tax_rate ?? 0)).total : 0;
+    const fallbackCurrency = currentBrand?.currency ?? DEFAULT_CURRENCY;
+    const headline = readCommercialHeadline({
+        quotes: inquiry.quotes,
+        estimates: inquiry.estimates,
+        packageSelected: Boolean(inquiry.selected_package_id),
+        packageCurrency: inquiry.selected_package?.currency,
+        fallbackCurrency,
+    });
+    const workingQuote = readWorkingQuote(inquiry.quotes);
+    const proposalSent = (inquiry.proposals ?? []).some((proposal) => proposal.status === 'Sent' || proposal.status === 'Accepted');
+    const proposalAccepted = (inquiry.proposals ?? []).some((proposal) => proposal.status === 'Accepted');
+    const contractSigned = (inquiry.contracts ?? []).some((contract) => contract.status === 'Signed');
+    const stage = readBookingStage({
+        projectId: inquiry.project_id,
+        status: inquiry.status,
+        packageSelected: Boolean(inquiry.selected_package_id),
+        hasEstimate: (inquiry.estimates?.length ?? 0) > 0,
+        hasWorkingQuote: Boolean(workingQuote),
+        proposalSent,
+        proposalAccepted,
+        contractSigned,
+    });
+    const dateIsExact = inquiry.date_state === 'Exact' && Boolean(inquiry.event_date);
+    const discoveryRecord = discoveryQuery.data && typeof discoveryQuery.data === 'object' && 'id' in discoveryQuery.data
+        ? discoveryQuery.data
+        : null;
+    const discoveryComplete = readDiscoveryQuestionnaireDisplay(Boolean(discoveryRecord), discoveryRecord?.status) === 'completed';
+    const venueNeedsAttention = [columnQuery.data?.ceremony, columnQuery.data?.reception].some((place) =>
+        place?.kind === 'choice' || place?.identity === 'needs_review' || place?.identity === 'discrepancy',
+    );
+    const nextAction = readInquiryNextAction({
+        projectId: inquiry.project_id,
+        dateIsExact,
+        venueNeedsAttention,
+        discoveryComplete,
+        packageSelected: Boolean(inquiry.selected_package_id),
+        hasEstimate: (inquiry.estimates?.length ?? 0) > 0,
+        hasWorkingQuote: Boolean(workingQuote),
+        proposalSent,
+        proposalAccepted,
+        contractSigned,
+    });
+    const ceremony = columnQuery.data?.ceremony;
+    const reception = columnQuery.data?.reception;
+    const dateState = inquiry.date_state === 'Exact'
+        ? 'exact'
+        : inquiry.date_state === 'Unknown'
+            ? 'unknown'
+            : inquiry.date_state === 'Approximate'
+                ? 'approximate'
+                : 'missing';
+    const gaps = readInquiryGaps({
+        hasCustomer: Boolean(inquiry.contact?.first_name),
+        dateState,
+        ceremonyKnown: Boolean(ceremony?.customerText || ceremony?.name || (ceremony && ceremony.kind !== 'unknown')),
+        receptionKnown: columnQuery.data?.receptionState === 'same'
+            || columnQuery.data?.receptionState === 'unsure'
+            || Boolean(reception?.customerText || reception?.name),
+        discoveryComplete,
+        packageSelected: Boolean(inquiry.selected_package_id),
+        hasWorkingQuote: Boolean(workingQuote),
+        proposalAccepted,
+        contractSigned,
+        projectId: inquiry.project_id,
+    }).filter((gap) => gap.label !== nextAction.title);
 
     /* ---- helpers for phase lookup ---- */
     const phaseColor = (id: string) => WORKFLOW_PHASES.find((p) => p.id === id)?.color;
 
     /* ---- render ---- */
     return (
-        <Box sx={{ minHeight: '100vh', p: 3 }}>
+        <Box sx={{ minHeight: '100vh', p: 3, pb: 8 }}>
             {/* --- COMMAND CENTER HEADER --- */}
             <CommandCenterHeader
                 inquiry={inquiry}
@@ -209,7 +331,8 @@ export default function InquiryDetailScreen() {
                 inquiryWizardSubmission={inquiryWizardSubmission}
                 conversionData={conversionData}
                 daysInPipeline={daysInPipeline}
-                dealValue={dealValue}
+                headline={headline}
+                stage={stage}
                 onRefresh={handleRefresh}
                 onSnackbar={(msg) => setSnackbar({ open: true, message: msg, severity: 'success' })}
             />
@@ -218,7 +341,7 @@ export default function InquiryDetailScreen() {
             <Box sx={{ mb: 3 }}>
                 <Tabs
                     value={activeTab}
-                    onChange={(_, newValue) => setActiveTab(newValue)}
+                    onChange={(_, newValue: InquiryTabId) => openWorkspace(newValue)}
                     sx={{
                         borderBottom: '1px solid rgba(148, 163, 184, 0.12)',
                         '& .MuiTab-root': {
@@ -237,25 +360,30 @@ export default function InquiryDetailScreen() {
                         },
                     }}
                 >
-                    <Tab label="Inquiry" value="inquiry" />
+                    <Tab label="Inquiry Dashboard" value="overview" />
                     <Tab label="Discovery" value="discovery" />
-                    <Tab label="Proposal" value="proposal" />
-                    {inquiry.selected_package_id && <Tab label="Schedule" value="schedule" />}
+                    <Tab label="Event Plan" value="event-plan" />
+                    <Tab label="Content" value="content" />
+                    <Tab label="Booking" value="booking" />
                 </Tabs>
             </Box>
 
-            {activeTab === 'inquiry' && (
-                <InquiryTab
+            {activeTab === 'overview' && (
+                <OverviewWorkspace
                     inquiry={inquiry}
-                    inquiryId={inquiry.id}
                     onRefresh={handleRefresh}
                     inquiryTasks={inquiryTasksData}
                     submission={inquiryWizardSubmission}
                     currentPhase={currentPhase}
                     phaseColor={phaseColor}
                     onTasksChanged={loadPipelineTasks}
-                    onScheduleClick={() => setActiveTab('schedule')}
-                    packageId={inquiry.selected_package_id ?? null}
+                    onScheduleClick={() => openWorkspace('event-plan')}
+                    nextAction={nextAction}
+                    headline={headline}
+                    stage={stage}
+                    dateIsExact={dateIsExact}
+                    gaps={gaps}
+                    onOpen={openWorkspace}
                 />
             )}
 
@@ -264,23 +392,43 @@ export default function InquiryDetailScreen() {
                     inquiry={inquiry}
                     onRefresh={handleRefresh}
                     currentPhase={currentPhase}
+                    intakeSubmission={inquiryWizardSubmission}
                 />
             )}
 
-            {activeTab === 'proposal' && (
-                <ProposalTab
+            {activeTab === 'event-plan' && (
+                <EventPlanWorkspace
+                    inquiry={inquiry}
+                    onRefresh={handleRefresh}
+                    inquiryTasks={inquiryTasksData}
+                    submission={inquiryWizardSubmission}
+                    currentPhase={currentPhase}
+                    phaseColor={phaseColor}
+                    onTasksChanged={loadPipelineTasks}
+                    onScheduleClick={() => openWorkspace('event-plan')}
+                    dateIsExact={dateIsExact}
+                    dateLabel={inquiry.date_state === 'Approximate' ? 'approximate' : 'unknown'}
+                    packageId={inquiry.selected_package_id ?? null}
+                />
+            )}
+
+            {activeTab === 'content' && (
+                <ContentWorkspace inquiry={inquiry} onRefresh={handleRefresh} />
+            )}
+
+            {activeTab === 'booking' && (
+                <CommercialWorkspace
                     inquiry={inquiry}
                     onRefresh={handleRefresh}
                     currentPhase={currentPhase}
                     phaseColor={phaseColor}
-                />
-            )}
-
-            {activeTab === 'schedule' && inquiry.selected_package_id && (
-                <ScheduleTab
-                    inquiryId={inquiry.id}
-                    projectId={inquiry.project_id}
-                    sourcePackageId={inquiry.selected_package_id}
+                    submission={inquiryWizardSubmission}
+                    step={commercialStep}
+                    headline={headline}
+                    stage={stage}
+                    nextAction={nextAction}
+                    onStep={(step) => openWorkspace('booking', step)}
+                    onOpenEventPlan={() => openWorkspace('event-plan')}
                 />
             )}
 

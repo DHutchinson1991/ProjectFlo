@@ -36,8 +36,15 @@ export interface UpdateDayInput {
   order_index?: number;
 }
 
+export interface CreateSectionInput {
+  name: string;
+  color?: string;
+  order_index?: number;
+}
+
 export interface CreateActivityInput {
   name: string;
+  section_id?: number | null;
   description?: string;
   icon?: string;
   color?: string;
@@ -162,6 +169,15 @@ export const createDayBlueprintsAuthoringApi = (client: ApiClient) => ({
       client.patch(`/api/day-blueprints/days/${dayId}`, data),
     delete: (dayId: number): Promise<void> =>
       client.delete(`/api/day-blueprints/days/${dayId}`),
+  },
+
+  sections: {
+    create: (dayId: number, data: CreateSectionInput): Promise<{ id: number; name: string; order_index: number }> =>
+      client.post(`/api/day-blueprints/days/${dayId}/sections`, data),
+    update: (sectionId: number, data: Partial<CreateSectionInput>): Promise<{ id: number }> =>
+      client.patch(`/api/day-blueprints/sections/${sectionId}`, data),
+    delete: (sectionId: number): Promise<{ id: number; activitiesRetained: number }> =>
+      client.delete(`/api/day-blueprints/sections/${sectionId}`),
   },
 
   activities: {

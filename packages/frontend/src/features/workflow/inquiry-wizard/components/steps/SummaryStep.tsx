@@ -7,10 +7,14 @@ import { Edit as EditIcon } from "@mui/icons-material";
 import { C, glassSx } from '../../constants/wizard-config';
 import { NACtx, ScreenId } from '../../types';
 import { formatNiceDate } from '../../selectors/wizard-navigation';
+import { ceremonySummary, receptionSummary } from '../../selectors/location-answers';
+import { customerGuestLabel } from '../../selectors/guest-answers';
 import { Q } from '../QuestionWrapper';
 import type { ServicePackage } from '@/features/catalog/packages/types/service-package.types';
 import type { EventType, EventTypeDay, EventDayActivity } from '@/features/catalog/package-templates/types';
 import { formatCurrency } from '@projectflo/shared';
+import { recommendPackages } from '../../selectors/package-recommendation';
+import { offerPrice } from '../../selectors/package-offer';
 import {
     readBlueprintName,
     readBlueprintVersionId,
@@ -26,7 +30,7 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
     const {
         responses, eventConfig, eventType, filteredPackages, currency,
         linkedInquiryId, createInquiry, setCreateInquiry, goTo,
-        priceEstimate, priceLoading,
+        priceEstimate, priceLoading, paymentSchedules,
     } = ctx;
 
     const selectedPkg = filteredPackages.find((p) => String(p.id) === responses.selected_package);
@@ -97,11 +101,29 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
         ).join(", ");
     };
 
-    const pkgPrice = (): number => {
-        if (!selectedPkg) return 0;
-        const epkg = selectedPkg as EnrichedPackage;
-        return Number(epkg._totalCost ?? 0);
+    const pkgPrice = (): number | null => {
+        if (!selectedPkg) return null;
+        return offerPrice((selectedPkg as EnrichedPackage)._totalCost);
     };
+    const partnerName = [responses.partner_first_name, responses.partner_last_name].filter(Boolean).join(" ");
+    const coupleName = [
+        [responses.bride_first_name, responses.bride_last_name].filter(Boolean).join(" "),
+        [responses.groom_first_name, responses.groom_last_name].filter(Boolean).join(" "),
+        [responses.bride2_first_name, responses.bride2_last_name].filter(Boolean).join(" "),
+        [responses.groom2_first_name, responses.groom2_last_name].filter(Boolean).join(" "),
+    ].filter(Boolean).join(" and ");
+    const recommendation = responses.package_path === "pick"
+        ? recommendPackages({
+            packages: filteredPackages.map((pkg) => ({
+                id: pkg.id,
+                name: pkg.name,
+                price: offerPrice((pkg as EnrichedPackage)._totalCost),
+            })),
+            budgetLabel: typeof responses.budget_range === "string" ? responses.budget_range : null,
+            formatPrice: (amount) => formatCurrency(amount, currency),
+        })
+        : null;
+    const paymentName = paymentSchedules?.find((plan) => plan.id === Number(responses.payment_schedule_template_id))?.name;
 
     return (
         <Q title="Review your answers" subtitle="Make sure everything looks right before you submit">
@@ -109,16 +131,26 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
                 {/* Event */}
                 <Section icon="🎉" label="Your Event" editTo="event_type">
                     <Val label="Event" value={responses.event_type} />
-                    <Val label="Date" value={responses.wedding_date_approx ? `${responses.wedding_date_approx} (approx)` : formatNiceDate(responses.wedding_date)} />
-                    <Val label="Guests" value={responses.guest_count} />
-                    {eventConfig.showPartner && <Val label="Partner" value={responses.partner_name} />}
+                    <Val label="Date" value={
+                        responses.date_state === "unknown"
+                            ? "Not decided yet"
+                            : responses.wedding_date_approx
+                                ? `${responses.wedding_date_approx} (approx)`
+                                : formatNiceDate(responses.wedding_date)
+                    } />
+                    <Val label="Guests" value={customerGuestLabel(responses)} />
+                    {eventConfig.showPartner && <Val label="Partner" value={partnerName} />}
+                    {responses.getting_married === "no" && <Val label="Couple" value={coupleName} />}
                     {eventType === "birthday" && responses.is_birthday_person === "no" && (
                         <>
                             <Val label="Birthday person" value={responses.birthday_person_name} />
                             <Val label="Relation" value={responses.birthday_relation} />
                         </>
                     )}
-                    <Val label="Venue" value={responses.venue_details} />
+                    <Val label="Venue" value={ceremonySummary(responses) || responses.venue_details} />
+                    {String(eventType || "").toLowerCase() === "wedding" && (
+                        <Val label="Reception" value={receptionSummary(responses)} />
+                    )}
                 </Section>
 
                 {/* Package or Custom */}
@@ -127,9 +159,16 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
                         <Val label="Budget" value={responses.budget_range} />
                         <Val label="Package" value={
                             selectedPkg
-                                ? `${selectedPkg.name} \u2014 ${formatCurrency(pkgPrice(), currency)}`
-                                : responses.selected_package === "none" ? "Decide later" : undefined
+                                ? `${selectedPkg.name}${pkgPrice() != null ? ` \u2014 ${formatCurrency(pkgPrice() as number, currency)}` : " \u2014 price not declared"}`
+                                : responses.selected_package === "none" ? "Decide later" : "No package selected"
                         } />
+                        {recommendation && <Val label="Comparison" value={recommendation.explanation} />}
+                        <Val label="Payment preference" value={paymentName} />
+                    </Section>
+                ) : responses.package_path === "assist" ? (
+                    <Section icon="✏️" label="Design it with us" editTo="bespoke_brief">
+                        <Val label="Brief" value={responses.bespoke_brief} />
+                        <Val label="Payment preference" value={paymentName} />
                     </Section>
                 ) : (
                     <Section icon="🎨" label="Your Custom Package" editTo="builder">
@@ -141,6 +180,7 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
                         <Val label="Films" value={getFilmsLabel()} />
                         <Val label="Videographers" value={responses.operator_count ? String(responses.operator_count) : undefined} />
                         <Val label="Cameras" value={responses.camera_count ? String(responses.camera_count) : undefined} />
+                        <Val label="Payment preference" value={paymentName} />
 
                         {/* Price estimate */}
                         {priceLoading && (
@@ -196,7 +236,7 @@ export default function SummaryScreen({ ctx }: { ctx: NACtx }) {
                 </Section>
 
                 {/* Create inquiry toggle */}
-                {!linkedInquiryId && (
+                {ctx.showCreateInquiryToggle && !linkedInquiryId && (
                     <Box sx={{ ...glassSx, p: 3, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                         <Box>
                             <Typography sx={{ color: C.text, fontSize: "0.85rem", fontWeight: 600 }}>Create Inquiry</Typography>

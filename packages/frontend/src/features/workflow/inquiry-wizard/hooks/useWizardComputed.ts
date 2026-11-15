@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { formatCurrency } from '@projectflo/shared';
+import { filterOfferedPackages } from '../selectors/package-offer';
 import { BUDGET_RANGES, EVENT_CONFIGS, DEFAULT_CONFIG, EVENT_LABELS, EVENT_EMOJIS, EVENT_DESCS } from '../constants/wizard-config';
 import type { AnyRecord, EventTypeConfig } from '../types';
 import type { PackageSet } from '@/features/catalog/packages/types/package-set.types';
@@ -12,6 +13,7 @@ interface WizardComputedInput {
     allPackages: ServicePackage[];
     eventTypes: EventType[];
     currency: string;
+    brandId?: number | null;
     setResponses: React.Dispatch<React.SetStateAction<AnyRecord>>;
 }
 
@@ -26,7 +28,7 @@ interface WizardComputedValues {
     budgetMax: number | null;
 }
 
-export function useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, setResponses }: WizardComputedInput): WizardComputedValues {
+export function useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, brandId }: WizardComputedInput): WizardComputedValues {
     const eventType = (responses.event_type || '').toLowerCase();
     const eventConfig: EventTypeConfig = EVENT_CONFIGS[eventType] || DEFAULT_CONFIG;
 
@@ -56,18 +58,8 @@ export function useWizardComputed({ responses, packageSets, allPackages, eventTy
     }, [packageSets]);
 
     const filteredPackages = useMemo(() => {
-        const eventName = eventType.trim().toLowerCase();
-        return allPackages
-            .filter((pkg) => pkg.is_active !== false)
-            .filter((pkg) => {
-                if (!eventName) return true;
-                const category = (pkg.category || pkg.event_category || '').toLowerCase();
-                if (!category) return false;
-                return category === eventName || category.includes(eventName) || eventName.includes(category);
-            })
-            .slice()
-            .sort((a, b) => (a.offer_order ?? 0) - (b.offer_order ?? 0) || a.id - b.id);
-    }, [allPackages, eventType]);
+        return filterOfferedPackages(allPackages, { brandId, eventType });
+    }, [allPackages, brandId, eventType]);
 
     const slotLabels = useMemo(() => {
         const m = new Map<number, string>();
@@ -90,26 +82,6 @@ export function useWizardComputed({ responses, packageSets, allPackages, eventTy
         const nums = String(label).match(/[\d,]+/g)?.map((s: string) => parseInt(s.replace(/,/g, ''), 10)) || [];
         return nums.length > 1 ? nums[1] : null;
     }, [responses.budget_range]);
-
-    // Auto-populate guest_count when a package with group subjects is selected
-    useEffect(() => {
-        const pkgId = responses.selected_package ? Number(responses.selected_package) : null;
-        if (!pkgId || responses.guest_count) return;
-        const pkg = allPackages.find((p) => p.id === pkgId);
-        if (!pkg?.typical_guest_count) return;
-        const count = pkg.typical_guest_count;
-        const opts = eventConfig.guestsOptions;
-        if (!opts?.length) return;
-        const parseUpper = (val: string): number => {
-            const m = val.match(/(\d+)\s*[\-–]\s*(\d+)/);
-            if (m) return parseInt(m[2], 10);
-            const plus = val.match(/(\d+)\s*\+/);
-            return plus ? Infinity : parseInt(val, 10) || 0;
-        };
-        const bucket = opts.find((o: { value: string }) => parseUpper(o.value) >= count) ?? opts[opts.length - 1];
-        if (bucket) setResponses((prev) => ({ ...prev, guest_count: bucket.value }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [responses.selected_package, allPackages]);
 
     return { eventType, eventConfig, selectedEventTypeId, eventTypeOptions, filteredPackages, slotLabels, budgetLabels, budgetMax };
 }

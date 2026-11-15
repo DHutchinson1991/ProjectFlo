@@ -80,6 +80,7 @@ export interface UpdateInquiryWizardSubmissionPayload {
     transcript?: string;
     sentiment?: Record<string, unknown>;
     call_duration_seconds?: number;
+    status?: 'draft' | 'completed';
 }
 
 export interface IwDateConflictResult {
@@ -143,7 +144,9 @@ export interface PublicWizardTemplate {
     packages: PublicPackageData[];
     package_sets: PublicPackageSetData[];
     payment_schedules?: PaymentScheduleTemplate[];
-    welcome_settings?: WelcomeSettings | null;
+    date_rules?: { horizon_months: number; allow_past: boolean } | null;
+    /** Occasion templates with activity names, so Build your own works without a studio login. */
+    builder_event_types?: EventType[];
 }
 
 export interface InquiryWizardSubmissionPayload {
@@ -154,6 +157,7 @@ export interface InquiryWizardSubmissionPayload {
     selected_package_id?: number | null;
     preferred_payment_schedule_template_id?: number;
     inquiry_id?: number;
+    client_id?: number;
     contact?: {
         first_name?: string;
         last_name?: string;
@@ -180,8 +184,8 @@ export interface InquiryWizardSubmissionPayload {
 export type ScreenId =
     | "welcome" | "event_type" | "date" | "guests"
     | "your_name" | "your_role" | "partner_role" | "partner" | "bride_groom_names"
-    | "birthday_contact" | "venue" | "fork"
-    | "budget" | "packages"
+    | "birthday_contact" | "venue" | "reception_place" | "reception_venue" | "fork"
+    | "budget" | "packages" | "bespoke_brief"
     | "activities" | "coverage" | "deliverables" | "crew_slots"
     | "builder"
     | "payment_terms"
@@ -261,13 +265,18 @@ export interface NACtx {
     // Brand
     currentBrand: Brand | null;
     brandName: string;
-    brandInitial: string;
+    allowPastDates?: boolean;
+    horizonMonths?: number;
 
     // Inquiry / template
     linkedInquiryId: number | null;
     template: InquiryWizardTemplate | null;
     createInquiry: boolean;
     setCreateInquiry: (v: boolean) => void;
+    /** Studio review can choose whether a submission becomes an inquiry. The public form always does. */
+    showCreateInquiryToggle?: boolean;
+    /** Public visitors use activity presets. Day-design tools stay on the signed-in studio wizard. */
+    builderPresetsOnly?: boolean;
 
     // Event types (loaded from studio data)
     eventTypes: EventType[];

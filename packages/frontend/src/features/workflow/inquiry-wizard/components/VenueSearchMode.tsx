@@ -17,7 +17,7 @@ interface Props {
     handleSearch: (q: string) => void;
     handleSelect: (r: NominatimResult) => void;
     handleClear: () => void;
-    switchToNoVenue: () => void;
+    switchToNoVenue?: () => void;
 }
 
 export function VenueSearchMode({ venueQuery, venueResults, venueLoading, venueDropdownOpen, setVenueDropdownOpen, handleSearch, handleSelect, handleClear, switchToNoVenue }: Props) {
@@ -109,14 +109,14 @@ export function VenueSearchMode({ venueQuery, venueResults, venueLoading, venueD
                         </Box>
                     </Box>
                 )}
-                <Typography onClick={switchToNoVenue} sx={{
+                {switchToNoVenue && <Typography onClick={switchToNoVenue} sx={{
                     color: alpha(C.muted, 0.5), fontSize: "0.82rem", fontWeight: 500,
                     mt: 3.5, textAlign: "center", cursor: "pointer", transition: "color 0.2s",
                     textDecoration: "underline", textDecorationColor: alpha(C.muted, 0.2), textUnderlineOffset: "4px",
                     "&:hover": { color: C.accent, textDecorationColor: alpha(C.accent, 0.4) },
                 }}>
                     I don&apos;t have a venue yet
-                </Typography>
+                </Typography>}
             </Box>
         </ClickAwayListener>
     );

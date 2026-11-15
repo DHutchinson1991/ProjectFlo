@@ -11,3 +11,4 @@ export { ScheduleDiffService } from './schedule-diff.service';
 export { MomentKnowledgeService } from './moment-knowledge.service';
 export { SchedulePackageContentCreationService } from './schedule-package-content-creation.service';
 export { WeddingFilmPlacementService } from './wedding-film-placement.service';
+export { ScheduleSectionService } from './schedule-section.service';

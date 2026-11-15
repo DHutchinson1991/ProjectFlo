@@ -13,6 +13,7 @@ import {
     buildEquipmentSlotKey,
     buildEquipmentSlotNote,
 } from "@/features/content/films/utils/equipmentAssignments";
+import { primaryAllocatedCameraTrack } from "@projectflo/shared";
 import { transformBackendTrack } from "@/features/content/films/utils/trackUtils";
 import type { FilmEquipmentAssignmentsBySlot } from "../types/film-equipment.types";
 
@@ -170,57 +171,42 @@ export function useFilmTrackSync({
 
                 // Sync recording setups on all scenes + moments
                 try {
-                    const videoTrackIds = rawTracks.filter((t: any) => t.type === "VIDEO").map((t: any) => t.id);
-                    const audioTrackIds = rawTracks.filter((t: any) => t.type === "AUDIO").map((t: any) => t.id);
+                    const primaryCamera = primaryAllocatedCameraTrack(
+                        videoTracks.map((track: any) => ({
+                            id: track.id,
+                            name: track.name,
+                            type: track.type,
+                            order_index: track.order_index,
+                            is_active: track.is_active,
+                        })),
+                        cameraCrew.map((_, index) => index + 1),
+                    );
+                    const primaryCameraId = primaryCamera?.id ?? null;
 
-                    if (videoTrackIds.length > 0 || audioTrackIds.length > 0) {
+                    if (primaryCameraId) {
                         const filmScenes = await scenesApi.scenes.getByFilm(filmId);
                         const setupPromises: Promise<any>[] = [];
 
                         for (const scene of filmScenes) {
                             const sceneRec = (scene as any).recording_setup;
-                            const existingSceneCameraIds = (sceneRec?.camera_assignments || []).map((a: any) => a.track_id).sort().join(',');
-                            const existingSceneAudioIds = (sceneRec?.audio_track_ids || []).sort().join(',');
-                            const newCameraIds = [...videoTrackIds].sort().join(',');
-                            const newAudioIds = [...audioTrackIds].sort().join(',');
-
-                            // Only upsert scene recording setup if tracks have changed
-                            if (existingSceneCameraIds !== newCameraIds || existingSceneAudioIds !== newAudioIds) {
+                            const sceneHasCameras = (sceneRec?.camera_assignments || []).length > 0;
+                            if (!sceneHasCameras) {
                                 setupPromises.push(
                                     scenesApi.scenes.recordingSetup.upsert(scene.id, {
-                                        camera_track_ids: videoTrackIds,
-                                        audio_track_ids: audioTrackIds,
+                                        camera_track_ids: [primaryCameraId],
+                                        audio_track_ids: sceneRec?.audio_track_ids || [],
                                         graphics_enabled: sceneRec?.graphics_enabled ?? false,
                                     }).catch(() => { /* ignore */ }),
                                 );
                             }
                             for (const moment of ((scene as any).moments || [])) {
-                                // Preserve existing camera assignment data (subject_ids, shot_type)
-                                // so the sync doesn't wipe user-configured assignments
-                                const existingAssignments: any[] = moment.recording_setup?.camera_assignments || [];
-                                const existingMomentCameraIds = existingAssignments.map((a: any) => a.track_id).sort().join(',');
-                                const existingMomentAudioIds = (moment.recording_setup?.audio_track_ids || []).sort().join(',');
-
-                                // Skip upsert if tracks already match — avoids deleting+recreating assignment rows
-                                if (existingMomentCameraIds === newCameraIds && existingMomentAudioIds === newAudioIds) {
-                                    continue;
-                                }
-
-                                const mergedAssignments = videoTrackIds.map((tid: number) => {
-                                    const existing = existingAssignments.find((a: any) => a.track_id === tid);
-                                    return {
-                                        track_id: tid,
-                                        subject_ids: existing?.subject_ids || [],
-                                        shot_type: existing?.shot_type ?? null,
-                                    };
-                                });
+                                if (moment.recording_setup) continue;
                                 setupPromises.push(
                                     scenesApi.moments.upsertRecordingSetup(moment.id, {
-                                        camera_track_ids: videoTrackIds,
-                                        camera_assignments: mergedAssignments,
-                                        audio_track_ids: audioTrackIds,
-                                        graphics_enabled: moment.recording_setup?.graphics_enabled ?? false,
-                                        graphics_title: moment.recording_setup?.graphics_title ?? null,
+                                        camera_track_ids: [primaryCameraId],
+                                        camera_assignments: [{ track_id: primaryCameraId, subject_ids: [], shot_type: null }],
+                                        audio_track_ids: [],
+                                        graphics_enabled: false,
                                     }).catch(() => { /* ignore */ }),
                                 );
                             }

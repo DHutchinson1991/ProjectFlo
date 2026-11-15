@@ -14,18 +14,43 @@ export function discoveryCallSelectionReady(
     return slots.some((slot) => slot.available && slot.time === time);
 }
 
+export interface AccountChoiceOption {
+    id: number;
+    displayName: string | null;
+}
+
 /** Nest conflict bodies arrive as a JSON string on the thrown Error. */
-export function submitFailureMessage(error: unknown): { message: string; slotTaken: boolean } {
+export function submitFailureMessage(error: unknown): { message: string; slotTaken: boolean; accounts: AccountChoiceOption[] } {
     const raw = error instanceof Error ? error.message : '';
     let message = 'Failed to submit. Please try again.';
     let status: number | undefined;
+    let accountConflict = false;
+    let accounts: AccountChoiceOption[] = [];
     try {
-        const body = JSON.parse(raw) as { statusCode?: number; message?: string | string[] };
+        const body = JSON.parse(raw) as {
+            statusCode?: number;
+            message?: string | string[];
+            code?: string;
+            accounts?: unknown;
+        };
         status = body.statusCode;
-        if (typeof body.message === 'string' && body.message.trim()) message = body.message;
-        else if (Array.isArray(body.message) && typeof body.message[0] === 'string') message = body.message[0];
+        accountConflict = Boolean(body.accounts)
+            || (typeof body.code === 'string' && body.code.startsWith('ACCOUNT_'));
+        if (Array.isArray(body.accounts)) {
+            accounts = body.accounts.flatMap((account) => {
+                if (!account || typeof account !== 'object') return [];
+                const row = account as { id?: unknown; displayName?: unknown };
+                const id = typeof row.id === 'number' ? row.id : Number(row.id);
+                if (!Number.isInteger(id) || id <= 0) return [];
+                return [{ id, displayName: typeof row.displayName === 'string' ? row.displayName : null }];
+            });
+        }
+        const text = typeof body.message === 'string'
+            ? body.message
+            : (Array.isArray(body.message) && typeof body.message[0] === 'string' ? body.message[0] : '');
+        if (text.trim()) message = text.trim();
     } catch {
         if (raw.trim() && !raw.startsWith('HTTP ')) message = raw;
     }
-    return { message, slotTaken: status === 409 };
+    return { message, slotTaken: status === 409 && !accountConflict, accounts };
 }

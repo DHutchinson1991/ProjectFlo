@@ -52,6 +52,9 @@ prisma/dev.db-journal
 logs
 *.log
 tools/dev/.prisma-keep.pid
+tools/dev/.dev-session.json
+packages/backend/uploads/
+packages/backend/tmp-*.sql
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -73,5 +76,6 @@ Desktop.ini
 # === Docker / Database Data ===
 # Ignore any local database data volumes if bind-mounted
 # postgres_data/ 
+.local/
 .vercel
 .env*.local

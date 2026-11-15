@@ -26,11 +26,15 @@ export enum InquirySource {
     OTHER = "OTHER",
 }
 
+export type InquiryDateState = 'Exact' | 'Approximate' | 'Unknown';
+
 export interface Inquiry {
     id: number;
     source: InquirySource;
     status: InquiryStatus;
     event_date?: Date | null;
+    date_state?: InquiryDateState | null;
+    event_timeframe?: string | null;
     event_type?: string | null;
     event_type_id?: number | null;
     budget_range?: string | null;
@@ -48,6 +52,12 @@ export interface Inquiry {
         id: number;
         name: string;
         currency: string;
+    } | null;
+    client_id?: number | null;
+    client?: {
+        id: number;
+        display_name?: string | null;
+        account_type?: string | null;
     } | null;
     preferred_payment_schedule_template_id?: number | null;
     project_id?: number | null;

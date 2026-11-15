@@ -44,6 +44,8 @@ export interface AuthContextType {
     isLoading: boolean;
     token: string | null;
     refreshAuth: () => Promise<void>;
+    /** Set while the session check is waiting on an unreachable API or database. The session is kept. */
+    connectionError: string | null;
 }
 
 export interface AuthProviderProps {

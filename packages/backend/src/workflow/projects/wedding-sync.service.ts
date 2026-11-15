@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../platform/prisma/prisma.service';
-import { coupleLabel, readPartnerFromSubmissions, readVenueFromSubmissions } from '../clients/couple-name';
+import { coupleLabel, readDayWideVenueFromSubmissions, readPartnerFromSubmissions } from '../clients/couple-name';
 import { resolveInstanceDayDate } from './event-day-date';
 import { applyVenueToDay } from './apply-venue-to-day';
 import {
@@ -63,7 +63,7 @@ export class WeddingSyncService {
             inquiryId,
             brandId,
             eventDate,
-            venue: readVenueFromSubmissions(submissions),
+            venue: readDayWideVenueFromSubmissions(submissions),
         });
     }
 
@@ -91,7 +91,7 @@ export class WeddingSyncService {
             })
             : [];
         const partnerName = readPartnerFromSubmissions(submissions);
-        const wizardVenue = readVenueFromSubmissions(submissions);
+        const wizardVenue = readDayWideVenueFromSubmissions(submissions);
         const couple = coupleLabel(project.contact?.first_name, project.contact?.last_name, partnerName);
 
         const days = await this.prisma.projectEventDay.findMany({
@@ -180,7 +180,7 @@ export class WeddingSyncService {
             orderBy: { submitted_at: 'asc' },
             select: { responses: true },
         });
-        const venue = readVenueFromSubmissions(submissions);
+        const venue = readDayWideVenueFromSubmissions(submissions);
         await this.stampDays({
             projectId: null,
             inquiryId,

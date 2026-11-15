@@ -10,6 +10,9 @@ export interface ManualDayActivitySuggestion {
   name: string;
   color: string;
   durationMinutes: number;
+  /** Optional heading. Activities that share a sectionKey are grouped. Ceremony leaves this unset. */
+  sectionKey?: string;
+  sectionName?: string;
 }
 
 export interface ManualDayMomentSuggestion {
@@ -113,14 +116,19 @@ export const ROLE_ACTIVITY_SUGGESTIONS: Record<EventDayRole, ManualDayActivitySu
     { key: 'wedding-first-look', name: 'First look', color: '#f59e0b', durationMinutes: 30 },
     { key: 'wedding-ceremony', name: 'Ceremony', color: '#818cf8', durationMinutes: 60 },
     { key: 'wedding-portraits', name: 'Couple portraits', color: '#a855f7', durationMinutes: 45 },
-    { key: 'wedding-reception', name: 'Reception', color: '#10b981', durationMinutes: 180 },
+    { key: 'wedding-drinks-reception', name: 'Drinks reception', color: '#10b981', durationMinutes: 45, sectionKey: 'wedding-reception', sectionName: 'Reception' },
+    { key: 'wedding-breakfast', name: 'Wedding breakfast', color: '#14b8a6', durationMinutes: 75, sectionKey: 'wedding-reception', sectionName: 'Reception' },
+    { key: 'wedding-speeches', name: 'Speeches', color: '#f59e0b', durationMinutes: 40, sectionKey: 'wedding-reception', sectionName: 'Reception' },
+    { key: 'wedding-first-dance', name: 'First dance', color: '#ec4899', durationMinutes: 20, sectionKey: 'wedding-reception', sectionName: 'Reception' },
+    { key: 'wedding-evening-party', name: 'Evening party', color: '#a855f7', durationMinutes: 90, sectionKey: 'wedding-reception', sectionName: 'Reception' },
     { key: 'wedding-sendoff', name: 'Send-off', color: '#64748b', durationMinutes: 30 },
   ],
   cultural: [
     { key: 'cultural-prep', name: 'Traditional prep', color: '#ec4899', durationMinutes: 90 },
     { key: 'cultural-ceremony', name: 'Ceremony rituals', color: '#818cf8', durationMinutes: 90 },
     { key: 'cultural-family', name: 'Family portraits', color: '#f59e0b', durationMinutes: 45 },
-    { key: 'cultural-reception', name: 'Celebration reception', color: '#10b981', durationMinutes: 120 },
+    { key: 'cultural-feast', name: 'Feast', color: '#10b981', durationMinutes: 60, sectionKey: 'cultural-celebration', sectionName: 'Celebration' },
+    { key: 'cultural-performances', name: 'Performances', color: '#a855f7', durationMinutes: 60, sectionKey: 'cultural-celebration', sectionName: 'Celebration' },
   ],
   'after-party': [
     { key: 'afterparty-dancing', name: 'Dancing', color: '#a855f7', durationMinutes: 120 },
@@ -208,13 +216,27 @@ export const ACTIVITY_MOMENT_SUGGESTIONS: Record<string, ManualDayMomentSuggesti
     { key: 'family-groups', name: 'Family groups', durationSeconds: 180 },
     { key: 'wedding-party', name: 'Wedding party', durationSeconds: 120 },
   ],
-  'wedding-reception': [
+  'wedding-drinks-reception': [
+    { key: 'guest-arrival', name: 'Guest arrival', durationSeconds: 180 },
+    { key: 'drinks-service', name: 'Drinks service', durationSeconds: 180, isKeyMoment: true },
+  ],
+  'wedding-breakfast': [
     { key: 'grand-entrance', name: 'Grand entrance', durationSeconds: 120, isKeyMoment: true },
-    { key: 'speeches', name: 'Speeches', durationSeconds: 480, isKeyMoment: true },
+    { key: 'wedding-breakfast', name: 'Wedding breakfast', durationSeconds: 300 },
+    { key: 'cake-cutting', name: 'Cake cutting', durationSeconds: 120, isKeyMoment: true },
+  ],
+  'wedding-speeches': [
+    { key: 'best-man-speech', name: "Best man's speech", durationSeconds: 300, isKeyMoment: true },
+    { key: 'parent-speech', name: "Father of the bride's speech", durationSeconds: 240 },
+    { key: 'maid-of-honour-speech', name: "Maid of honour's speech", durationSeconds: 240 },
+  ],
+  'wedding-first-dance': [
     { key: 'first-dance', name: 'First dance', durationSeconds: 240, isKeyMoment: true },
     { key: 'parent-dances', name: 'Parent dances', durationSeconds: 180 },
-    { key: 'cake-cutting', name: 'Cake cutting', durationSeconds: 120, isKeyMoment: true },
-    { key: 'open-dancing', name: 'Open dancing', durationSeconds: 600 },
+  ],
+  'wedding-evening-party': [
+    { key: 'open-dancing', name: 'Open dancing', durationSeconds: 600, isKeyMoment: true },
+    { key: 'evening-entertainment', name: 'Evening entertainment', durationSeconds: 240 },
   ],
   'wedding-sendoff': [
     { key: 'farewell-line', name: 'Farewell line', durationSeconds: 120 },
@@ -233,10 +255,12 @@ export const ACTIVITY_MOMENT_SUGGESTIONS: Record<string, ManualDayMomentSuggesti
     { key: 'family-portraits', name: 'Family portraits', durationSeconds: 180, isKeyMoment: true },
     { key: 'elders-blessing', name: 'Elders blessing', durationSeconds: 120 },
   ],
-  'cultural-reception': [
+  'cultural-feast': [
     { key: 'celebration-entry', name: 'Celebration entry', durationSeconds: 120, isKeyMoment: true },
-    { key: 'performances', name: 'Performances', durationSeconds: 360 },
     { key: 'feast', name: 'Feast coverage', durationSeconds: 240 },
+  ],
+  'cultural-performances': [
+    { key: 'performances', name: 'Performances', durationSeconds: 360, isKeyMoment: true },
   ],
   'afterparty-dancing': [
     { key: 'dance-floor', name: 'Dance floor', durationSeconds: 360, isKeyMoment: true },
@@ -282,6 +306,26 @@ export const MAX_MANUAL_DAY_COUNT = 7;
 const EVENT_DAY_ROLE_LABELS = Object.fromEntries(
   EVENT_DAY_ROLE_OPTIONS.map((option) => [option.value, option.label]),
 ) as Record<EventDayRole, string>;
+
+export function groupActivitySuggestions<T extends { sectionKey?: string; sectionName?: string }>(
+  items: T[],
+): Array<{ sectionKey: string | null; sectionName: string | null; activities: T[] }> {
+  const groups: Array<{ sectionKey: string | null; sectionName: string | null; activities: T[] }> = [];
+  for (const item of items) {
+    const sectionKey = item.sectionKey ?? null;
+    const current = groups[groups.length - 1];
+    if (current && current.sectionKey === sectionKey) {
+      current.activities.push(item);
+    } else {
+      groups.push({
+        sectionKey,
+        sectionName: sectionKey ? item.sectionName ?? 'Section' : null,
+        activities: [item],
+      });
+    }
+  }
+  return groups;
+}
 
 export function getActivitySuggestionsForSlot(
   slot: Pick<ManualDaySlotInput, 'role' | 'isCustom'>,

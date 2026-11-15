@@ -9,8 +9,10 @@ import { C } from '../../constants/wizard-config';
 import { fadeInUp } from '../../constants/animations';
 import { NACtx, NominatimResult } from '../../types';
 import { searchNominatim, formatShortAddress } from '../../selectors/wizard-navigation';
+import { locationFields, type LocationChoice } from '../../selectors/location-answers';
 import { VenueSelectedView } from "../VenueSelectedView";
 import { VenueSearchMode } from "../VenueSearchMode";
+import { Chp } from "../SelectionChip";
 
 const UKRegionMap = dynamic(() => import("../UKRegionMap"), { ssr: false });
 
@@ -19,29 +21,57 @@ const mapFadeIn = keyframes`
     to   { opacity: 1; transform: scale(1); }
 `;
 
-type VenueMode = "search" | "no-venue";
+const CHOICES: { key: LocationChoice; label: string; emoji: string }[] = [
+    { key: "venue", label: "I know the venue", emoji: "📍" },
+    { key: "area", label: "I know roughly where", emoji: "🗺️" },
+    { key: "unknown", label: "We haven't decided yet", emoji: "❓" },
+];
 
-export default function VenueScreen({ ctx }: { ctx: NACtx }) {
+export default function VenueScreen({ ctx, place = "ceremony" }: { ctx: NACtx; place?: "ceremony" | "reception" }) {
     const { eventConfig, responses, handleChange } = ctx;
+    const fields = locationFields(place);
+    const choice = (responses[fields.choice] as LocationChoice) || "";
+    const title = place === "reception" ? "Where's the reception?" : eventConfig.venueLabel;
 
-    // Determine initial mode from saved responses
-    const hasVenueSelected = !!(responses.venue_lat && responses.venue_lng);
-    const hasRegionSelected = !!(responses.venue_region && !responses.venue_lat);
-    const initialMode: VenueMode = hasRegionSelected ? "no-venue" : "search";
+    const hasVenueSelected = choice === "venue" && !!(responses[fields.lat] && responses[fields.lng]);
+    const hasRegion = choice === "area" && !!responses[fields.region];
 
-    const [mode, setMode] = useState<VenueMode>(initialMode);
-
-    // Venue search state
-    const [venueQuery,       setVenueQuery]       = useState(responses.venue_name || responses.venue_details || "");
-    const [venueResults,     setVenueResults]     = useState<NominatimResult[]>([]);
-    const [venueLoading,     setVenueLoading]     = useState(false);
-    const [venueDropdownOpen,setVenueDropdownOpen]= useState(false);
+    const [venueQuery, setVenueQuery] = useState(
+        (responses[fields.name] as string) || (responses[fields.details] as string) || "",
+    );
+    const [venueResults, setVenueResults] = useState<NominatimResult[]>([]);
+    const [venueLoading, setVenueLoading] = useState(false);
+    const [venueDropdownOpen, setVenueDropdownOpen] = useState(false);
     const debounce = useRef<number | null>(null);
     const satPreloadRef = useRef<string>("");
 
+    const clearPlace = useCallback(() => {
+        handleChange(fields.name, "");
+        handleChange(fields.details, "");
+        handleChange(fields.address, "");
+        handleChange(fields.lat, null);
+        handleChange(fields.lng, null);
+        handleChange(fields.region, null);
+        setVenueQuery("");
+        setVenueResults([]);
+        setVenueDropdownOpen(false);
+    }, [fields, handleChange]);
+
+    const choose = useCallback((next: LocationChoice) => {
+        clearPlace();
+        handleChange(fields.choice, next);
+        handleChange(fields.certainty, next === "unknown" ? "unknown" : null);
+    }, [clearPlace, fields, handleChange]);
+
     const handleSearch = useCallback((q: string) => {
         setVenueQuery(q);
-        handleChange("venue_details", q);
+        handleChange(fields.name, q);
+        handleChange(fields.details, q);
+        handleChange(fields.address, "");
+        handleChange(fields.lat, null);
+        handleChange(fields.lng, null);
+        handleChange(fields.region, null);
+        handleChange(fields.certainty, q.trim() ? "proposed" : null);
         if (debounce.current) clearTimeout(debounce.current);
         if (q.length < 3) { setVenueResults([]); setVenueDropdownOpen(false); return; }
         setVenueLoading(true);
@@ -51,64 +81,49 @@ export default function VenueScreen({ ctx }: { ctx: NACtx }) {
             setVenueDropdownOpen(r.length > 0);
             setVenueLoading(false);
         }, 500);
-    }, [handleChange]);
+    }, [fields, handleChange]);
 
-    /* Build satellite URL from coords (small 400x225 for fast load) */
     const buildSatUrl = useCallback((lat: number, lng: number) =>
         `https://server.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/export?bbox=${lng - 0.08},${lat - 0.045},${lng + 0.08},${lat + 0.045}&bboxSR=4326&size=400,225&imageSR=4326&f=image`, []);
 
     const handleSelect = useCallback((r: NominatimResult) => {
         const short = formatShortAddress(r);
-        const name  = r.name || r.display_name.split(",")[0].trim();
+        const name = r.name || r.display_name.split(",")[0].trim();
         setVenueQuery(name);
-        handleChange("venue_name",    name);
-        handleChange("venue_details", short);
-        handleChange("venue_address", r.display_name);
-        handleChange("venue_lat",     parseFloat(r.lat));
-        handleChange("venue_lng",     parseFloat(r.lon));
-        handleChange("venue_region",  null);
+        handleChange(fields.name, name);
+        handleChange(fields.details, short);
+        handleChange(fields.address, r.display_name);
+        handleChange(fields.lat, parseFloat(r.lat));
+        handleChange(fields.lng, parseFloat(r.lon));
+        handleChange(fields.region, null);
+        handleChange(fields.certainty, "confirmed");
         setVenueDropdownOpen(false);
-        /* Eagerly preload satellite image before React re-renders */
         const url = buildSatUrl(parseFloat(r.lat), parseFloat(r.lon));
         satPreloadRef.current = url;
         const img = new Image();
         img.onload = () => setSatLoaded(true);
         img.src = url;
-    }, [handleChange, buildSatUrl]);
+    }, [buildSatUrl, fields, handleChange]);
 
     const handleClear = useCallback(() => {
-        setVenueQuery(""); setVenueResults([]); setVenueDropdownOpen(false);
-        handleChange("venue_name", ""); handleChange("venue_details", "");
-        handleChange("venue_address", ""); handleChange("venue_lat", null); handleChange("venue_lng", null);
-    }, [handleChange]);
+        clearPlace();
+        handleChange(fields.certainty, null);
+    }, [clearPlace, fields.certainty, handleChange]);
 
-    const switchToNoVenue = useCallback(() => {
-        handleClear();
-        setMode("no-venue");
-    }, [handleClear]);
-
-    const switchToSearch = useCallback(() => {
-        handleChange("venue_region", null);
-        setMode("search");
-    }, [handleChange]);
-
-    const hasRegion = !!responses.venue_region;
-    /* ── Satellite header background for selected venue ───────── */
-    const venueLat = Number(responses.venue_lat);
-    const venueLng = Number(responses.venue_lng);
+    const venueLat = Number(responses[fields.lat]);
+    const venueLng = Number(responses[fields.lng]);
     const satBg = hasVenueSelected ? buildSatUrl(venueLat, venueLng) : "";
-    /* ── Subtitle copy ──────────────────────────────────────── */
     const subtitle = hasVenueSelected
-        ? "Great choice! Here\u2019s your venue on the map."
+        ? "Great choice! Here’s your venue on the map."
         : hasRegion
-            ? "We\u2019ll use this to estimate travel for the crew."
-            : "This helps us plan travel and logistics for the crew";
+            ? "We’ll use this to estimate travel for the crew."
+            : choice === "unknown"
+                ? "You can tell us the place later."
+                : "This helps us plan travel and logistics for the crew";
 
-    /* ── Preload satellite image and fade in ─────────────────── */
     const [satLoaded, setSatLoaded] = useState(false);
     useEffect(() => {
         if (!satBg) { setSatLoaded(false); return; }
-        /* Skip if handleSelect already started preloading this exact URL */
         if (satPreloadRef.current === satBg) return;
         const img = new Image();
         img.onload = () => setSatLoaded(true);
@@ -116,12 +131,11 @@ export default function VenueScreen({ ctx }: { ctx: NACtx }) {
         return () => { img.onload = null; };
     }, [satBg]);
 
-    /* ── Full-page satellite background when venue is selected ── */
     if (hasVenueSelected) {
         return (
             <VenueSelectedView
-                venueName={responses.venue_name || responses.venue_details || ""}
-                venueDetails={responses.venue_details || ""}
+                venueName={(responses[fields.name] as string) || (responses[fields.details] as string) || ""}
+                venueDetails={(responses[fields.details] as string) || ""}
                 venueLat={venueLat}
                 venueLng={venueLng}
                 satBg={satBg}
@@ -136,13 +150,12 @@ export default function VenueScreen({ ctx }: { ctx: NACtx }) {
             display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
             py: { xs: 3, md: 5 }, maxWidth: 620, mx: "auto", width: "100%",
         }}>
-            {/* ── Title ─────────────────────────────────── */}
             <Box sx={{ textAlign: "center", mb: 1 }}>
                 <Typography sx={{
                     fontSize: { xs: "1.6rem", md: "2.2rem" }, fontWeight: 200, color: C.text,
                     letterSpacing: "-0.02em", lineHeight: 1.15,
                 }}>
-                    {eventConfig.venueLabel}
+                    {title}
                 </Typography>
                 <Typography sx={{
                     color: alpha(C.muted, 0.7), fontSize: "0.88rem", mt: 1.2,
@@ -152,30 +165,33 @@ export default function VenueScreen({ ctx }: { ctx: NACtx }) {
                 </Typography>
             </Box>
 
-            {/* ── Content ───────────────────────────────── */}
-            <Box sx={{ width: "100%", animation: `${fadeInUp} 0.35s ease-out 0.1s both` }}>
+            <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap", width: "100%" }}>
+                {CHOICES.map((item) => (
+                    <Chp key={item.key} label={item.label} emoji={item.emoji} wide
+                        selected={choice === item.key}
+                        onClick={() => choose(item.key)} />
+                ))}
+            </Box>
 
-                {/* ═══ SELECTED REGION / SEARCH / NO-VENUE ═══ */}
+            <Box sx={{ width: "100%", animation: `${fadeInUp} 0.35s ease-out 0.1s both` }}>
                 {hasRegion ? (
-                    <Box sx={{ borderRadius: "22px", overflow: "hidden", bgcolor: alpha(C.card, 0.55), backdropFilter: "blur(24px) saturate(1.8)", border: `1.5px solid ${alpha("#38bdf8", 0.25)}`, animation: `${mapFadeIn} 0.4s ease-out both` }}>
+                    <Box sx={{ borderRadius: "22px", overflow: "hidden", bgcolor: alpha(C.card, 0.55), border: `1.5px solid ${alpha("#38bdf8", 0.25)}`, animation: `${mapFadeIn} 0.4s ease-out both` }}>
                         <Box sx={{ px: 3, py: 3, display: "flex", alignItems: "center", gap: 1.5 }}>
                             <Box sx={{ width: 48, height: 48, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: `linear-gradient(135deg, ${alpha("#38bdf8", 0.15)}, ${alpha("#818cf8", 0.1)})` }}>
                                 <GlobeIcon sx={{ color: "#38bdf8", fontSize: 24 }} />
                             </Box>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography sx={{ color: alpha(C.muted, 0.5), fontSize: "0.68rem", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", mb: 0.3 }}>General area</Typography>
-                                <Typography sx={{ color: C.text, fontWeight: 600, fontSize: "1.15rem", lineHeight: 1.3 }}>{responses.venue_region}</Typography>
+                                <Typography sx={{ color: C.text, fontWeight: 600, fontSize: "1.15rem", lineHeight: 1.3 }}>{responses[fields.region] as string}</Typography>
                             </Box>
                             <CheckCircleIcon sx={{ color: "#38bdf8", fontSize: 22, flexShrink: 0 }} />
                         </Box>
-                        <Box onClick={() => handleChange("venue_region", null)} sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0.8, py: 1.5, cursor: "pointer", transition: "all 0.2s", borderTop: `1px solid ${alpha(C.border, 0.15)}`, "&:hover": { bgcolor: alpha(C.text, 0.03) }, "&:hover .change-text": { color: C.accent } }}>
-                            <ChangeIcon sx={{ fontSize: 16, color: alpha(C.muted, 0.45), transition: "color 0.2s" }} />
-                            <Typography className="change-text" sx={{ color: alpha(C.muted, 0.45), fontSize: "0.78rem", fontWeight: 500, transition: "color 0.2s" }}>Change location</Typography>
+                        <Box onClick={() => { handleChange(fields.region, null); handleChange(fields.certainty, null); }} sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0.8, py: 1.5, cursor: "pointer", borderTop: `1px solid ${alpha(C.border, 0.15)}`, "&:hover .change-text": { color: C.accent } }}>
+                            <ChangeIcon sx={{ fontSize: 16, color: alpha(C.muted, 0.45) }} />
+                            <Typography className="change-text" sx={{ color: alpha(C.muted, 0.45), fontSize: "0.78rem", fontWeight: 500 }}>Change location</Typography>
                         </Box>
                     </Box>
-
-                /* ═══ VENUE SEARCH MODE ═══ */
-                ) : mode === "search" ? (
+                ) : choice === "venue" ? (
                     <VenueSearchMode
                         venueQuery={venueQuery}
                         venueResults={venueResults}
@@ -185,46 +201,25 @@ export default function VenueScreen({ ctx }: { ctx: NACtx }) {
                         handleSearch={handleSearch}
                         handleSelect={handleSelect}
                         handleClear={handleClear}
-                        switchToNoVenue={switchToNoVenue}
                     />
-
-                /* ═══ NO VENUE — REGION/COUNTRY SEARCH ═══ */
-                ) : (
-                    /* ═══ NO VENUE — INTERACTIVE UK MAP ═══ */
+                ) : choice === "area" ? (
                     <Box>
-                        <Typography sx={{
-                            color: alpha(C.muted, 0.6), fontSize: "0.85rem", textAlign: "center", mb: 2, lineHeight: 1.5,
-                        }}>
-                            No problem — tap the map to pick the general area
+                        <Typography sx={{ color: alpha(C.muted, 0.6), fontSize: "0.85rem", textAlign: "center", mb: 2, lineHeight: 1.5 }}>
+                            Tap the map to pick the general area
                         </Typography>
-
                         <UKRegionMap
                             onRegionSelect={(name) => {
-                                handleChange("venue_region", name);
-                                handleChange("venue_name", "");
-                                handleChange("venue_details", "");
-                                handleChange("venue_address", "");
-                                handleChange("venue_lat", null);
-                                handleChange("venue_lng", null);
+                                handleChange(fields.region, name);
+                                handleChange(fields.name, "");
+                                handleChange(fields.details, "");
+                                handleChange(fields.address, "");
+                                handleChange(fields.lat, null);
+                                handleChange(fields.lng, null);
+                                handleChange(fields.certainty, "area");
                             }}
-                            onCancel={switchToSearch}
                         />
-
-                        {/* Switch back to venue search */}
-                        <Typography
-                            onClick={switchToSearch}
-                            sx={{
-                                color: alpha(C.muted, 0.5), fontSize: "0.82rem", fontWeight: 500,
-                                mt: 2.5, textAlign: "center", cursor: "pointer",
-                                transition: "color 0.2s",
-                                textDecoration: "underline", textDecorationColor: alpha(C.muted, 0.2),
-                                textUnderlineOffset: "4px",
-                                "&:hover": { color: C.accent, textDecorationColor: alpha(C.accent, 0.4) },
-                            }}>
-                            I have a venue — search for it
-                        </Typography>
                     </Box>
-                )}
+                ) : null}
             </Box>
         </Box>
     );

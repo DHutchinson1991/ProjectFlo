@@ -121,6 +121,15 @@ export class PackagesController {
     return this.servicePackagesService.duplicate(id, brandId);
   }
 
+  @Post(':id/ensure-films')
+  @HttpCode(200)
+  ensureFilms(
+    @BrandId() brandId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.servicePackagesService.ensureFilms(id, brandId);
+  }
+
   @Get(':id/deliverables')
   listDeliverables(
     @BrandId() brandId: number,

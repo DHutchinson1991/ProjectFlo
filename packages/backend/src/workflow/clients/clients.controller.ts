@@ -15,6 +15,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { ClientsService } from './clients.service';
 import { CreateClientDto, UpdateClientDto } from './dto/clients.dto';
+import { AddClientMemberDto } from './dto/add-client-member.dto';
 import { BrandId } from '../../platform/auth/decorators/brand-id.decorator';
 
 @Controller('api/clients')
@@ -48,6 +49,16 @@ export class ClientsController {
     ) {
         if (!brandId) throw new NotFoundException('Brand ID is required');
         return this.clientsService.create(createClientDto, brandId);
+    }
+
+    @Post(':id/members')
+    async addMember(
+        @Param('id', ParseIntPipe) id: number,
+        @Body(new ValidationPipe({ transform: true })) dto: AddClientMemberDto,
+        @BrandId() brandId?: number,
+    ) {
+        if (!brandId) throw new NotFoundException('Brand ID is required');
+        return this.clientsService.addMember(id, brandId, dto);
     }
 
     @Put(':id')

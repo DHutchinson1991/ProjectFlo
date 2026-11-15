@@ -40,6 +40,20 @@ export function createInstanceFilmsApi(client: ApiClient) {
           client.delete<unknown>(`/api/instance-films/scenes/${sceneId}/recording-setup`),
       },
     },
+    music: {
+      upsertScene: (
+        sceneId: number,
+        data: { music_name: string; artist?: string; music_type?: string },
+      ) => client.post<unknown>(`/api/instance-films/scenes/${sceneId}/music`, data),
+      deleteScene: (sceneId: number) =>
+        client.delete<unknown>(`/api/instance-films/scenes/${sceneId}/music`),
+      upsertMoment: (
+        momentId: number,
+        data: { music_name: string; artist?: string; music_type?: string; overrides_scene_music?: boolean },
+      ) => client.post<unknown>(`/api/instance-films/moments/${momentId}/music`, data),
+      deleteMoment: (momentId: number) =>
+        client.delete<unknown>(`/api/instance-films/moments/${momentId}/music`),
+    },
     moments: {
       getByScene: (sceneId: number) =>
         client.get<unknown[]>(`/api/instance-films/scenes/${sceneId}/moments`),
@@ -59,8 +73,16 @@ export function createInstanceFilmsApi(client: ApiClient) {
         upsert: (
           momentId: number,
           data: {
-            camera_assignments?: Array<{ track_id: number; subject_ids?: number[]; shot_type?: string | null }>;
+            camera_track_ids?: number[];
+            camera_assignments?: Array<{
+              track_id: number;
+              subject_ids?: number[];
+              shot_type?: string | null;
+              shot_type_locked?: boolean;
+              enabled?: boolean;
+            }>;
             audio_track_ids?: number[];
+            audio_assignments?: Array<{ track_id: number; subject_ids?: number[] }>;
             graphics_enabled?: boolean;
             graphics_title?: string | null;
           },
@@ -76,11 +98,11 @@ export function createInstanceFilmsApi(client: ApiClient) {
         client.get<unknown>(`/api/instance-films/beats/${beatId}`),
       create: (
         sceneId: number,
-        data: { name: string; duration_seconds?: number; order_index?: number; shot_count?: number | null },
+        data: { name: string; duration_seconds?: number; order_index?: number; shot_count?: number | null; notes?: string | null },
       ) => client.post<unknown>(`/api/instance-films/scenes/${sceneId}/beats`, data),
       update: (
         beatId: number,
-        data: { name?: string; duration_seconds?: number; order_index?: number; shot_count?: number | null; captured?: boolean },
+        data: { name?: string; duration_seconds?: number; order_index?: number; shot_count?: number | null; captured?: boolean; notes?: string | null },
       ) => client.patch<unknown>(`/api/instance-films/beats/${beatId}`, data),
       delete: (beatId: number) =>
         client.delete<void>(`/api/instance-films/beats/${beatId}`),

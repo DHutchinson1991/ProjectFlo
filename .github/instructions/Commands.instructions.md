@@ -2,19 +2,19 @@
 description: "Use when running terminal commands, starting servers, managing databases, troubleshooting ports, running Prisma commands, or navigating between project directories."
 ---
 
-# ProjectFlo — Command Reference
+# Project Flo — Command Reference
+
+Cursor rules in `.cursor/rules/` win over this file. The 9 Nov 2026 copy, including the three-command cap and the instruction to kill every Node process, is archived at `docs/archive/Commands.instructions.md`. Those process limits do not apply.
 
 ## Navigation
 
-Always run commands from the **root** unless specifically noted. Valid locations:
+Run commands from the repository root unless a command says otherwise.
 
 | Alias | Path | Use When |
 |-------|------|----------|
-| **Root** | `c:\Users\works\Documents\Code Projects\ProjectFlo` | All day-to-day work |
-| **Backend** | `...\packages\backend` | Only for `npx prisma migrate dev --name` (needs local cwd) |
-| **Frontend** | `...\packages\frontend` | Rarely needed |
-
-If lost, recover with: `cd "c:\Users\works\Documents\Code Projects\ProjectFlo"`
+| **Root** | the Project Flo checkout | All day-to-day work |
+| **Backend** | `packages/backend` | Backend-only scripts and tests |
+| **Frontend** | `packages/frontend` | Rarely needed |
 
 Avoid being in `packages/` itself — always go one level deeper.
 
@@ -35,18 +35,11 @@ Avoid being in `packages/` itself — always go one level deeper.
 
 ## Server Management
 
-**Agent rules:**
-- NEVER start servers (`pnpm dev`, `npm run start:dev`, etc.) — instruct the user to start them
-- Agent MAY stop existing servers when needed for the task
-- If servers are needed, ask user to run `pnpm dev` from root in a dedicated terminal
+Agents may start the local stack with `pnpm dev` from the root when the task needs a running app. `pnpm dev` also starts Stripe listen and ComfyUI. Do not point it at the Render production database.
 
 **Ports:** Frontend = 3001, Backend = 3002, Prisma Studio = 5555
 
-**Stuck ports:**
-```bash
-npx kill-port 3001 3002
-# or: netstat -ano | findstr :3002
-```
+**Stuck ports:** `pnpm dev:status` shows the owner of each port; `pnpm dev:stop` stops only this checkout's app servers, never the database. Tell the other agents first: they share the stack.
 
 ## Root Commands
 
@@ -65,14 +58,19 @@ Run everything from root. These cover 95% of agent tasks.
 | `pnpm check:backend` | Typecheck + lint backend only |
 
 ### Database (no cd required)
+
+Full list, ownership and procedures: `docs/database-operations.md`.
+
 | Command | Purpose |
 |---------|---------|
-| `pnpm db:generate` | Generate Prisma client after schema changes |
-| `pnpm db:push` | Push schema to DB (no migration file) |
-| `pnpm db:seed` | Seed database |
-| `pnpm db:migrate` | Create + apply migration (prompts for name) |
+| `pnpm db:check` | Which database is live, identity, migrations, health (read-only) |
+| `pnpm db:migrations:status` | Applied / pending migrations and drift (read-only) |
+| `pnpm db:generate` | Generate the Prisma client; safe while the API runs |
+| `pnpm db:migration:create <name>` | Write a migration folder from `schema.prisma` (does not apply) |
+| `pnpm db:migrate:apply` | Apply pending migrations — **Agent 3 only** |
+| `pnpm db:backup` / `db:restore:check` / `db:monitor` | Verified backup, restore check, monitoring pass |
 | `pnpm db:studio` | Open database browser at port 5555 |
-| `pnpm db:reset` | Force-reset DB schema + reseed |
+| `pnpm db:push`, `db:reset`, `db:migrate` | Blocked; they print the supported route |
 
 ### Auth Tokens
 | Command | Purpose |
@@ -95,20 +93,14 @@ Only needed for operations not covered by root scripts.
 
 ## Database & Prisma
 
-Use root `pnpm db:*` scripts for all DB work — no need to `cd packages/backend`.
-
-Exception: named migrations require a `--name` flag, use:
-```bash
-cd packages/backend && npx prisma migrate dev --name "describe-changes"
-```
+Use root `pnpm db:*` scripts for all DB work — no need to `cd packages/backend`. Do not run `prisma migrate dev`, `db push`, `migrate reset` or `migrate resolve`.
 
 **Schema change workflow:**
-1. Stop backend server
-2. Edit `prisma/schema.prisma`
-3. `cd packages/backend && npx prisma migrate dev --name "describe-changes"`
-4. `pnpm db:generate`
+1. Edit `prisma/schema.prisma`
+2. `pnpm db:migration:create <short_snake_name>` and review the SQL
+3. Ask Agent 3 to apply it (`pnpm db:migrate:apply` backs up, applies, generates)
+4. Restart the API so it loads the new client
 5. Run any data migration scripts
-6. Restart server
 ## Dependencies
 
 ```bash
@@ -206,76 +198,13 @@ git diff -- packages/backend/src/main.ts
 # Side-by-side diff
 git -c delta.side-by-side=true diff
 ```
-**Setup (one-time):** Configure git to use delta:
-```bash
-git config --global core.pager delta
-git config --global interactive.diffFilter 'delta --color-only'
-git config --global delta.navigate true
-git config --global delta.line-numbers true
-git config --global delta.syntax-theme Dracula
-```
+Do not change git config from an agent session.
 
-### Agent rules for CLI tools
-1. **Prefer VS Code tools first** — `grep_search` over `rg`, `file_search` over `fd`, `read_file` over `bat`/`cat | jq`, `replace_string_in_file` over `sd`.
-2. **These count toward your 3-command terminal budget** — combine with `&&` when chaining.
-3. **Append process count check** after any terminal use: `&& tasklist | findstr /I node | wc -l`.
-4. **Use `sd` for bulk renames** across >5 files — faster than repeated `replace_string_in_file` calls.
-5. **Use `bat -r`** to view specific line ranges when terminal output is needed (e.g., verifying script output).
+### CLI tools
+Prefer editor search and edit tools for a few files. Use `sd` only for a bulk rename across many files.
 
-## Troubleshooting
+## Process
 
-```bash
-# Kill all node processes
-taskkill /F /IM node.exe
+There is no command cap. Do not kill every Node process to satisfy a budget. That stops the dev servers. Run the feature's tests when behavior changes. Use editor diagnostics before a full typecheck, and run `pnpm typecheck:frontend` or `pnpm typecheck:backend` when types are at risk.
 
-# Clear and reinstall
-rm -rf node_modules packages/*/node_modules && pnpm install
-```
-
-> **Never run `pnpm build` or `tsc` just to find type errors** — use the `get_errors` tool instead (zero Node processes).
-
-## Process Hygiene (prevents VS Code crashes)
-
-Node process buildup is the #1 cause of VS Code crashes in this repo. **Up to 4 agents run concurrently**, so terminal discipline is critical.
-
-### The math
-- 4 agents × 5 terminal commands each = 20+ Node processes = crash
-- Target: **≤8 Node processes at any time** (dev servers + Prisma + headroom)
-
-### Agent rules (MANDATORY)
-1. **Max 3 terminal commands per agent per task.** If you need more, use non-terminal tools.
-2. **Combine commands with `&&`** — this counts as 1 command:
-   - Good: `pnpm db:generate && pnpm db:push`
-   - Bad: two separate `run_in_terminal` calls
-3. **Never use `isBackground: true`** for finite commands (typecheck, test, lint, build, prisma). Only use background for intentionally long-running servers (which agents should NOT start).
-4. **NEVER use terminal to check errors.** Use the `get_errors` tool — zero overhead.
-5. **NEVER use terminal to read files, list directories, or search code.** Use `read_file`, `file_search`, `grep_search` instead.
-6. **After ANY terminal command,** append process count check:
-   ```bash
-   pnpm db:generate && tasklist | findstr /I node | wc -l
-   ```
-   If count >8, run `taskkill /F /IM node.exe` and warn user to restart `pnpm dev`.
-
-### Only these operations need the terminal
-| Operation | Command |
-|-----------|--------|
-| Generate Prisma client | `pnpm db:generate` |
-| Push schema (no migration) | `pnpm db:push` |
-| Create migration | `cd packages/backend && npx prisma migrate dev --name "description"` |
-| Reset + reseed DB | `pnpm db:reset` |
-| Run tests | `pnpm test` (only when user asks) |
-| Install packages | `pnpm install` / `pnpm add` |
-
-Everything else should use VS Code tools (get_errors, read_file, file_search, grep_search).
-
-### Manual monitoring
-```bash
-# Count current node processes
-tasklist | findstr /I node | wc -l
-
-# Kill ALL node processes (will stop dev servers too)
-taskkill /F /IM node.exe
-
-# Kill only a specific PID
-taskkill /F /PID <pid>
-```
+To free a stuck port, identify its owner with `pnpm dev:status` and use `pnpm dev:stop`. Do not use `kill-port` or `taskkill /F /IM node.exe`: other agents share these processes.

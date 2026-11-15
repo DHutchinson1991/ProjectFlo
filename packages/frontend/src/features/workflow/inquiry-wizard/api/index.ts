@@ -118,11 +118,11 @@ export function createWizardStudioDataApi(client: ApiClient) {
         },
         getBrandSetting: (key: string) => {
             const brandId = requireCurrentBrandId();
-            return client.get<BrandSetting>(`/brands/${brandId}/settings/${key}`, { skipBrandContext: true });
+            return client.get<BrandSetting>(`/api/brands/${brandId}/settings/${key}`, { skipBrandContext: true });
         },
         getWelcomeSettings: () => {
             const brandId = requireCurrentBrandId();
-            return client.get<WelcomeSettings>(`/brands/${brandId}/welcome-settings`, { skipBrandContext: true });
+            return client.get<WelcomeSettings>(`/api/brands/${brandId}/welcome-settings`, { skipBrandContext: true });
         },
         getDiscoveryCallSlots: (date: string) => {
             requireCurrentBrandId();

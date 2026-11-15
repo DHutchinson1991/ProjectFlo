@@ -3,6 +3,7 @@
 import React from "react";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import L from "leaflet";
+import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from "@/features/workflow/locations/map-tiles";
 
 /* ── Fix default Leaflet marker icons in Next.js ──────────────── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,15 +51,15 @@ export default function VenueMap({ lat, lng, height = 300, interactive = false }
                 style={{ height: "100%", width: "100%" }}
                 className="venue-map-dark"
                 zoomControl={interactive}
-                attributionControl={false}
+                attributionControl
                 dragging={interactive}
                 scrollWheelZoom={interactive}
                 doubleClickZoom={interactive}
                 touchZoom={interactive}
             >
                 <TileLayer
-                    url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-                    subdomains="abcd"
+                    url={MAP_TILE_URL}
+                    attribution={MAP_TILE_ATTRIBUTION}
                     maxZoom={19}
                 />
                 <Marker position={[lat, lng]} icon={greenPin} />

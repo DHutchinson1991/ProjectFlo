@@ -79,6 +79,34 @@ export class InquiryWizardEstimateService {
         }
     }
 
+    /** Apply the inquiry's chosen schedule to its Draft estimate. Signed bookings are left as agreed. */
+    async applyDraftPaymentTerms(inquiryId: number): Promise<void> {
+        const signed = await this.prisma.contracts.count({
+            where: { inquiry_id: inquiryId, status: 'Signed' },
+        });
+        if (signed > 0) return;
+
+        const inquiry = await this.prisma.inquiries.findUnique({
+            where: { id: inquiryId },
+            select: {
+                wedding_date: true,
+                preferred_payment_schedule_template_id: true,
+                contact: { select: { brand: { select: { id: true } } } },
+            },
+        });
+        const brandId = inquiry?.contact?.brand?.id;
+        if (!inquiry || !brandId) return;
+
+        const estimate = await this.prisma.estimates.findFirst({
+            where: { inquiry_id: inquiryId, is_primary: true, status: 'Draft' },
+            orderBy: { id: 'desc' },
+            select: { id: true, total_amount: true },
+        });
+        if (!estimate) return;
+
+        await this.applyPaymentSchedule(inquiry, estimate, brandId, new Date());
+    }
+
     private async applyPaymentSchedule(
         inquiry: { wedding_date: Date | null; preferred_payment_schedule_template_id: number | null },
         estimate: { id: number | bigint; total_amount: number | Decimal | null },

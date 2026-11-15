@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { Box, Typography } from "@mui/material";
 import { alpha, keyframes } from "@mui/material/styles";
 import { getDaysUntil } from "@/features/workflow/proposals/utils/portal/formatting";
+import { readProposalCurrency } from "@projectflo/shared";
 import { useReveal } from "@/features/workflow/proposals/utils/portal/animations";
 import { ProposalScrollContext } from "./ProposalScrollContext";
 import type { PortalThemeColors } from "@/features/workflow/proposals/utils/portal/themes";
@@ -585,7 +586,7 @@ export default function ProposalView({
                ═══════════════════════════════════════════════════════════ */}
             <Box data-snap="" sx={vpSection(null, { px: { xs: 2.5, md: 3 } })}>
                 <Box sx={{ maxWidth: 760, width: "100%" }}>
-                    {track("pricing", <PricingSection content={content} estimate={estimate} pkg={pkg} eventDays={eventDays} films={films} {...shared} />)}
+                    {track("pricing", <PricingSection content={content} estimate={estimate} pkg={pkg} eventDays={eventDays} films={films} currency={quote?.currency} {...shared} />)}
                 </Box>
             </Box>
 
@@ -605,7 +606,7 @@ export default function ProposalView({
                         <PaymentTermsSection
                             milestones={quote.payment_milestones}
                             totalAmount={parseFloat(String(quote.total_amount))}
-                            currency={quote.currency ?? "USD"}
+                            currency={readProposalCurrency(quote.currency)}
                             {...shared}
                         />
                     ))}

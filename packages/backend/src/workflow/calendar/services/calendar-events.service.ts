@@ -189,8 +189,27 @@ export class CalendarEventsService {
     }
 
     async deleteEvent(id: number) {
-        await this.findEventById(id);
-        return this.prisma.calendar_events.delete({ where: { id } });
+        const existing = await this.findEventById(id);
+        const deleted = await this.prisma.calendar_events.delete({ where: { id } });
+
+        if (existing.event_type === 'DISCOVERY_CALL' && existing.inquiry_id) {
+            const remaining = await this.prisma.calendar_events.count({
+                where: { inquiry_id: existing.inquiry_id, event_type: 'DISCOVERY_CALL' },
+            });
+            if (remaining === 0) {
+                try {
+                    await this.inquiryTasksService.setAutoSubtaskStatus(
+                        existing.inquiry_id,
+                        'schedule_discovery_call',
+                        false,
+                    );
+                } catch {
+                    // The appointment is already gone. The task reopen is best-effort.
+                }
+            }
+        }
+
+        return deleted;
     }
 
     async getEventsForDateRange(startDate: string, endDate: string, crewId?: number, brandId?: number) {

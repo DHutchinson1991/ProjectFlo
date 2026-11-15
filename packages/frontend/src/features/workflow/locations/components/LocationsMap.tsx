@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '../map-tiles';
 import type { LocationsLibrary } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,12 +79,12 @@ export function LocationsMap({ locations, highlightedId, onMarkerClick, height =
                 style={{ height: '100%', width: '100%' }}
                 className="locations-map-dark"
                 zoomControl={true}
-                attributionControl={false}
+                attributionControl
                 scrollWheelZoom={true}
             >
                 <TileLayer
-                    url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
-                    subdomains="abcd"
+                    url={MAP_TILE_URL}
+                    attribution={MAP_TILE_ATTRIBUTION}
                     maxZoom={19}
                 />
 

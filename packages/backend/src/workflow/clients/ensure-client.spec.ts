@@ -1,4 +1,5 @@
 import { pickInquiryForClient, shouldRetargetClientInquiry } from './ensure-client';
+import { resolveAccountChoice } from './account-choice';
 
 describe('ensure client inquiry link', () => {
     it('replaces a missing or booked inquiry and keeps an open one', () => {
@@ -17,5 +18,17 @@ describe('ensure client inquiry link', () => {
             { id: 8, status: 'Booked', archivedAt: null },
         ])?.id).toBe(8);
         expect(pickInquiryForClient([])).toBeNull();
+    });
+});
+
+describe('account choice', () => {
+    it('uses the only account and refuses to guess between two', () => {
+        const only = [{ id: 4, displayName: 'Pass Two' }];
+        const two = [...only, { id: 9, displayName: 'Lee Events' }];
+        expect(resolveAccountChoice([])).toEqual({ kind: 'create' });
+        expect(resolveAccountChoice(only)).toEqual({ kind: 'use', clientId: 4 });
+        expect(resolveAccountChoice(two)).toEqual({ kind: 'selection_required', accounts: two });
+        expect(resolveAccountChoice(two, 9)).toEqual({ kind: 'use', clientId: 9 });
+        expect(resolveAccountChoice(two, 3)).toEqual({ kind: 'not_a_member' });
     });
 });

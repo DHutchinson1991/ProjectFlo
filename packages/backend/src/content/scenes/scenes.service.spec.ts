@@ -15,6 +15,8 @@ const mockPrisma = {
   filmScene: {
     count: jest.fn(),
     create: jest.fn(),
+    findUnique: jest.fn(),
+    update: jest.fn(),
   },
 };
 
@@ -86,5 +88,44 @@ describe('ScenesCrudService', () => {
     mockPrisma.film.findUnique.mockResolvedValue(null);
 
     await expect(service.create(dto)).rejects.toThrow(NotFoundException);
+  });
+
+  it('preserves shot_count and duration_seconds on partial rename', async () => {
+    const now = new Date('2026-04-20T00:00:00.000Z');
+    mockPrisma.filmScene.findUnique.mockResolvedValue({
+      id: 12,
+      film_id: 7,
+      name: 'Old name',
+      shot_count: 8,
+      duration_seconds: 90,
+    });
+    mockPrisma.filmScene.update.mockResolvedValue({
+      id: 12,
+      film_id: 7,
+      name: 'New name',
+      mode: SceneType.MOMENTS,
+      scene_template_id: null,
+      shot_count: 8,
+      duration_seconds: 90,
+      montage_style: null,
+      montage_bpm: null,
+      order_index: 0,
+      created_at: now,
+      updated_at: now,
+    });
+
+    await service.update(12, { name: 'New name' });
+
+    expect(mockPrisma.filmScene.update).toHaveBeenCalledWith({
+      where: { id: 12 },
+      data: expect.not.objectContaining({
+        shot_count: null,
+        duration_seconds: null,
+      }),
+    });
+    const data = mockPrisma.filmScene.update.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty('shot_count');
+    expect(data).not.toHaveProperty('duration_seconds');
+    expect(data.name).toBe('New name');
   });
 });

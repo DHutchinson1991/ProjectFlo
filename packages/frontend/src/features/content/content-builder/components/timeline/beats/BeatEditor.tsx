@@ -21,6 +21,7 @@ interface BeatEditorBeat {
   duration_seconds: number;
   order_index?: number;
   shot_count?: number | null;
+  notes?: string | null;
   recording_setup?: {
     camera_track_ids: number[];
     audio_track_ids: number[];
@@ -61,6 +62,7 @@ const BeatEditor: React.FC<BeatEditorProps> = ({ open, beat, allTracks = [], sce
   const [name, setName] = React.useState(beat?.name || "");
   const [durationSeconds, setDurationSeconds] = React.useState<number>(beat?.duration_seconds || 10);
   const [shotCount, setShotCount] = React.useState<number>(beat?.shot_count || 0);
+  const [notes, setNotes] = React.useState(beat?.notes || "");
   const [selectedCameraTrackIds, setSelectedCameraTrackIds] = React.useState<number[]>([]);
   const [selectedAudioTrackIds, setSelectedAudioTrackIds] = React.useState<number[]>([]);
   const [graphicsEnabled, setGraphicsEnabled] = React.useState(false);
@@ -112,6 +114,7 @@ const BeatEditor: React.FC<BeatEditorProps> = ({ open, beat, allTracks = [], sce
     setName(beat?.name || "");
     setDurationSeconds(beat?.duration_seconds || 10);
     setShotCount(beat?.shot_count || 0);
+    setNotes(beat?.notes || "");
 
     const videoTracks = allTracks.filter((track) => (track.track_type || "").toLowerCase() === "video");
     const audioTracks = allTracks.filter((track) => (track.track_type || "").toLowerCase() === "audio");
@@ -142,6 +145,7 @@ const BeatEditor: React.FC<BeatEditorProps> = ({ open, beat, allTracks = [], sce
       duration_seconds: durationSeconds || 1,
       order_index: beat?.order_index,
       shot_count: shotCount || 0,
+      notes: notes.trim() || null,
       recording_setup: {
         camera_track_ids: selectedCameraTrackIds,
         audio_track_ids: selectedAudioTrackIds,
@@ -180,6 +184,16 @@ const BeatEditor: React.FC<BeatEditorProps> = ({ open, beat, allTracks = [], sce
               inputProps={{ min: 1 }}
               InputLabelProps={{ sx: { color: 'rgba(255,255,255,0.7)' } }}
               sx={{ input: { color: 'white' }, '& fieldset': { borderColor: 'rgba(255,255,255,0.3)' } }}
+            />
+            <TextField
+              label="Editing notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              multiline
+              minRows={2}
+              placeholder="Notes for this film only"
+              InputLabelProps={{ sx: { color: 'rgba(255,255,255,0.7)' } }}
+              sx={{ textarea: { color: 'white' }, '& fieldset': { borderColor: 'rgba(255,255,255,0.3)' } }}
             />
             <TextField
               label="Shot Count"

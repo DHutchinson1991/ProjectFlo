@@ -10,6 +10,7 @@ export interface SceneBeat {
   order_index: number;
   shot_count?: number | null;
   duration_seconds: number;
+  notes?: string | null;
   source_activity_id?: number | null;
   source_moment_id?: number | null;
   source_scene_id?: number | null;
@@ -33,6 +34,7 @@ export interface CreateSceneBeatDto {
   source_activity_id?: number;
   source_moment_id?: number;
   source_scene_id?: number;
+  notes?: string | null;
 }
 
 export interface UpdateSceneBeatDto {
@@ -40,4 +42,5 @@ export interface UpdateSceneBeatDto {
   order_index?: number;
   duration_seconds?: number;
   shot_count?: number | null;
+  notes?: string | null;
 }

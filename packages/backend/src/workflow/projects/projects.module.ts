@@ -13,6 +13,7 @@ import { ProjectTaskReassignService } from './project-task-reassign.service';
 import { ProjectFilmCloneService } from './project-film-clone.service';
 import { ProjectFilmSceneCloneService } from './project-film-scene-clone.service';
 import { WeddingSyncService } from './wedding-sync.service';
+import { BookingBriefService } from './booking-brief.service';
 import { PrismaModule } from '../../platform/prisma/prisma.module';
 import { ScheduleModule } from '../../content/schedule/schedule.module';
 import { LocationsModule } from '../locations/locations.module';
@@ -20,7 +21,7 @@ import { LocationsModule } from '../locations/locations.module';
 @Module({
     imports: [PrismaModule, forwardRef(() => ScheduleModule), LocationsModule],
     controllers: [ProjectsController],
-    providers: [ProjectsService, ProjectQueryService, ProjectPackageCloneService, ProjectPackageSnapshotService, ProjectSnapshotSummaryService, ProjectSnapshotScheduleService, ProjectSnapshotCrewService, ProjectPackagePrefillService, ProjectPackageSyncService, ProjectTaskReassignService, ProjectFilmCloneService, ProjectFilmSceneCloneService, WeddingSyncService],
-    exports: [ProjectsService, ProjectQueryService, ProjectPackageCloneService, ProjectPackageSnapshotService, ProjectPackageSyncService, ProjectFilmCloneService, ProjectFilmSceneCloneService, WeddingSyncService],
+    providers: [ProjectsService, ProjectQueryService, ProjectPackageCloneService, ProjectPackageSnapshotService, ProjectSnapshotSummaryService, ProjectSnapshotScheduleService, ProjectSnapshotCrewService, ProjectPackagePrefillService, ProjectPackageSyncService, ProjectTaskReassignService, ProjectFilmCloneService, ProjectFilmSceneCloneService, WeddingSyncService, BookingBriefService],
+    exports: [ProjectsService, ProjectQueryService, ProjectPackageCloneService, ProjectPackageSnapshotService, ProjectPackageSyncService, ProjectFilmCloneService, ProjectFilmSceneCloneService, WeddingSyncService, BookingBriefService],
 })
 export class ProjectsModule { }

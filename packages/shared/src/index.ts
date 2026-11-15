@@ -10,6 +10,7 @@ export {
   computeOfferCrewCost,
   computePackagePricing,
   buildOfferEstimateLines,
+  scheduledDeposit,
 } from './pricing';
 export type {
   Numeric,
@@ -26,8 +27,13 @@ export type {
 export {
   getCurrencySymbol,
   formatCurrency,
+  readProposalCurrency,
+  readContractCurrency,
   DEFAULT_CURRENCY,
 } from './formatting';
+
+export { invoiceStanding } from './invoice-standing';
+export type { InvoiceStanding } from './invoice-standing';
 
 export {
   resolveHourlyRate,
@@ -188,6 +194,29 @@ export type {
   ComputeFramingInput,
   ComputeFramingResult,
 } from './shot-framing';
+
+export {
+  allocatedCameraSlotsFromKeys,
+  allocatedCameraSlotsFromNotes,
+  allocatedCameraTrackIds,
+  cameraCoverageWarning,
+  cameraSlotIndex,
+  countActivityCoverage,
+  primaryAllocatedCameraTrack,
+} from './camera-coverage';
+export type { CoverageTrack } from './camera-coverage';
+
+export {
+  linkPresentationLabel,
+  normaliseCoverageSlots,
+  presentMomentLink,
+  slotKeyForTrack,
+  tracksForCoverageSlots,
+} from './moment-link';
+export type { LinkPresentation, MomentLinkState } from './moment-link';
+
+export { flattenScheduleDay, layoutScheduleDay } from './schedule-sections';
+export type { ScheduleActivityRef, ScheduleLayoutRow, ScheduleSectionRef } from './schedule-sections';
 
 export type {
   FloorPlanSceneViewModel,

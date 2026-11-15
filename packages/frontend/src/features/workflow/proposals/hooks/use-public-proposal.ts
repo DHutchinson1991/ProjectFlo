@@ -12,7 +12,8 @@ export function usePublicProposal(token: string | null | undefined, preview = fa
     queryKey: proposalKeys.publicDetail(normalizedToken),
     queryFn: () => publicProposalsApi.getByShareToken(normalizedToken!, preview),
     enabled: !!normalizedToken,
-    refetchInterval: preview ? false : 5_000,
+    retry: false,
+    refetchInterval: (query) => (preview || query.state.status === 'error' ? false : 5_000),
   });
 
   const reload = () =>

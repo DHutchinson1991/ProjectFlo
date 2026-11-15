@@ -66,6 +66,8 @@ describe('command center event facts', () => {
         const facts = readCommandCenterFacts({
             status: 'New',
             eventDate: '2027-06-01',
+            dateState: 'Exact',
+            eventTimeframe: 'Summer 2027',
             contact: booker,
             responses: {
                 event_type: 'wedding',
@@ -78,10 +80,70 @@ describe('command center event facts', () => {
         });
 
         expect(facts.eventDate).toBe('2027-06-01');
+        expect(facts.dateState).toBe('Exact');
         expect(facts.approximateDate).toBe('Summer 2027');
         expect(facts.partnerName).toBe('Grace Hopper');
         expect(facts.venueName).toBeNull();
         expect(facts.guestCount).toBeNull();
+    });
+
+    it('does not treat an unknown date as a confirmed event day', () => {
+        const facts = readCommandCenterFacts({
+            status: 'New',
+            eventDate: '2027-06-01',
+            dateState: 'Unknown',
+            contact: booker,
+            selectedPackageId: 1,
+            clientId: 364,
+            client: { id: 364, display_name: 'Alex Lead', account_type: 'Individual' },
+            responses: {
+                event_type: 'wedding',
+                date_state: 'unknown',
+                wedding_date: '2027-06-01',
+                venue_certainty: 'unknown',
+                venue_name: 'Should not show',
+                package_path: 'pick',
+                special_requests: 'Please film the speeches.',
+            },
+        });
+
+        expect(facts.eventDate).toBeNull();
+        expect(facts.dateState).toBe('Unknown');
+        expect(facts.dateStateLabel).toBe('Date unknown');
+        expect(facts.venueName).toBeNull();
+        expect(facts.packageSelected).toBe(true);
+        expect(facts.packageReady).toBe(true);
+        expect(facts.accountId).toBe(364);
+        expect(facts.accountLabel).toBe('Alex Lead · Individual');
+        expect(facts.specialRequests).toBe('Please film the speeches.');
+    });
+
+    it('keeps a bespoke brief path without pretending a package was selected', () => {
+        const facts = readCommandCenterFacts({
+            status: 'New',
+            dateState: 'Unknown',
+            contact: { first_name: 'Casey', last_name: '' },
+            clientId: 397,
+            client: { id: 397, display_name: 'Casey', account_type: 'Individual' },
+            responses: {
+                event_type: 'birthday',
+                date_state: 'unknown',
+                package_path: 'assist',
+                guest_count_state: 'unknown',
+                bespoke_brief: 'A short film of the party.',
+                special_requests: 'Please avoid flash.',
+                is_birthday_person: 'yes',
+            },
+        });
+
+        expect(facts.eventDate).toBeNull();
+        expect(facts.eventTypeLabel).toBe('Birthday');
+        expect(facts.guestCount).toBe("We're not sure yet");
+        expect(facts.packageSelected).toBe(false);
+        expect(facts.packageReady).toBe(false);
+        expect(facts.birthdayLine).toBe('Contact is the birthday person');
+        expect(facts.accountLabel).toBe('Casey · Individual');
+        expect(facts.specialRequests).toBe('Please avoid flash.');
     });
 
     it('keeps contact and date when the optional steps were skipped', () => {

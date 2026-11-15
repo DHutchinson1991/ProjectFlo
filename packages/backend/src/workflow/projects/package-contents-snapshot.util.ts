@@ -19,6 +19,7 @@ type SnapshotPackageInput = {
   contents: Prisma.JsonValue | null;
   source_day_blueprint_id?: number | null;
   source_day_blueprint_version_id?: number | null;
+  payment_schedule_template_id?: number | null;
   source_day_blueprint?: BlueprintRef | null;
   source_day_blueprint_version?: BlueprintVersionRef | null;
 };
@@ -34,6 +35,7 @@ type PackageContentsSnapshot = Prisma.InputJsonObject & {
   source_day_blueprint_display_name: string | null;
   source_day_blueprint_key: string | null;
   source_day_blueprint_version_number: number | null;
+  payment_schedule_template_id: number | null;
 };
 
 export function buildPackageContentsSnapshot(pkg: SnapshotPackageInput | null): PackageContentsSnapshot | null {
@@ -50,5 +52,6 @@ export function buildPackageContentsSnapshot(pkg: SnapshotPackageInput | null): 
     source_day_blueprint_display_name: pkg.source_day_blueprint?.display_name ?? null,
     source_day_blueprint_key: pkg.source_day_blueprint?.key ?? null,
     source_day_blueprint_version_number: pkg.source_day_blueprint_version?.version_number ?? null,
+    payment_schedule_template_id: pkg.payment_schedule_template_id ?? null,
   };
 }

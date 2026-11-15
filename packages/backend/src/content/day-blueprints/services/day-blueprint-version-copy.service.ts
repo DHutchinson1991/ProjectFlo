@@ -11,6 +11,7 @@ export const dayBlueprintVersionCopyInclude = {
   days: {
     orderBy: { order_index: 'asc' as const },
     include: {
+      sections: { orderBy: { order_index: 'asc' as const } },
       activities: {
         orderBy: { order_index: 'asc' as const },
         include: {
@@ -116,10 +117,24 @@ export class DayBlueprintVersionCopyService {
       });
       dayIdMap.set(day.id, createdDay.id);
 
+      const sectionIdMap = new Map<number, number>();
+      for (const section of day.sections ?? []) {
+        const createdSection = await tx.dayBlueprintSection.create({
+          data: {
+            day_blueprint_day_id: createdDay.id,
+            name: section.name,
+            color: section.color,
+            order_index: section.order_index,
+          },
+        });
+        sectionIdMap.set(section.id, createdSection.id);
+      }
+
       for (const activity of day.activities) {
         const createdActivity = await tx.dayBlueprintActivity.create({
           data: {
             day_blueprint_day_id: createdDay.id,
+            section_id: activity.section_id ? sectionIdMap.get(activity.section_id) ?? null : null,
             name: activity.name,
             description: activity.description,
             icon: activity.icon,

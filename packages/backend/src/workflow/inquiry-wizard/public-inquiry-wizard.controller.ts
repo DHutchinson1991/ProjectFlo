@@ -1,20 +1,12 @@
-import {
-    Controller,
-    Get,
-    Post,
-    Patch,
-    Body,
-    Param,
-    Query,
-    ParseIntPipe,
-    ValidationPipe,
-} from '@nestjs/common';
+import { HttpException, Controller, Get, Post, Patch, Body, Param, Query, ParseIntPipe, ValidationPipe, Req } from '@nestjs/common';
+import { Request } from 'express';
 import { InquiryWizardTemplateService } from './services/inquiry-wizard-template.service';
 import { InquiryWizardSubmissionService } from './services/inquiry-wizard-submission.service';
 import { CalendarDiscoveryService } from '../calendar/services/calendar-discovery.service';
 import { PublicSubmissionDto } from './dto/public-submission.dto';
 import { UpdateSubmissionResponsesDto } from './dto/update-submission-responses.dto';
 import { PublicDiscoveryCallSlotsQueryDto } from './dto/public-discovery-call-slots-query.dto';
+import { publicSubmitAllowed } from './services/public-submit-limit';
 
 @Controller('api/inquiry-wizard/share')
 export class PublicInquiryWizardController {
@@ -48,8 +40,26 @@ export class PublicInquiryWizardController {
     async submit(
         @Param('token') token: string,
         @Body(new ValidationPipe({ transform: true })) dto: PublicSubmissionDto,
+        @Req() req: Request,
     ) {
-        return this.submissionService.createPublicSubmission(token, dto);
+        const address = req.ip || req.socket?.remoteAddress || 'unknown';
+        if (!publicSubmitAllowed(address)) {
+            throw new HttpException('Please wait a moment and try again.', 429);
+        }
+        try {
+            return await this.submissionService.createPublicSubmission(token, dto);
+        } catch (error) {
+            if (error instanceof HttpException) {
+                const body = error.getResponse();
+                const code = typeof body === 'object' && body !== null && 'code' in body
+                    ? String((body as { code?: unknown }).code ?? '')
+                    : '';
+                if (code.startsWith('ACCOUNT_')) {
+                    throw new HttpException('We could not complete that submission. Please try again.', 400);
+                }
+            }
+            throw error;
+        }
     }
 
     @Patch('submission/:submissionId/responses')

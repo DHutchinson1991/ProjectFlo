@@ -22,6 +22,7 @@ import {
   CloneDayBlueprintDto,
   CreateDayBlueprintActivityDto,
   CreateDayBlueprintAiProposalDto,
+  CreateDayBlueprintSectionDto,
   CreateDayBlueprintDayDto,
   CreateDayBlueprintDto,
   CreateDayBlueprintLocationRoleDto,
@@ -41,6 +42,7 @@ import {
   RefineDayBlueprintDayDto,
   StartDayBlueprintAiRunDto,
   UpdateDayBlueprintActivityDto,
+  UpdateDayBlueprintSectionDto,
   UpdateDayBlueprintDayDto,
   UpdateDayBlueprintDto,
   UpdateDayBlueprintLocationRoleDto,
@@ -246,6 +248,29 @@ export class DayBlueprintsController {
   @Delete('days/:dayId')
   deleteDay(@Param('dayId', ParseIntPipe) dayId: number) {
     return this.authoring.deleteDay(dayId);
+  }
+
+  // ─── Authoring: sections (headings only) ─────────────────────────
+
+  @Post('days/:dayId/sections')
+  createSection(
+    @Param('dayId', ParseIntPipe) dayId: number,
+    @Body(new ValidationPipe({ transform: true, whitelist: true })) dto: CreateDayBlueprintSectionDto,
+  ) {
+    return this.authoring.createSection(dayId, dto);
+  }
+
+  @Patch('sections/:sectionId')
+  updateSection(
+    @Param('sectionId', ParseIntPipe) sectionId: number,
+    @Body(new ValidationPipe({ transform: true, whitelist: true })) dto: UpdateDayBlueprintSectionDto,
+  ) {
+    return this.authoring.updateSection(sectionId, dto);
+  }
+
+  @Delete('sections/:sectionId')
+  deleteSection(@Param('sectionId', ParseIntPipe) sectionId: number) {
+    return this.authoring.deleteSection(sectionId);
   }
 
   // ─── Authoring: activities ───────────────────────────────────────

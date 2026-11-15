@@ -46,6 +46,7 @@ import {
 
 // ─── Card components (shared with package designer) ───────────────────
 import { ActivitiesCard } from '../package-template/ActivitiesCard';
+import { CoverageChoices, coverageOptionsFromEquipment } from '../shared/CoverageChoices';
 import { SubjectsCard } from '@/features/catalog/packages/components/detail/cards/SubjectsCard';
 import { LocationsCard } from '@/features/catalog/packages/components/detail/cards/LocationsCard';
 import { CrewCard } from '@/features/catalog/packages/components/detail/cards/CrewCard';
@@ -504,6 +505,38 @@ function ScheduleEditorContent({
                 </>
                 }
                 col4={
+                    <>
+                    {owner.type === 'project' && selectedActivityId ? (
+                        <Box sx={{ ...cardSx, p: 2, mb: 2 }}>
+                            <Typography sx={{ fontSize: '0.8rem', fontWeight: 600, mb: 1 }}>
+                                {(activities as Array<{ id: number; name?: string }>).find((activity) => activity.id === selectedActivityId)?.name || 'Activity'} coverage
+                            </Typography>
+                            <CoverageChoices
+                                owner="project"
+                                level="activity"
+                                activityId={selectedActivityId}
+                                options={coverageOptionsFromEquipment((equipmentContents.day_equipment?.[String(activeDayId)] ?? []) as Array<{ slot_type?: string; track_number?: number; equipment?: { item_name?: string } }>)}
+                                activitySlots={((activities as Array<{ id: number; coverage_slots?: string[] }>).find((activity) => activity.id === selectedActivityId)?.coverage_slots) ?? []}
+                                onSaved={(patch) => setActivities((previous: Array<{ id: number }>) => previous.map((activity) => activity.id === selectedActivityId ? { ...activity, ...patch } : activity))}
+                            />
+                            {((activities as Array<{ id: number; moments?: Array<{ id: number; name: string; coverage_mode?: 'INHERIT' | 'CUSTOM'; custom_coverage_slots?: string[] }> }>).find((activity) => activity.id === selectedActivityId)?.moments ?? []).map((moment) => (
+                                <Box key={moment.id} sx={{ mt: 1.5 }}>
+                                    <Typography sx={{ fontSize: '0.72rem', color: '#cbd5e1', mb: 0.5 }}>{moment.name}</Typography>
+                                    <CoverageChoices
+                                        owner="project"
+                                        level="moment"
+                                        activityId={selectedActivityId}
+                                        momentId={moment.id}
+                                        options={coverageOptionsFromEquipment((equipmentContents.day_equipment?.[String(activeDayId)] ?? []) as Array<{ slot_type?: string; track_number?: number; equipment?: { item_name?: string } }>)}
+                                        activitySlots={((activities as Array<{ id: number; coverage_slots?: string[] }>).find((activity) => activity.id === selectedActivityId)?.coverage_slots) ?? []}
+                                        mode={moment.coverage_mode ?? 'INHERIT'}
+                                        customSlots={moment.custom_coverage_slots ?? []}
+                                        onSaved={(patch) => setActivities((previous: Array<{ id: number; moments?: Array<{ id: number }> }>) => previous.map((activity) => activity.id === selectedActivityId ? { ...activity, moments: (activity.moments ?? []).map((item) => item.id === moment.id ? { ...item, ...patch } : item) } : activity))}
+                                    />
+                                </Box>
+                            ))}
+                        </Box>
+                    ) : null}
                     <InstanceTaskPreviewCard
                         taskPreview={taskPreview}
                         taskPreviewLoading={taskPreviewLoading}
@@ -514,6 +547,7 @@ function ScheduleEditorContent({
                         currency={currency}
                         cardSx={cardSx}
                     />
+                    </>
                 }
             />
 

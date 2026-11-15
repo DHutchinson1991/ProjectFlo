@@ -2,11 +2,13 @@ import { Injectable, Inject, NotFoundException, ForbiddenException, BadRequestEx
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { ProposalCrudService } from './proposal-crud.service';
-import { generateIntroMessageFromTemplate, ProposalContentGeneratorService } from './proposal-content-generator.service';
+import { generateIntroMessageFromTemplate, proposalAddressee, ProposalContentGeneratorService } from './proposal-content-generator.service';
+import { readPartnerFromSubmissions } from '../../clients/couple-name';
 import type { ContractSigningService } from '../../../finance/contracts/services/contract-signing.service';
 import type { ContractsService } from '../../../finance/contracts/contracts.service';
 import { randomUUID } from 'crypto';
 import { NotificationsService } from '../../../platform/notifications/notifications.service';
+import { nextAgreementAction } from '../../../finance/contracts/agreement-selection';
 
 @Injectable()
 export class ProposalLifecycleService {
@@ -120,8 +122,17 @@ export class ProposalLifecycleService {
         }));
 
         const firstName = proposal.inquiry.contact?.first_name || '';
+        const lastName = proposal.inquiry.contact?.last_name || '';
+        const submissions = await this.prisma.inquiry_wizard_submissions.findMany({
+            where: { inquiry_id: proposal.inquiry_id },
+            orderBy: { submitted_at: 'asc' },
+            select: { responses: true },
+        });
         const eventType = proposal.inquiry.event_category || 'Event';
-        const personalMessage = generateIntroMessageFromTemplate(eventType, firstName);
+        const personalMessage = generateIntroMessageFromTemplate(
+            eventType,
+            proposalAddressee(firstName, lastName, readPartnerFromSubmissions(submissions)),
+        );
         const refreshed = brand
             ? await this.contentGen.rewriteLegacyHero(proposal, brand.id)
             : proposal;
@@ -178,6 +189,9 @@ export class ProposalLifecycleService {
             include: { inquiry: { include: { contact: { select: { first_name: true, last_name: true, email: true } } } } },
         });
         if (!proposal) throw new NotFoundException('Proposal not found');
+        if (proposal.status === 'Accepted' && response === 'Accepted') {
+            return proposal;
+        }
         if (proposal.status !== 'Sent' && !(proposal.status === 'Accepted' && response === 'Reconsideration')) {
             throw new ForbiddenException('This proposal cannot be responded to in its current state.');
         }
@@ -216,10 +230,6 @@ export class ProposalLifecycleService {
             where: { inquiry_id: inquiryId, status: { in: ['Draft', 'Sent'] } },
             data: { status: 'Accepted' },
         });
-        await this.prisma.invoices.updateMany({
-            where: { inquiry_id: inquiryId, status: 'Draft' },
-            data: { status: 'Sent' },
-        });
 
         await this._sendContractForAcceptedProposal(inquiryId, contact);
     }
@@ -239,17 +249,16 @@ export class ProposalLifecycleService {
                 .join(' ') || 'Client';
         const brandId = inquiry?.contact?.brand_id;
 
-        let contract = await this.prisma.contracts.findFirst({
+        const contracts = await this.prisma.contracts.findMany({
             where: { inquiry_id: inquiryId },
-            orderBy: { id: 'desc' },
+            select: { id: true, status: true },
         });
+        const action = nextAgreementAction(contracts);
+        if (action.type === 'keep-signed' || action.type === 'keep-sent') return;
 
-        let contractId = contract?.id ?? null;
-        let contractStatus = contract?.status ?? null;
+        let contractId = action.type === 'send-draft' ? action.contractId : null;
 
-        if (contractStatus === 'Sent' || contractStatus === 'Signed') return;
-
-        if (!contractId && brandId) {
+        if (action.type === 'compose' && brandId) {
             const defaultTemplate = await this.prisma.contract_templates.findFirst({
                 where: { brand_id: brandId, is_default: true, is_active: true },
             });
@@ -259,7 +268,6 @@ export class ProposalLifecycleService {
                         template_id: defaultTemplate.id,
                     });
                     contractId = composed.id;
-                    contractStatus = composed.status;
                 } catch (err) {
                     this.logger.error(
                         `Failed to compose contract after proposal accept for inquiry ${inquiryId}: ${err instanceof Error ? err.message : err}`,
@@ -274,7 +282,7 @@ export class ProposalLifecycleService {
             return;
         }
         if (!email) {
-            this.logger.warn(`No contact email for inquiry ${inquiryId} — contract ${contractId} left as ${contractStatus}`);
+            this.logger.warn(`No contact email for inquiry ${inquiryId} — contract ${contractId} left unsent`);
             return;
         }
 

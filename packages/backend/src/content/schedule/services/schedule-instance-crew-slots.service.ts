@@ -1,6 +1,7 @@
-﻿import { Injectable, NotFoundException } from '@nestjs/common';
+﻿import { Inject, Injectable, Logger, NotFoundException, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { InquiryTasksService } from '../../../workflow/tasks/inquiry/services/inquiry-tasks.service';
+import { WeddingSyncService } from '../../../workflow/projects/wedding-sync.service';
 import {
   InstanceOwner,
   CreateInstanceCrewSlotDto,
@@ -10,9 +11,13 @@ import { resolveReadableScheduleOwner } from '../resolve-schedule-owner';
 
 @Injectable()
 export class ScheduleInstanceCrewSlotsService {
+  private readonly logger = new Logger(ScheduleInstanceCrewSlotsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly inquiryTasksService: InquiryTasksService,
+    @Inject(forwardRef(() => WeddingSyncService))
+    private readonly weddingSync: WeddingSyncService,
   ) {}
 
   private readonly instanceCrewSlotInclude = {
@@ -128,6 +133,16 @@ export class ScheduleInstanceCrewSlotsService {
 
     if (existing.inquiry_id && existing.job_role_id && crewId) {
       await this.inquiryTasksService.autoAssignByRole(existing.inquiry_id, existing.job_role_id, crewId);
+    }
+
+    if (existing.project_id) {
+      try {
+        await this.weddingSync.syncProject(existing.project_id);
+      } catch (error) {
+        this.logger.warn(
+          `Crew was assigned on project ${existing.project_id}, but the wedding sync did not finish: ${error instanceof Error ? error.message : error}`,
+        );
+      }
     }
 
     const row = await this.prisma.projectCrewSlot.findUnique({

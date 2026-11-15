@@ -113,10 +113,9 @@ npx prisma db seed
 ```
 
 - For schema changes:
-  - Stop server(s)
   - Edit `prisma/schema.prisma`
-  - `npx prisma migrate dev --name "describe-change"`
-  - `npx prisma generate`
+  - `pnpm db:migration:create describe_change`, then ask Agent 3 to apply it
+  - `pnpm db:generate`
   - Re-run seeds
 
 ## Common Pitfalls

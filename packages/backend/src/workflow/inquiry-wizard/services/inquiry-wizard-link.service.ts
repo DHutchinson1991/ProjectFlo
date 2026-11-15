@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma, $Enums } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { InquiryCrudService } from '../../inquiries/services/inquiry-crud.service';
@@ -7,7 +7,14 @@ import { CreateInquiryDto } from '../../inquiries/dto/inquiries.dto';
 import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.service';
 import { InquiryWizardPrefillService } from './inquiry-wizard-prefill.service';
 import { CreateInquiryWizardSubmissionDto } from '../dto/create-inquiry-wizard-submission.dto';
+import { EventDateRejectedError, resolveInquiryEventDate } from '../../inquiries/event-date';
+import { classifyPublicEmail, studioMatchNote } from './public-email-match';
 import { notesFromWizard } from '../../inquiries/wizard-response-facts';
+
+function cataloguePackageId(value: unknown): number | undefined {
+    const id = typeof value === 'number' ? value : Number(value);
+    return Number.isInteger(id) && id > 0 ? id : undefined;
+}
 
 @Injectable()
 export class InquiryWizardLinkService {
@@ -33,9 +40,32 @@ export class InquiryWizardLinkService {
         const contactId = existingInquiry?.contact_id ?? undefined;
         const inquiryUpdate: Record<string, unknown> = {};
 
-        // Always prefer wizard-submitted date over placeholder date set at inquiry creation
-        if (responses['wedding_date'])
-            inquiryUpdate.wedding_date = new Date(responses['wedding_date'] as string);
+        // The New Inquiry button stores today as a placeholder. The wizard answer replaces it,
+        // including when the customer says the date is unknown.
+        const hasDateAnswer = typeof responses['date_state'] === 'string'
+            || typeof responses['wedding_date'] === 'string'
+            || typeof responses['wedding_date_approx'] === 'string';
+        if (hasDateAnswer) {
+            const timeframe = typeof responses['wedding_date_approx'] === 'string' ? responses['wedding_date_approx'] : null;
+            try {
+                const eventDate = resolveInquiryEventDate({
+                    dateState: typeof responses['date_state'] === 'string' ? responses['date_state'] : null,
+                    exactDate: typeof responses['wedding_date'] === 'string' ? responses['wedding_date'] : null,
+                    timeframe,
+                    previousTimeframe: existingInquiry?.event_timeframe,
+                    source: 'studio',
+                    allowHistorical: true,
+                });
+                inquiryUpdate.date_state = eventDate.date_state;
+                inquiryUpdate.wedding_date = eventDate.wedding_date ? new Date(eventDate.wedding_date) : null;
+                inquiryUpdate.event_timeframe = eventDate.event_timeframe;
+            } catch (error) {
+                if (error instanceof EventDateRejectedError) {
+                    throw new BadRequestException({ message: error.message, code: error.code });
+                }
+                throw error;
+            }
+        }
         if (!existingInquiry?.guest_count && responses['guest_count'])
             inquiryUpdate.guest_count = responses['guest_count'] as string;
         const notesValue = (responses['special_requests'] || responses['notes']) as string | undefined;
@@ -111,22 +141,44 @@ export class InquiryWizardLinkService {
     async createNewInquiry(
         payload: CreateInquiryWizardSubmissionDto,
         brandId: number,
-    ): Promise<{ inquiryId: number; contactId?: number }> {
+        source: 'public' | 'studio' = 'studio',
+    ): Promise<{ inquiryId?: number; contactId?: number; reviewNote?: string }> {
         const responses = payload.responses || {};
         const contact = payload.contact || {};
         const inquiry = payload.inquiry || {};
         const { randomUUID } = await import('crypto');
+        const timeframe = typeof responses['wedding_date_approx'] === 'string' ? responses['wedding_date_approx'] : null;
+        let eventDate;
+        try {
+            eventDate = resolveInquiryEventDate({
+                dateState: typeof responses['date_state'] === 'string' ? responses['date_state'] : null,
+                exactDate: typeof responses['wedding_date'] === 'string' ? responses['wedding_date'] : inquiry.wedding_date,
+                timeframe,
+                source,
+                allowHistorical: source === 'studio',
+            });
+        } catch (error) {
+            if (error instanceof EventDateRejectedError) {
+                throw new BadRequestException({ message: error.message, code: error.code });
+            }
+            throw error;
+        }
 
         const inferredInquiry: CreateInquiryDto = {
-            wedding_date: inquiry.wedding_date || (responses['wedding_date'] as string) || new Date().toISOString(),
-            guest_count: (inquiry.guest_count || (responses['guest_count'] as string)) as string | undefined,
+            wedding_date: eventDate.wedding_date ?? undefined,
+            date_state: eventDate.date_state,
+            event_timeframe: eventDate.event_timeframe ?? undefined,
+            allow_historical_date: source === 'studio',
+            guest_count: responses['guest_count_state'] === 'unknown'
+                ? undefined
+                : (inquiry.guest_count || (responses['guest_count'] as string)) as string | undefined,
             notes: notesFromWizard(inquiry.notes, responses),
             lead_source: inquiry.lead_source || (responses['lead_source'] as string) || 'Inquiry Wizard',
             lead_source_details: inquiry.lead_source_details || JSON.stringify(responses),
             selected_package_id: payload.selected_package_id || inquiry.selected_package_id,
             status: $Enums.inquiries_status.New,
             first_name: contact.first_name || (responses['contact_first_name'] as string) || 'Unknown',
-            last_name: contact.last_name || (responses['contact_last_name'] as string) || 'Lead',
+            last_name: contact.last_name || (responses['contact_last_name'] as string) || '',
             email: contact.email || (responses['contact_email'] as string) || `inquiry_wizard_${Date.now()}@temp.com`,
             phone_number: contact.phone_number || (responses['contact_phone'] as string) || '',
         };
@@ -141,7 +193,45 @@ export class InquiryWizardLinkService {
             inferredInquiry.event_category = String(responses['event_type']).trim();
         }
 
-        const createdInquiry = await this.inquiryCrudService.create(inferredInquiry, brandId);
+        let reviewNote: string | undefined;
+        let createOptions: { attachAccount?: boolean; reuseContact?: boolean } | undefined;
+        if (source === 'public') {
+            const existing = await this.prisma.contacts.findUnique({
+                where: { email: inferredInquiry.email },
+                select: { id: true, brand_id: true },
+            });
+            if (existing) {
+                const accountIds = existing.brand_id != null && existing.brand_id !== brandId
+                    ? []
+                    : (await this.prisma.client_contacts.findMany({
+                        where: { contact_id: existing.id, client: { brand_id: brandId, archived_at: null } },
+                        select: { client_id: true },
+                    })).map((row) => row.client_id);
+                const match = classifyPublicEmail({
+                    existingBrandId: existing.brand_id,
+                    submittingBrandId: brandId,
+                    accountIds,
+                });
+                reviewNote = studioMatchNote(match) ?? undefined;
+                if (match.kind === 'hold') return { reviewNote };
+                createOptions = { attachAccount: false, reuseContact: true };
+            }
+        } else {
+            const existing = await this.prisma.contacts.findUnique({
+                where: { email: inferredInquiry.email },
+                select: { id: true, brand_id: true },
+            });
+            // Reuse the row so a blank studio surname does not replace a stored one such as Lead.
+            if (existing && (existing.brand_id == null || existing.brand_id === brandId)) {
+                const clientId = payload.client_id;
+                createOptions = {
+                    reuseContact: true,
+                    ...(Number.isInteger(clientId) && (clientId as number) > 0 ? { clientId: clientId as number } : {}),
+                };
+            }
+        }
+
+        const createdInquiry = await this.inquiryCrudService.create(inferredInquiry, brandId, createOptions);
         const portalToken = randomUUID();
         await this.prisma.inquiries.update({
             where: { id: createdInquiry.id },
@@ -162,20 +252,33 @@ export class InquiryWizardLinkService {
             this.logger.error(`Inquiry Wizard prefill error for new inquiry ${createdInquiry.id}:`, err instanceof Error ? err.stack : err);
         }
 
-        return { inquiryId: createdInquiry.id, contactId: linkedContact?.id };
+        return { inquiryId: createdInquiry.id, contactId: linkedContact?.id, reviewNote };
     }
 
     async createInquiryFromResponses(responses: Record<string, unknown>, brandId: number): Promise<number> {
+        const timeframe = typeof responses['wedding_date_approx'] === 'string' ? responses['wedding_date_approx'] : null;
+        const eventDate = resolveInquiryEventDate({
+            dateState: typeof responses['date_state'] === 'string' ? responses['date_state'] : null,
+            exactDate: typeof responses['wedding_date'] === 'string' ? responses['wedding_date'] : undefined,
+            timeframe,
+            source: 'studio',
+            allowHistorical: true,
+        });
         const inferredInquiry = {
-            wedding_date: (responses['wedding_date'] as string) || new Date().toISOString(),
-            guest_count: (responses['guest_count'] as string),
+            wedding_date: eventDate.wedding_date ?? undefined,
+            date_state: eventDate.date_state,
+            event_timeframe: eventDate.event_timeframe ?? undefined,
+            allow_historical_date: true,
+            guest_count: responses['guest_count_state'] === 'unknown'
+                ? undefined
+                : (responses['guest_count'] as string),
             notes: notesFromWizard(undefined, responses),
             lead_source: (responses['lead_source'] as string) || 'Inquiry Wizard',
             lead_source_details: JSON.stringify(responses),
-            selected_package_id: undefined,
+            selected_package_id: cataloguePackageId(responses['selected_package']),
             status: $Enums.inquiries_status.New,
             first_name: (responses['contact_first_name'] as string) || 'Unknown',
-            last_name: (responses['contact_last_name'] as string) || 'Lead',
+            last_name: (responses['contact_last_name'] as string) || '',
             email: (responses['contact_email'] as string) || `inquiry_wizard_${Date.now()}@temp.com`,
             phone_number: (responses['contact_phone'] as string) || '',
         };

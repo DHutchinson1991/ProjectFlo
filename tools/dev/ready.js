@@ -121,7 +121,7 @@ function startDevServer() {
 }
 
 function tcpUrl(database) {
-    return `postgres://postgres:postgres@127.0.0.1:${DEV_PORTS.dbPort}/${database}?sslmode=disable&connection_limit=5&pgbouncer=true&connect_timeout=0&max_idle_connection_lifetime=0&pool_timeout=0&socket_timeout=0`;
+    return `postgres://postgres:postgres@127.0.0.1:${DEV_PORTS.dbPort}/${database}?sslmode=disable&connection_limit=3&pgbouncer=true&connect_timeout=0&max_idle_connection_lifetime=0&pool_timeout=0&socket_timeout=0`;
 }
 
 function shadowUrl(database) {
@@ -203,11 +203,30 @@ function ensureSharedPackage() {
     run('npx', pnpmArgs(['--filter', '@projectflo/shared', 'build']), { stdio: 'inherit' });
 }
 
-function ensureSchema() {
+/**
+ * Never pushes or resets: the shared database's schema changes only through Agent 3's migration
+ * procedure. A brand-new empty local database gets the existing migrations with `migrate deploy`.
+ */
+async function publicTableCount(url) {
+    const { freshClient, clientConfigFromUrl } = require('../db/lib');
+    const client = await freshClient(clientConfigFromUrl(url));
+    try {
+        return (await client.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public'")).rows[0].n;
+    } finally {
+        await client.end();
+    }
+}
+
+async function ensureSchema() {
     log('Generating Prisma client...');
-    prisma(['generate']);
-    log('Pushing schema to local database...');
-    prisma(['db', 'push', '--accept-data-loss', '--skip-generate']);
+    run(process.execPath, [path.join(ROOT, 'tools', 'db', 'generate.js')], { stdio: 'inherit' });
+    if ((await publicTableCount(process.env.DATABASE_URL)) === 0) {
+        log('Empty local database: applying the existing migrations (migrate deploy)...');
+        prisma(['migrate', 'deploy']);
+        return;
+    }
+    log('Schema is managed by migrations. Status:');
+    run(process.execPath, [path.join(ROOT, 'tools', 'db', 'migrations-status.js'), '--no-drift'], { stdio: 'inherit', throwOnError: false });
 }
 
 function moonriseExists() {
@@ -279,7 +298,7 @@ function printSummary(session) {
     log('  Brand     Moonrise Films (auto-selected)');
     log('  Frontend  http://localhost:3001/inquiries');
     log('  Backend   http://localhost:3002');
-    log('  Database  local Prisma Postgres via `prisma dev` (not Docker)');
+    log(`  Database  ${require('../db/lib').currentTarget().kind === 'native-dev' ? 'native PostgreSQL 17 service, projectflo_dev' : 'local Prisma Postgres via `prisma dev` (retired at the PostgreSQL 17 cutover)'}; check with \`pnpm db:check\``);
     if (session?.moonrise) {
         log('');
         log('Browser console (already-open tab):');
@@ -305,7 +324,7 @@ async function main() {
         return;
     }
     ensureSharedPackage();
-    ensureSchema();
+    await ensureSchema();
     if (!options.skipSeed) ensureSeed(options.forceSeed);
     const session = await loginIfBackendUp();
     printSummary(session);

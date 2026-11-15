@@ -1,6 +1,7 @@
 import type { PaymentScheduleTemplate } from "@/features/finance/payment-schedules/types";
 import type { ServicePackage } from "@/features/catalog/packages/types/service-package.types";
 import type { NACtx } from '../types';
+import { packagePaymentTemplateId } from '../selectors/payment-preference';
 
 type EnrichedPackage = ServicePackage & {
     _tax?: { rate: number; amount: number; totalWithTax: number } | null;
@@ -33,28 +34,31 @@ export function rulePercent(rule: PaymentScheduleTemplate["rules"][number]): num
 }
 
 /**
- * Resolve which payment schedule template should be pre-selected:
- * the selected package's default plan wins, falling back to the brand
- * default. The user's own choice always overrides both.
+ * The selected package's own payment plan is the only schedule filled in
+ * automatically. A brand default is not applied, and Decide later stays empty.
  */
 export function resolveDefaultTemplateId(
     ctx: NACtx,
     templates: PaymentScheduleTemplate[],
 ): number | null {
     const selectedPkgId = ctx.responses.selected_package;
-    if (selectedPkgId) {
-        const pkg = ctx.filteredPackages.find((p) => String(p.id) === String(selectedPkgId));
-        const packageDefaultId = pkg?.contents?.default_payment_schedule_template_id;
-        if (packageDefaultId && templates.some((t) => t.id === packageDefaultId)) {
-            return packageDefaultId;
-        }
-    }
-    return templates.find((t) => t.is_default)?.id ?? null;
+    const pkg = ctx.filteredPackages.find((p) => String(p.id) === String(selectedPkgId));
+    return packagePaymentTemplateId({
+        packagePath: ctx.responses.package_path,
+        selectedPackage: selectedPkgId,
+        packageDefaultId: pkg?.contents?.default_payment_schedule_template_id,
+        activeTemplateIds: templates.map((template) => template.id),
+    });
 }
 
 export function resolveTotal(ctx: NACtx): number | null {
-    const builderTotal = ctx.priceEstimate?.summary?.subtotal;
-    if (builderTotal && builderTotal > 0) return builderTotal;
+    if (ctx.responses.package_path === 'build') {
+        const builderTotal = ctx.priceEstimate?.summary?.subtotal;
+        if (builderTotal && builderTotal > 0) return builderTotal;
+        return null;
+    }
+
+    if (ctx.responses.package_path !== 'pick' || ctx.responses.selected_package === 'none') return null;
 
     const selectedPkgId = ctx.responses.selected_package;
     if (selectedPkgId) {

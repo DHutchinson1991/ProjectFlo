@@ -46,6 +46,13 @@ export function createServicePackagesApi(client: ApiClient) {
             client.patch<ServicePackage>(`/api/packages/${id}`, data),
         delete: (id: number) => client.delete<void>(`/api/packages/${id}`),
         duplicate: (id: number) => client.post<ServicePackage>(`/api/packages/${id}/duplicate`, {}),
+        ensureFilms: (id: number) =>
+            client.post<{
+                package: ServicePackage;
+                created: number;
+                repaired: number;
+                skipped: number;
+            }>(`/api/packages/${id}/ensure-films`, {}),
         reorder: (orderedIds: number[]) =>
             client.patch<{ ok: boolean }>('/api/packages/reorder', { ordered_ids: orderedIds }),
         deliverables: {

@@ -3,6 +3,7 @@ import { PrismaService } from '../../platform/prisma/prisma.service';
 import { Decimal } from '@prisma/client/runtime/library';
 import { roundMoney } from '../shared/pricing.utils';
 import { allocatePercentAmounts } from '@projectflo/shared';
+import { resolveAgreedDueDate } from '../shared/agreed-payment-terms';
 
 import { CreatePaymentScheduleTemplateDto } from './dto/create-payment-schedule-template.dto';
 import { UpdatePaymentScheduleTemplateDto } from './dto/update-payment-schedule-template.dto';
@@ -146,8 +147,8 @@ export class PaymentSchedulesService {
       default:
         due = booking;
     }
-    // A milestone cannot fall due before the couple has booked.
-    return due.getTime() < booking.getTime() ? booking : due;
+    // Keep the calculated date. A past date is a warning for the studio, not a silent rewrite to the booking day.
+    return due;
   }
 
   private utcNoon(value: Date): Date {
@@ -304,6 +305,70 @@ export class PaymentSchedulesService {
     });
   }
 
+  /**
+   * Store a studio-agreed due date on an unsigned booking.
+   * Signed contracts are not updated, and their milestones are left as stored.
+   */
+  async agreeMilestoneDueDate(milestoneId: number, dueDate: string) {
+    const milestone = await this.prisma.estimate_payment_milestones.findUnique({
+      where: { id: milestoneId },
+      include: { estimate: { select: { inquiry_id: true } } },
+    });
+    if (!milestone?.estimate) throw new NotFoundException('Payment milestone not found');
+
+    const signed = await this.prisma.contracts.count({
+      where: { inquiry_id: milestone.estimate.inquiry_id, status: 'Signed' },
+    });
+    let agreed: { dueDate: string };
+    try {
+      agreed = resolveAgreedDueDate({
+        signed: signed > 0,
+        dueDate,
+        today: new Date().toISOString().slice(0, 10),
+      });
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Choose a due date');
+    }
+
+    const stored = new Date(`${agreed.dueDate}T12:00:00.000Z`);
+    const updated = await this.prisma.estimate_payment_milestones.update({
+      where: { id: milestoneId },
+      data: { due_date: stored },
+    });
+    const estimateMilestones = await this.prisma.estimate_payment_milestones.findMany({
+      where: { estimate_id: milestone.estimate_id },
+      orderBy: { order_index: 'asc' },
+    });
+    const quotes = await this.prisma.quotes.findMany({
+      where: { inquiry_id: milestone.estimate.inquiry_id },
+      select: { id: true },
+    });
+    for (const quote of quotes) {
+      const existing = await this.prisma.quote_payment_milestones.findMany({
+        where: { quote_id: quote.id },
+      });
+      if (existing.length === 0) {
+        await this.prisma.quote_payment_milestones.createMany({
+          data: estimateMilestones.map((row) => ({
+            quote_id: quote.id,
+            label: row.label,
+            amount: row.amount,
+            due_date: row.due_date,
+            status: row.status,
+            notes: row.notes,
+            order_index: row.order_index,
+          })),
+        });
+        continue;
+      }
+      await this.prisma.quote_payment_milestones.updateMany({
+        where: { quote_id: quote.id, order_index: milestone.order_index },
+        data: { due_date: stored },
+      });
+    }
+    return updated;
+  }
+
   async updateMilestoneStatus(milestoneId: number, status: string) {
     return this.prisma.estimate_payment_milestones.update({
       where: { id: milestoneId },
@@ -336,7 +401,10 @@ export class PaymentSchedulesService {
       await tx.quote_payment_milestones.createMany({ data: milestones });
       await tx.quotes.update({
         where: { id: quoteId },
-        data: { schedule_template_id: dto.template_id },
+        data: {
+          schedule_template_id: dto.template_id,
+          deposit_required: milestones[0]?.amount ?? null,
+        },
       });
     });
 

@@ -246,7 +246,7 @@ export class InquiryWizardTemplateService {
             throw new NotFoundException('Questionnaire not found or no longer active');
         }
 
-        const [packages, packageSets, paymentSchedules, welcomeSettings] = await Promise.all([
+        const [packages, packageSets, paymentSchedules, welcomeSettings, builderEventTypes] = await Promise.all([
             this.loadOfferedPackages(template.brand_id),
             this.prisma.package_sets.findMany({
                 where: { brand_id: template.brand_id },
@@ -264,6 +264,7 @@ export class InquiryWizardTemplateService {
                 orderBy: [{ is_default: 'desc' }, { name: 'asc' }],
             }),
             this.brandSettings.getWelcomeSettings(template.brand_id),
+            this.loadBuilderEventTypes(template.brand_id),
         ]);
 
         return {
@@ -278,7 +279,89 @@ export class InquiryWizardTemplateService {
                 })),
             })),
             welcome_settings: welcomeSettings,
+            builder_event_types: builderEventTypes,
+            date_rules: {
+                horizon_months: Number((await this.prisma.brand_settings.findUnique({
+                    where: { brand_id_key: { brand_id: template.brand_id, key: 'booking_horizon_months' } },
+                    select: { value: true },
+                }))?.value) || 36,
+                allow_past: false,
+            },
         };
+    }
+
+    /**
+     * One occasion template per category, with activity names only.
+     * Moments and crew rates stay off the public payload.
+     */
+    private async loadBuilderEventTypes(brandId: number) {
+        const templates = await this.prisma.packageTemplate.findMany({
+            where: { is_active: true, OR: [{ brand_id: null }, { brand_id: brandId }] },
+            orderBy: { order_index: 'asc' },
+            select: {
+                id: true,
+                name: true,
+                event_category: true,
+                brand_id: true,
+                days: {
+                    orderBy: { order_index: 'asc' },
+                    select: {
+                        id: true,
+                        order_index: true,
+                        is_default: true,
+                        event_day_template: {
+                            select: {
+                                id: true,
+                                name: true,
+                                activity_presets: {
+                                    where: { is_active: true },
+                                    orderBy: { order_index: 'asc' },
+                                    select: {
+                                        id: true,
+                                        name: true,
+                                        color: true,
+                                        default_duration_minutes: true,
+                                        order_index: true,
+                                        is_active: true,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        const presetCount = (template: (typeof templates)[number]) => template.days.reduce(
+            (count, day) => count + (day.event_day_template?.activity_presets.length ?? 0),
+            0,
+        );
+        const byCategory = new Map<string, (typeof templates)[number]>();
+        for (const template of templates) {
+            const category = (template.event_category || template.name || '').trim();
+            if (!category) continue;
+            const key = category.toLowerCase();
+            const current = byCategory.get(key);
+            const score = (row: (typeof templates)[number]) => (row.brand_id === brandId ? 1000 : 0) + presetCount(row);
+            if (!current || score(template) > score(current)) byCategory.set(key, template);
+        }
+
+        return Array.from(byCategory.values()).map((template) => ({
+            id: template.id,
+            name: (template.event_category || template.name).trim(),
+            event_days: template.days
+                .filter((day) => day.event_day_template)
+                .map((day) => ({
+                    id: day.id,
+                    order_index: day.order_index,
+                    is_default: day.is_default,
+                    event_day_template: {
+                        id: day.event_day_template.id,
+                        name: day.event_day_template.name,
+                        activity_presets: day.event_day_template.activity_presets,
+                    },
+                })),
+        }));
     }
 
     /** Active packages with the same slot facts the pre-tax total is built from. */

@@ -44,6 +44,7 @@ export default function BuilderScreen({ ctx }: { ctx: NACtx }) {
     })();
 
     const builderStep: number = (responses.builder_step as number) || 1;
+    const presetsOnly = ctx.builderPresetsOnly === true;
     const blueprintVersionId = readBlueprintVersionId(responses);
     const blueprintActivityIds = readSelectedBlueprintActivityIds(responses);
     const usingBlueprint = blueprintVersionId !== null;
@@ -51,20 +52,6 @@ export default function BuilderScreen({ ctx }: { ctx: NACtx }) {
     const selectedFilms: Array<{ type: string; activityPresetId?: number; activityName?: string }> = (responses.builder_films as Array<{ type: string; activityPresetId?: number; activityName?: string }>) || [];
     const opCount: number = (responses.operator_count as number) || 0;
     const camCount: number = (responses.camera_count as number) || 0;
-
-    if (presets.length > 0 && !responses._builder_initialized) {
-        const commonNames = ["ceremony", "bridal prep", "couple portraits", "reception"];
-        const defaults = presets
-            .filter((p: EventDayActivity) => commonNames.some((n) => p.name?.toLowerCase().includes(n)))
-            .map((p: EventDayActivity) => p.id);
-        handleChange("builder_activities", defaults);
-        handleChange("builder_films", [{ type: "FEATURE" }]);
-        handleChange("operator_count", 1);
-        handleChange("camera_count", 1);
-        handleChange("builder_step", 1);
-        handleChange("_builder_initialized", true);
-        return null;
-    }
 
     const toggleActivity = (id: number) => {
         const next = selectedIds.includes(id)
@@ -121,11 +108,13 @@ export default function BuilderScreen({ ctx }: { ctx: NACtx }) {
             <Box sx={{ width: "100%" }}>
                 {builderStep === 1 && (
                     <>
-                        <BuilderBlueprintSection
-                            matchedET={matchedET}
-                            responses={responses}
-                            handleChange={handleChange}
-                        />
+                        {presetsOnly ? null : (
+                            <BuilderBlueprintSection
+                                matchedET={matchedET}
+                                responses={responses}
+                                handleChange={handleChange}
+                            />
+                        )}
                         {!usingBlueprint ? (
                             <BuilderActivityStep
                                 presets={presets}

@@ -68,6 +68,11 @@ export function useInvoiceMutations(inquiryId: number) {
         onSuccess: invalidate,
     });
 
+    const sendByEmail = useMutation({
+        mutationFn: (invoiceId: number) => invoicesApi.sendByEmail(inquiryId, invoiceId),
+        onSuccess: invalidate,
+    });
+
     return {
         updateInvoice,
         deleteInvoice,
@@ -76,6 +81,7 @@ export function useInvoiceMutations(inquiryId: number) {
         voidPayment,
         sendReceipt,
         sendBookingConfirmation,
+        sendByEmail,
     };
 }
 

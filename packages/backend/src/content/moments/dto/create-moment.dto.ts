@@ -22,4 +22,8 @@ export class CreateMomentDto {
     @IsInt()
     @IsOptional()
     source_activity_id?: number;
+
+    @IsInt()
+    @IsOptional()
+    package_activity_moment_id?: number;
 }

@@ -122,6 +122,7 @@ const MomentsHeader: React.FC<MomentsHeaderProps> = ({
               )}
             <Box
               draggable
+              title={moment.name || ''}
               onDragStart={(e) => onMomentDragStart(e, moment.id, mIdx, primaryScene)}
               onDragOver={onMomentDragOver}
               onDrop={(e) => onMomentDrop(e, mIdx, primaryScene)}

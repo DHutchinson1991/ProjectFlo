@@ -1,7 +1,10 @@
 "use client";
 
 import React from "react";
+import { allocatedCameraSlotsFromKeys, primaryAllocatedCameraTrack } from "@projectflo/shared";
 import { scenesApi } from "@/features/content/scenes/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
+import { useContentBuilder } from "@/features/content/content-builder/context/ContentBuilderContext";
 import { MusicType } from "@/features/content/music/types";
 import type { TimelineScene, TimelineTrack } from "@/features/content/content-builder/types/timeline";
 
@@ -16,6 +19,8 @@ export const useSceneRecordingSetup = ({
     tracks,
     onUpdateScene,
 }: UseSceneRecordingSetupProps) => {
+    const filmApi = useOptionalFilmApi();
+    const { equipmentAssignmentsBySlot } = useContentBuilder();
     const [recordingSetupOpen, setRecordingSetupOpen] = React.useState(false);
     const [recordingSetupSceneName, setRecordingSetupSceneName] = React.useState<string | null>(null);
     const [recordingSetupSceneLabel, setRecordingSetupSceneLabel] = React.useState<string | null>(null);
@@ -61,7 +66,16 @@ export const useSceneRecordingSetup = ({
         setRecordingSetupSceneLabel(sceneLabel ?? null);
         setRecordingSetupSceneIds(sceneIds);
 
-        const defaultCameraTrackIds = videoTracks.map((track) => track.id);
+        const primaryCamera = primaryAllocatedCameraTrack(
+            videoTracks.map((track) => ({
+                id: track.id,
+                name: track.name,
+                track_type: track.track_type,
+                order_index: track.order_index,
+            })),
+            allocatedCameraSlotsFromKeys(Object.keys(equipmentAssignmentsBySlot || {})),
+        );
+        const defaultCameraTrackIds = primaryCamera ? [primaryCamera.id] : [];
         const defaultAudioTrackIds = audioTracks.map((track) => track.id);
         const defaultGraphicsEnabled = false;
 
@@ -78,7 +92,7 @@ export const useSceneRecordingSetup = ({
         });
         setMusicError(null);
         setRecordingSetupOpen(true);
-    }, [scenes, videoTracks, audioTracks]);
+    }, [scenes, videoTracks, audioTracks, equipmentAssignmentsBySlot]);
 
     const closeRecordingSetup = React.useCallback(() => {
         setRecordingSetupOpen(false);
@@ -109,8 +123,12 @@ export const useSceneRecordingSetup = ({
             };
 
             const results = await Promise.all(
-                recordingSetupSceneIds.map((sceneId) => scenesApi.scenes.recordingSetup.upsert(sceneId, payload))
-            );
+                recordingSetupSceneIds.map((sceneId) =>
+                    filmApi
+                        ? filmApi.scenes.recordingSetup.upsert(sceneId, payload)
+                        : scenesApi.scenes.recordingSetup.upsert(sceneId, payload),
+                ),
+            ) as Array<{ id?: number } | null | undefined>;
 
             const setupId = results.find((result) => result?.id)?.id || 0;
             const trackLookup = new Map(tracks.map((track) => [track.id, track]));
@@ -142,21 +160,24 @@ export const useSceneRecordingSetup = ({
                 music_type: sceneMusicForm.music_type,
             };
 
-            const sceneMusicResults = await Promise.all(
-                recordingSetupSceneIds.map(async (sceneId) => {
-                    if (sceneMusicEnabled) {
-                        const response = await scenesApi.scenes.music.upsert(sceneId, musicPayload);
-                        return { sceneId, sceneMusic: response };
-                    }
+            // Scene music endpoints are library-only; skip on instance films.
+            const sceneMusicResults = filmApi
+                ? recordingSetupSceneIds.map((sceneId) => ({ sceneId, sceneMusic: null }))
+                : await Promise.all(
+                    recordingSetupSceneIds.map(async (sceneId) => {
+                        if (sceneMusicEnabled) {
+                            const response = await scenesApi.scenes.music.upsert(sceneId, musicPayload);
+                            return { sceneId, sceneMusic: response };
+                        }
 
-                    try {
-                        await scenesApi.scenes.music.delete(sceneId);
-                    } catch {
-                        // Ignore if there was no scene music to remove
-                    }
-                    return { sceneId, sceneMusic: null };
-                })
-            );
+                        try {
+                            await scenesApi.scenes.music.delete(sceneId);
+                        } catch {
+                            // Ignore if there was no scene music to remove
+                        }
+                        return { sceneId, sceneMusic: null };
+                    }),
+                );
 
             sceneMusicResults.forEach(({ sceneId, sceneMusic }) => {
                 const scene = scenes.find((candidate) => candidate.id === sceneId);
@@ -178,7 +199,7 @@ export const useSceneRecordingSetup = ({
         selectedCameraTrackIds,
         selectedAudioTrackIds,
         graphicsEnabled,
-        scenesApi,
+        filmApi,
         tracks,
         scenes,
         onUpdateScene,
@@ -194,7 +215,11 @@ export const useSceneRecordingSetup = ({
 
         try {
             await Promise.all(
-                recordingSetupSceneIds.map((sceneId) => scenesApi.scenes.recordingSetup.delete(sceneId))
+                recordingSetupSceneIds.map((sceneId) =>
+                    filmApi
+                        ? filmApi.scenes.recordingSetup.delete(sceneId)
+                        : scenesApi.scenes.recordingSetup.delete(sceneId),
+                ),
             );
 
             recordingSetupSceneIds.forEach((sceneId) => {
@@ -209,7 +234,7 @@ export const useSceneRecordingSetup = ({
             setIsSavingRecordingSetup(false);
             closeRecordingSetup();
         }
-    }, [recordingSetupSceneIds, closeRecordingSetup, scenesApi, scenes, onUpdateScene]);
+    }, [recordingSetupSceneIds, closeRecordingSetup, filmApi, scenes, onUpdateScene]);
 
     return {
         recordingSetupOpen,

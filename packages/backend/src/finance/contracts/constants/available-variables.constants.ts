@@ -65,8 +65,8 @@ export const AVAILABLE_VARIABLES: VariableCategory[] = [
     category: 'Payment Schedule',
     variables: [
       { key: 'payment.schedule_name', label: 'Schedule Name', example: '50/50 Split' },
-      { key: 'payment.schedule_summary', label: 'Schedule Breakdown', example: 'Booking Deposit: 50% (£1,750) on booking; Final Balance: 50% (£1,750) 14 days before the event' },
-      { key: 'payment.deposit_amount', label: 'Deposit Amount', example: '50%' },
+      { key: 'payment.schedule_summary', label: 'Schedule Breakdown', example: 'Booking Deposit: £575.99 due 9 November 2026' },
+      { key: 'payment.deposit_amount', label: 'Deposit Amount', example: '£575.99' },
       { key: 'payment.final_balance_timing', label: 'Final Balance Due', example: '14 days before the event' },
       { key: 'payment.instalment_count', label: 'Number of Payments', example: '2' },
     ],

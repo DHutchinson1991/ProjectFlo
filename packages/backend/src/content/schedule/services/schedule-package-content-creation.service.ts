@@ -399,7 +399,11 @@ export class SchedulePackageContentCreationService {
 
         const assignment = dto.scene_assignments.find((item) => item.scene_index === index);
         let beatIndex = 0;
-        for (const activityId of assignment?.activity_ids ?? []) {
+        const pickedActivityIds = (assignment?.moment_ids_by_activity ?? [])
+          .filter((item) => item.moment_ids.length > 0)
+          .map((item) => item.activity_id);
+        const activityIds = [...new Set([...(assignment?.activity_ids ?? []), ...pickedActivityIds])];
+        for (const activityId of activityIds) {
           const activity = activityMap.get(activityId);
           const momentIds = assignment?.moment_ids_by_activity.find((item) => item.activity_id === activityId)?.moment_ids ?? [];
           if (momentIds.length > 0) {
@@ -410,6 +414,8 @@ export class SchedulePackageContentCreationService {
                 name: moment?.name || `Beat ${beatIndex + 1}`,
                 duration_seconds: moment?.duration_seconds || 10,
                 order_index: beatIndex,
+                source_activity_id: activityId,
+                source_moment_id: moment?.id,
               });
               beatIndex += 1;
             }
@@ -419,6 +425,7 @@ export class SchedulePackageContentCreationService {
               name: activity?.name || `Beat ${beatIndex + 1}`,
               duration_seconds: 30,
               order_index: beatIndex,
+              source_activity_id: activity?.id,
             });
             beatIndex += 1;
           }
@@ -475,8 +482,8 @@ export class SchedulePackageContentCreationService {
               return [];
             }
             return activity.moments.length > 0
-              ? activity.moments.map((moment) => ({ name: moment.name, duration_seconds: moment.duration_seconds ?? 60, activityId }))
-              : [{ name: activity.name, duration_seconds: 60, activityId }];
+              ? activity.moments.map((moment) => ({ name: moment.name, duration_seconds: moment.duration_seconds ?? 60, activityId, momentId: moment.id }))
+              : [{ name: activity.name, duration_seconds: 60, activityId, momentId: undefined as number | undefined }];
           });
           const scaledMoments = this.scaleMoments(sourceMoments, dto.combined_montage_duration ?? 120);
           for (const moment of scaledMoments) {
@@ -486,6 +493,7 @@ export class SchedulePackageContentCreationService {
               duration: moment.duration,
               order_index: moment.order_index,
               source_activity_id: moment.activityId,
+              package_activity_moment_id: moment.momentId,
             });
           }
 
@@ -521,7 +529,8 @@ export class SchedulePackageContentCreationService {
             scheduled_duration_minutes: activity.duration_minutes || undefined,
           });
           backgroundScenePrepStarted += 1;
-
+          const realtimeMoments = await this.linkMirroredMoments(scene.id, activity);
+          momentsPopulated += realtimeMoments;
           runLogger.log('SCENES', 'Created feature realtime scene', {
             sceneId: scene.id,
             sceneName: scene.name,
@@ -529,7 +538,6 @@ export class SchedulePackageContentCreationService {
             expectedMomentCount: activity.moments.length,
           });
           scenesCreated += 1;
-          momentsPopulated += activity.moments.length;
           continue;
         }
 
@@ -554,8 +562,8 @@ export class SchedulePackageContentCreationService {
         backgroundScenePrepStarted += 1;
 
         const sourceMoments = activity.moments.length > 0
-          ? activity.moments.map((moment) => ({ name: moment.name, duration_seconds: moment.duration_seconds ?? 60, activityId: activity.id }))
-          : [{ name: activity.name, duration_seconds: 60, activityId: activity.id }];
+          ? activity.moments.map((moment) => ({ name: moment.name, duration_seconds: moment.duration_seconds ?? 60, activityId: activity.id, momentId: moment.id }))
+          : [{ name: activity.name, duration_seconds: 60, activityId: activity.id, momentId: undefined as number | undefined }];
         const scaledMoments = this.scaleMoments(sourceMoments, targetDuration);
         for (const moment of scaledMoments) {
           await this.momentsService.create({
@@ -564,6 +572,7 @@ export class SchedulePackageContentCreationService {
             duration: moment.duration,
             order_index: moment.order_index,
             source_activity_id: moment.activityId,
+            package_activity_moment_id: moment.momentId,
           });
         }
 
@@ -597,6 +606,8 @@ export class SchedulePackageContentCreationService {
         scheduled_duration_minutes: activity.duration_minutes || undefined,
       });
       backgroundScenePrepStarted += 1;
+      const activityMoments = await this.linkMirroredMoments(scene.id, activity);
+      momentsPopulated += activityMoments;
 
       runLogger.log('SCENES', 'Created activity scene', {
         sceneId: scene.id,
@@ -605,16 +616,59 @@ export class SchedulePackageContentCreationService {
         expectedMomentCount: activity.moments.length,
       });
       scenesCreated += 1;
-      momentsPopulated += activity.moments.length;
     }
 
     return { scenesCreated, momentsPopulated, backgroundScenePrepStarted };
   }
 
+  /**
+   * Scheduling a realtime scene already mirrors the activity moments.
+   * Creating them again collides on (film_scene_id, order_index).
+   * Mark the mirrored rows linked, and add only moments that were not copied.
+   */
+  private async linkMirroredMoments(
+    sceneId: number,
+    activity: PackageActivityRecord,
+  ): Promise<number> {
+    const existing = await this.prisma.sceneMoment.findMany({
+      where: { film_scene_id: sceneId },
+      select: { package_activity_moment_id: true, order_index: true },
+    });
+    const linkedIds = new Set(
+      existing
+        .map((moment) => moment.package_activity_moment_id)
+        .filter((id): id is number => typeof id === 'number'),
+    );
+    if (linkedIds.size > 0) {
+      await this.prisma.sceneMoment.updateMany({
+        where: { film_scene_id: sceneId, package_activity_moment_id: { not: null } },
+        data: { link_state: 'LINKED' },
+      });
+    }
+    const taken = new Set(existing.map((moment) => moment.order_index));
+    let created = 0;
+    for (const [momentIndex, moment] of activity.moments.entries()) {
+      if (linkedIds.has(moment.id)) continue;
+      let order = momentIndex;
+      while (taken.has(order)) order += 1;
+      taken.add(order);
+      await this.momentsService.create({
+        film_scene_id: sceneId,
+        name: moment.name,
+        duration: moment.duration_seconds || 60,
+        order_index: order,
+        source_activity_id: activity.id,
+        package_activity_moment_id: moment.id,
+      });
+      created += 1;
+    }
+    return existing.length + created;
+  }
+
   private scaleMoments(
-    sourceMoments: Array<{ name: string; duration_seconds: number; activityId: number }>,
+    sourceMoments: Array<{ name: string; duration_seconds: number; activityId: number; momentId?: number }>,
     targetDuration: number,
-  ): Array<{ name: string; duration: number; order_index: number; activityId: number }> {
+  ): Array<{ name: string; duration: number; order_index: number; activityId: number; momentId?: number }> {
     const minimumDuration = 3;
     if (sourceMoments.length === 0) {
       return [];
@@ -662,6 +716,7 @@ export class SchedulePackageContentCreationService {
       duration: roundedDurations[index],
       order_index: index,
       activityId: moment.activityId,
+      momentId: moment.momentId,
     }));
     let totalDuration = result.reduce((sum, moment) => sum + moment.duration, 0);
     while (totalDuration > targetDuration && result.length > 1) {

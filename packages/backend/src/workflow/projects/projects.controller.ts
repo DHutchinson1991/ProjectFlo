@@ -18,6 +18,7 @@ import { ProjectPackageSnapshotService } from './project-package-snapshot.servic
 import { ProjectPackageCloneService } from './project-package-clone.service';
 import { ScheduleDiffService } from '../../content/schedule/services';
 import { CreateProjectDto, UpdateProjectDto } from './dto/projects.dto';
+import { BookingBriefService } from './booking-brief.service';
 
 @Controller('api/projects')
 @UseGuards(AuthGuard('jwt'))
@@ -28,12 +29,24 @@ export class ProjectsController {
         private readonly snapshotService: ProjectPackageSnapshotService,
         private readonly cloneService: ProjectPackageCloneService,
         private readonly scheduleService: ScheduleDiffService,
+        private readonly bookingBrief: BookingBriefService,
     ) { }
 
     @Get()
     async getAllProjects(@Headers('x-brand-context') brandId?: string) {
         const parsedBrandId = brandId ? parseInt(brandId) : undefined;
         return this.projectQueryService.getAllProjects(parsedBrandId);
+    }
+
+    /** Save the booking copy, or replace it with the inquiry's current customer description. */
+    @Post(':id/booking-brief')
+    async saveBookingBrief(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { action?: string; source?: string },
+        @Headers('x-brand-context') brandId?: string,
+    ) {
+        const parsedBrandId = brandId ? parseInt(brandId) : undefined;
+        return this.bookingBrief.save(id, parsedBrandId, body);
     }
 
     @Get(':id')

@@ -21,8 +21,8 @@ export default function PaymentTermsScreen({ ctx }: { ctx: NACtx }) {
     const selected: number | null = responses.payment_schedule_template_id ?? null;
     const totalPrice = resolveTotal(ctx);
 
-    // Auto-select once loaded: package default plan first, then brand default.
-    // The client's own selection always takes precedence over both.
+    // Fill the package's own plan when the customer has chosen that package.
+    // A brand default is not written in for them.
     React.useEffect(() => {
         if (!loading && templates.length > 0 && !responses.payment_schedule_template_id) {
             const defaultId = resolveDefaultTemplateId(ctx, templates);

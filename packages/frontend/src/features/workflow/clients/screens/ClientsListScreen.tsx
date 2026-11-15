@@ -65,8 +65,8 @@ function relationshipLabel(type: string | undefined): string | null {
     return null;
 }
 
-function contactLabel(client: { couple_name?: string | null; contact: { full_name?: string; first_name?: string; last_name?: string; email?: string } }): string {
-    if (client.couple_name) return client.couple_name;
+function contactLabel(client: { display_name?: string | null; couple_name?: string | null; contact: { full_name?: string; first_name?: string; last_name?: string; email?: string } }): string {
+    if (client.display_name) return client.display_name;
     if (client.contact.full_name) return client.contact.full_name;
     const name = [client.contact.first_name, client.contact.last_name].filter(Boolean).join(' ');
     return name || client.contact.email || 'Client';
@@ -92,6 +92,9 @@ export function ClientsListScreen() {
 
     // Tab state for client detail view
     const [currentTab, setCurrentTab] = useState(0);
+
+    const [memberForm, setMemberForm] = useState({ first_name: '', last_name: '', email: '' });
+    const [memberError, setMemberError] = useState<string | null>(null);
 
     // Form states
     const [formData, setFormData] = useState<CreateClientData>({
@@ -536,6 +539,53 @@ export function ClientsListScreen() {
                                         </Typography>
                                     </Grid>
                                     )}
+                                    <Grid item xs={12}>
+                                        <Typography variant="h6" sx={{ mt: 2, mb: 1 }}>People on this account</Typography>
+                                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                                            {selectedClient.account_type || 'Individual'} account. Adding a person does not change contracts, invoices, or portal access.
+                                            {selectedClient.partner_name ? ` Partner name on file: ${selectedClient.partner_name}. That name is not a contact until you add them.` : ''}
+                                        </Typography>
+                                        {(selectedClient.memberships ?? []).map((member) => (
+                                            <Box key={member.id} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
+                                                <Typography variant="body1">
+                                                    {[member.contact.first_name, member.contact.last_name].filter(Boolean).join(' ') || member.contact.email}
+                                                </Typography>
+                                                <Typography variant="body2" color="text.secondary">
+                                                    {member.is_primary ? 'Primary' : 'Additional'} · {member.contact.email}
+                                                </Typography>
+                                            </Box>
+                                        ))}
+                                        <Box sx={{ display: 'flex', gap: 1, mt: 2, flexWrap: 'wrap' }}>
+                                            <TextField size="small" label="First name" value={memberForm.first_name} onChange={(event) => setMemberForm((current) => ({ ...current, first_name: event.target.value }))} />
+                                            <TextField size="small" label="Last name" value={memberForm.last_name} onChange={(event) => setMemberForm((current) => ({ ...current, last_name: event.target.value }))} />
+                                            <TextField size="small" label="Email" value={memberForm.email} onChange={(event) => setMemberForm((current) => ({ ...current, email: event.target.value }))} />
+                                            <Button
+                                                variant="outlined"
+                                                disabled={isSubmitting}
+                                                onClick={async () => {
+                                                    if (!selectedClient) return;
+                                                    setMemberError(null);
+                                                    setIsSubmitting(true);
+                                                    try {
+                                                        await clientsApi.addMember(selectedClient.id, memberForm);
+                                                        const updated = await clientsApi.getById(selectedClient.id);
+                                                        setSelectedClient(updated);
+                                                        setMemberForm({ first_name: '', last_name: '', email: '' });
+                                                        showNotification('Contact added to this account', 'success');
+                                                        await loadClients();
+                                                    } catch (error) {
+                                                        const message = error instanceof Error ? error.message : 'Could not add this contact';
+                                                        setMemberError(message);
+                                                    } finally {
+                                                        setIsSubmitting(false);
+                                                    }
+                                                }}
+                                            >
+                                                Add contact
+                                            </Button>
+                                        </Box>
+                                        {memberError && <Alert severity="error" sx={{ mt: 1 }}>{memberError}</Alert>}
+                                    </Grid>
                                 </Grid>
                             </Box>
 

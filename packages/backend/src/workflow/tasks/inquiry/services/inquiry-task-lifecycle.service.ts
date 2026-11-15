@@ -16,7 +16,8 @@ export class InquiryTaskLifecycleService {
     readonly taskInclude = TASK_INCLUDE;
 
     async findAllForInquiry(inquiryId: number, brandId: number) {
-        await this.verifyInquiryOwnership(inquiryId, brandId);
+        // Booked inquiries are archived; their task history stays readable, as the inquiry itself is.
+        await this.verifyInquiryOwnership(inquiryId, brandId, { includeArchived: true });
         return this.prisma.inquiry_tasks.findMany({
             where: { inquiry_id: inquiryId, is_active: true },
             orderBy: [{ order_index: 'asc' }],
@@ -210,9 +211,13 @@ export class InquiryTaskLifecycleService {
         });
     }
 
-    async verifyInquiryOwnership(inquiryId: number, brandId: number) {
+    async verifyInquiryOwnership(inquiryId: number, brandId: number, options: { includeArchived?: boolean } = {}) {
         const inquiry = await this.prisma.inquiries.findFirst({
-            where: { id: inquiryId, archived_at: null, contact: { brand_id: brandId } },
+            where: {
+                id: inquiryId,
+                contact: { brand_id: brandId },
+                ...(options.includeArchived ? {} : { archived_at: null }),
+            },
             select: { id: true },
         });
         if (!inquiry) throw new NotFoundException(`Inquiry ${inquiryId} not found`);

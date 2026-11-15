@@ -51,7 +51,7 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
         const lines: string[] = [];
         if (!inquiry.event_date) lines.push('Could you confirm your event date?');
         if (!inquiry.venue_details && !inquiry.venue_address) lines.push('Do you already have a venue in mind?');
-        if (!inquiry.budget_range && !responses.guest_count) lines.push('Approximately how many guests are expected?');
+        if (!inquiry.budget_range && !responses.guest_count && responses.guest_count_state !== 'unknown') lines.push('Approximately how many guests are expected?');
         return lines;
     }, [inquiry, responses.guest_count]);
 
@@ -199,7 +199,18 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                 </Button>
             )}
 
-            {(isQualified && isWelcomeSent || !convertBlockedReason) && (
+            {inquiry.project_id && (
+                <Button
+                    href={`/projects/${inquiry.project_id}`}
+                    variant="contained"
+                    size="small"
+                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
+                >
+                    Open project
+                </Button>
+            )}
+
+            {!inquiry.project_id && (isQualified && isWelcomeSent || !convertBlockedReason) && (
                 <>
                     <Tooltip title={convertBlockedReason ?? 'Convert this booked inquiry into a project'}>
                         <span>

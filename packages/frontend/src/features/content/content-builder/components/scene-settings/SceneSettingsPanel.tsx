@@ -16,6 +16,14 @@ import { useContentBuilder } from '../../context/ContentBuilderContext';
 import { useFilmSchedule } from '../../hooks/data';
 import { useBrand } from '@/features/platform/brand';
 import { scenesApi } from '@/features/content/scenes/api';
+import { useOptionalFilmApi } from '@/features/content/films/components/FilmApiContext';
+import { coverageSaveTarget } from '@/features/content/films/coverage-save-target';
+import {
+  allocatedCameraSlotsFromKeys,
+  allocatedCameraTrackIds,
+  cameraCoverageWarning,
+  primaryAllocatedCameraTrack,
+} from '@projectflo/shared';
 import { MusicType, MUSIC_TYPE_LABELS } from '@/features/content/music/types';
 import { useSceneSubjects } from '@/features/content/subjects';
 import { getEquipmentLabelForTrackName } from '@/features/content/films/utils/equipmentAssignments';
@@ -42,6 +50,8 @@ export const SceneSettingsPanel: React.FC = () => {
     equipmentAssignmentsBySlot, packageId,
     filmId, instanceOwnerType, instanceOwnerId,
   } = useContentBuilder();
+  const filmApi = useOptionalFilmApi();
+  const bookedFilm = coverageSaveTarget(filmApi?.mode) === 'booked-film';
 
   const selection = selectedSceneForSettings;
   const sceneIds = selection?.sceneIds ?? [];
@@ -85,9 +95,21 @@ export const SceneSettingsPanel: React.FC = () => {
   });
 
   // Re-populate when the selected scene changes
+  const allocatedCameraSlots = allocatedCameraSlotsFromKeys(Object.keys(equipmentAssignmentsBySlot || {}));
+  const coverageTracks = videoTracks.map((track) => ({
+    id: track.id,
+    name: track.name,
+    track_type: track.track_type,
+    order_index: track.order_index,
+  }));
+  const primaryCamera = primaryAllocatedCameraTrack(coverageTracks, allocatedCameraSlots);
+  const coverageWarning = cameraCoverageWarning({
+    allocatedTrackIds: allocatedCameraTrackIds(coverageTracks, allocatedCameraSlots),
+    assignedTrackIds: selectedCameraTrackIds,
+  });
   const sceneKey = sceneIds.join(',');
   React.useEffect(() => {
-    const defaultCam = videoTracks.map(t => t.id);
+    const defaultCam = primaryCamera ? [primaryCamera.id] : [];
     const defaultAudio = audioTracks.map(t => t.id);
     setSelectedCameraTrackIds(setupSource?.camera_assignments?.map((a: any) => a.track_id) ?? defaultCam);
     setSelectedAudioTrackIds(setupSource?.audio_track_ids ?? defaultAudio);
@@ -98,7 +120,7 @@ export const SceneSettingsPanel: React.FC = () => {
       artist: musicSource?.artist || '',
       music_type: (musicSource?.music_type as MusicType) || MusicType.MODERN,
     });
-  }, [sceneKey]);
+  }, [sceneKey, primaryCamera?.id, audioTracks]);
 
   // ─── Scene name editing ────────────────────────────────────────────
   const [editingName, setEditingName] = React.useState(false);
@@ -253,7 +275,11 @@ export const SceneSettingsPanel: React.FC = () => {
       graphics_enabled: gfx,
     };
     try {
-      const results = await Promise.all(sceneIds.map(id => scenesApi.scenes.recordingSetup.upsert(id, payload)));
+      const results = await Promise.all(sceneIds.map((id) => (
+        filmApi
+          ? filmApi.scenes.recordingSetup.upsert(id, payload)
+          : scenesApi.scenes.recordingSetup.upsert(id, payload)
+      ))) as Array<{ id?: number } | null | undefined>;
       // Update local scenes state
       const trackLookup = new Map(tracks.map(t => [t.id, t]));
       const nextSetup = {
@@ -272,20 +298,25 @@ export const SceneSettingsPanel: React.FC = () => {
     } catch (err) {
       console.error('[SceneSettingsPanel] Save recording setup failed', err);
     }
-  }, [sceneIds, tracks, setScenes]);
+  }, [filmApi, sceneIds, tracks, setScenes]);
 
   const persistMusic = React.useCallback(async (enabled: boolean, form: typeof sceneMusicForm) => {
     if (!sceneIds.length) return;
+    const musicApi = filmApi?.scenes.music;
+    if (!musicApi && bookedFilm) return;
+    const write = musicApi
+      ? { upsert: musicApi.upsert, delete: musicApi.delete }
+      : { upsert: scenesApi.scenes.music.upsert, delete: scenesApi.scenes.music.delete };
     try {
       const results = await Promise.all(sceneIds.map(async id => {
         if (enabled && form.music_name.trim()) {
-          return scenesApi.scenes.music.upsert(id, {
+          return write.upsert(id, {
             music_name: form.music_name.trim(),
             artist: form.artist.trim() || undefined,
             music_type: form.music_type,
           });
         }
-        try { await scenesApi.scenes.music.delete(id); } catch { /* ignore */ }
+        try { await write.delete(id); } catch { /* ignore */ }
         return null;
       }));
       setScenes((prev: any[]) => prev.map((scene: any) => {
@@ -296,7 +327,7 @@ export const SceneSettingsPanel: React.FC = () => {
     } catch (err) {
       console.error('[SceneSettingsPanel] Save music failed', err);
     }
-  }, [sceneIds, setScenes]);
+  }, [bookedFilm, filmApi, sceneIds, setScenes]);
 
   // Debounced saves
   const debouncedSaveSetup = React.useCallback((cam: number[], audio: number[], gfx: boolean) => {
@@ -421,6 +452,12 @@ export const SceneSettingsPanel: React.FC = () => {
 
             {/* ── Video Tracks ── */}
             <SectionLabel>Video Tracks</SectionLabel>
+            {coverageWarning === 'no-camera' ? (
+              <Muted>No camera is allocated to this job yet. Add the camera on the package before moments can be covered.</Muted>
+            ) : null}
+            {coverageWarning === 'camera-not-on-job' ? (
+              <Muted>A camera on this scene is not allocated to the job.</Muted>
+            ) : null}
             {videoTracks.length === 0 ? (
               <Muted>No video tracks</Muted>
             ) : (

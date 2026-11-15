@@ -127,10 +127,10 @@ const PackageSelector: React.FC<PackageSelectorProps> = ({
                     <Typography sx={{ fontSize: '0.68rem', color: '#818cf8' }}>💡</Typography>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography sx={{ fontSize: '0.68rem', color: '#818cf8', fontWeight: 600 }}>
-                            Suggested: {suggestedPackage.name}
+                            Inside your range: {suggestedPackage.name}
                         </Typography>
                         <Typography sx={{ fontSize: '0.6rem', color: '#64748b' }}>
-                            {formatCurrency(getEffectivePrice(suggestedPackage), currencyCode)} — fits {budgetRange} budget
+                            {formatCurrency(getEffectivePrice(suggestedPackage), currencyCode)} is inside the range you gave. Nothing is selected until you assign it.
                         </Typography>
                     </Box>
                 </Box>

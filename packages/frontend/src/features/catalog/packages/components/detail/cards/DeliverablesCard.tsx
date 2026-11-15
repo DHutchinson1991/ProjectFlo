@@ -2,7 +2,7 @@
 
 import React from 'react';
 import {
-    Box, Typography, IconButton,
+    Box, Typography, IconButton, Button,
     Table, TableHead, TableBody, TableRow, TableCell,
     Tooltip, SxProps, Theme, LinearProgress,
 } from '@mui/material';
@@ -23,6 +23,9 @@ export interface DeliverablesCardProps {
     films: FilmData[];
     packageActivities: PackageActivityRecord[];
     onConfigureItem: (item: ServicePackageItem) => void;
+    onGenerateScenes?: (item: ServicePackageItem) => void;
+    generatingItemId?: string | null;
+    generateNotice?: string | null;
     onSelectContentItem?: (item: ServicePackageItem, index: number) => void;
     selectedContentItemId?: string | null;
     onRemoveItem: (index: number) => void;
@@ -40,6 +43,9 @@ export function DeliverablesCard({
     films,
     packageActivities,
     onConfigureItem,
+    onGenerateScenes,
+    generatingItemId,
+    generateNotice,
     onSelectContentItem,
     selectedContentItemId,
     onRemoveItem,
@@ -59,6 +65,11 @@ export function DeliverablesCard({
                     <Typography sx={{ fontSize: '1rem', fontWeight: 800, color: '#e2e8f0', letterSpacing: '-0.01em' }}>
                         Content
                     </Typography>
+                    {generateNotice && (
+                        <Typography sx={{ fontSize: '0.68rem', color: '#93c5fd', flex: 1 }}>
+                            {generateNotice}
+                        </Typography>
+                    )}
                     <Box sx={{ ml: 'auto' }}>
                         <IconButton
                             size="small"
@@ -92,8 +103,9 @@ export function DeliverablesCard({
                     <TableBody>
                         {contentItems.length > 0 ? contentItems.map((item, _idx) => {
                             const realIdx = items.indexOf(item);
-                            const film = films.find(f => f.id === item.referenceId);
-                            const isBuilding = buildingFilmIds?.has(item.referenceId || 0) ?? false;
+                            const filmIdForRow = item.config?.linked_film_id ?? item.referenceId ?? 0;
+                            const film = films.find(f => f.id === filmIdForRow) ?? films.find(f => f.id === item.referenceId);
+                            const isBuilding = buildingFilmIds?.has(filmIdForRow) || buildingFilmIds?.has(item.referenceId || 0) || false;
                             const canOpenFilm = !isBuilding;
                             const progressLabel = isBuilding ? 'Building film...' : 'Preparing film...';
 
@@ -123,7 +135,7 @@ export function DeliverablesCard({
                                 );
                             }
 
-                            const stats = getFilmStats(films, item.referenceId || 0);
+                            const stats = getFilmStats(films, film.id);
                             const linkedActivity = item.config?.activity_id
                                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                                 ? packageActivities.find((a: any) => a.id === item.config?.activity_id)
@@ -183,6 +195,29 @@ export function DeliverablesCard({
                                             ))}
                                             {moreScenes > 0 && (
                                                 <Typography sx={{ fontSize: '0.55rem', color: '#475569' }}>+{moreScenes} more</Typography>
+                                            )}
+                                            {onGenerateScenes && (
+                                                <Button
+                                                    size="small"
+                                                    variant="text"
+                                                    disabled={generatingItemId === item.id}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        onGenerateScenes(item);
+                                                    }}
+                                                    sx={{
+                                                        alignSelf: 'flex-start',
+                                                        mt: 0.5,
+                                                        px: 0,
+                                                        minWidth: 0,
+                                                        fontSize: '0.62rem',
+                                                        fontWeight: 700,
+                                                        textTransform: 'none',
+                                                        color: '#93c5fd',
+                                                    }}
+                                                >
+                                                    {generatingItemId === item.id ? 'Generating…' : 'Generate filming scenes from schedule'}
+                                                </Button>
                                             )}
                                         </Box>
                                     </TableCell>

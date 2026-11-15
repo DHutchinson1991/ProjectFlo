@@ -15,6 +15,17 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.delete(`/api/schedule/projects/event-days/${eventDayId}`),
         },
 
+        projectSections: {
+            list: (projectId: number, projectEventDayId: number): Promise<Array<{ id: number; name: string; order_index: number; color?: string | null }>> =>
+                client.get(`/api/schedule/projects/${projectId}/event-days/${projectEventDayId}/sections`),
+            create: (projectId: number, projectEventDayId: number, data: { name: string; color?: string; order_index?: number }): Promise<{ id: number; name: string; order_index: number }> =>
+                client.post(`/api/schedule/projects/${projectId}/event-days/${projectEventDayId}/sections`, data),
+            update: (sectionId: number, data: { name?: string; order_index?: number; color?: string | null }): Promise<{ id: number }> =>
+                client.patch(`/api/schedule/projects/sections/${sectionId}`, data),
+            remove: (sectionId: number): Promise<{ id: number; activitiesRetained: number }> =>
+                client.delete(`/api/schedule/projects/sections/${sectionId}`),
+        },
+
         projectActivities: {
             getByDay: (projectId: number, projectEventDayId: number): Promise<any[]> =>
                 client.get(`/api/schedule/projects/${projectId}/activities/${projectEventDayId}`),
@@ -24,6 +35,8 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.patch(`/api/schedule/projects/activities/${activityId}`, data),
             delete: (activityId: number): Promise<void> =>
                 client.delete(`/api/schedule/projects/activities/${activityId}`),
+            setCoverage: (activityId: number, slots: string[]): Promise<any> =>
+                client.post(`/api/schedule/instance/activities/${activityId}/coverage`, { slots }),
         },
 
         projectFilms: {
@@ -56,6 +69,17 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.patch(`/api/schedule/inquiries/event-days/${eventDayId}`, data),
             delete: (eventDayId: number): Promise<void> =>
                 client.delete(`/api/schedule/inquiries/event-days/${eventDayId}`),
+        },
+
+        inquirySections: {
+            list: (inquiryId: number, eventDayId: number): Promise<Array<{ id: number; name: string; order_index: number; color?: string | null }>> =>
+                client.get(`/api/schedule/inquiries/${inquiryId}/event-days/${eventDayId}/sections`),
+            create: (inquiryId: number, eventDayId: number, data: { name: string; color?: string; order_index?: number }): Promise<{ id: number; name: string; order_index: number }> =>
+                client.post(`/api/schedule/inquiries/${inquiryId}/event-days/${eventDayId}/sections`, data),
+            update: (sectionId: number, data: { name?: string; order_index?: number; color?: string | null }): Promise<{ id: number }> =>
+                client.patch(`/api/schedule/inquiries/sections/${sectionId}`, data),
+            remove: (sectionId: number): Promise<{ id: number; activitiesRetained: number }> =>
+                client.delete(`/api/schedule/inquiries/sections/${sectionId}`),
         },
 
         inquiryActivities: {
@@ -104,6 +128,16 @@ export function createScheduleInstanceApi(client: ApiClient) {
                 client.patch(`/api/schedule/instance/moments/${momentId}`, data),
             delete: (momentId: number): Promise<void> =>
                 client.delete(`/api/schedule/instance/moments/${momentId}`),
+            removalPreview: (momentId: number): Promise<any> =>
+                client.get(`/api/schedule/instance/moments/${momentId}/removal-preview`),
+            remove: (momentId: number): Promise<any> =>
+                client.post(`/api/schedule/instance/moments/${momentId}/remove`, {}),
+            restore: (momentId: number): Promise<any> =>
+                client.post(`/api/schedule/instance/moments/${momentId}/restore`, {}),
+            setCoverage: (momentId: number, mode: 'INHERIT' | 'CUSTOM', slots: string[] = []): Promise<any> =>
+                client.post(`/api/schedule/instance/moments/${momentId}/coverage`, { mode, slots }),
+            relinkFilmMoment: (filmMomentId: number, projectMomentId: number): Promise<any> =>
+                client.post(`/api/schedule/instance/film-moments/${filmMomentId}/relink`, { projectMomentId }),
             reorder: (activityId: number, momentIds: number[]): Promise<any[]> =>
                 client.post(`/api/schedule/instance/activities/${activityId}/moments/reorder`, { moment_ids: momentIds }),
         },

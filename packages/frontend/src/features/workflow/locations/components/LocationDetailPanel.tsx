@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, lazy, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Box, Button, CircularProgress, IconButton, Snackbar, TextField, Typography } from '@mui/material';
 import {
     LocationOn as LocationIcon,
@@ -14,6 +15,8 @@ import AddressAutocomplete, {
 } from '@/shared/ui/AddressAutocomplete/AddressAutocomplete';
 import type { LocationSpace, LocationsLibrary } from '../types';
 import { useLocationDetail } from '../hooks/useLocationDetail';
+import { locationsApi } from '../api';
+import { getApiBaseUrl } from '@/shared/api/client/request';
 import { LocationSpaceCard } from './LocationSpaceCard';
 import { LocationSpaceDrawer } from './LocationSpaceDrawer';
 
@@ -156,6 +159,8 @@ export function LocationDetailPanel({
                         height={140}
                     />
                 </Suspense>
+
+                <StudioPhoto locationId={locationId} location={location} onUploaded={(updated) => setLocationForm(updated)} />
 
                 <Box sx={{ px: 1.75, pt: 1.25, pb: 1.5 }}>
                     <TextField
@@ -335,6 +340,67 @@ export function LocationDetailPanel({
                 message="Saved"
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
             />
+        </Box>
+    );
+}
+
+function StudioPhoto({
+    locationId,
+    location,
+    onUploaded,
+}: {
+    locationId: number;
+    location: LocationsLibrary;
+    onUploaded: (location: LocationsLibrary) => void;
+}) {
+    const queryClient = useQueryClient();
+    const [author, setAuthor] = useState(location.photo_author || '');
+    const [permission, setPermission] = useState(false);
+    const [error, setError] = useState('');
+    const src = location.photo_url
+        ? (location.photo_url.startsWith('http') ? location.photo_url : `${getApiBaseUrl()}${location.photo_url}`)
+        : null;
+    return (
+        <Box sx={{ px: 1.75, pt: 1.25 }}>
+            {src ? (
+                <Box component="img" src={src} alt={location.name} sx={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 1.5 }} />
+            ) : (
+                <Box sx={{ height: 88, borderRadius: 1.5, border: '1px dashed rgba(255,255,255,0.16)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>No photograph yet</Typography>
+                </Box>
+            )}
+            {location.photo_license && (
+                <Typography sx={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)', mt: 0.5 }}>
+                    {location.photo_author} · {location.photo_license}
+                </Typography>
+            )}
+            <TextField size="small" fullWidth placeholder="Photographer or source" value={author} onChange={(event) => setAuthor(event.target.value)} sx={{ mt: 1 }} />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75 }}>
+                <input type="checkbox" checked={permission} onChange={(event) => setPermission(event.target.checked)} aria-label="Permission to use this photograph" />
+                <Typography sx={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)' }}>I have permission to store this photograph.</Typography>
+            </Box>
+            <Button size="small" variant="outlined" sx={{ mt: 0.75 }} disabled={!permission} component="label">
+                Upload studio photograph
+                <input
+                    hidden
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (!file || !permission) return;
+                        setError('');
+                        try {
+                            const saved = await locationsApi.uploadPhoto(locationId, file, author || 'Studio');
+                            onUploaded(saved);
+                            await queryClient.invalidateQueries({ queryKey: ['locations', 'detail', locationId] });
+                        } catch {
+                            setError('The photograph was not saved.');
+                        }
+                    }}
+                />
+            </Button>
+            {error && <Typography sx={{ color: '#f59e0b', fontSize: '0.72rem', mt: 0.5 }}>{error}</Typography>}
         </Box>
     );
 }

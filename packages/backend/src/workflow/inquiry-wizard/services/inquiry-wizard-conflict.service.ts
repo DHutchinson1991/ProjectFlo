@@ -26,6 +26,7 @@ export class InquiryWizardConflictService {
                 where: {
                     id: { not: submission.inquiry.id },
                     wedding_date: { gte: dayStart, lte: dayEnd },
+                    date_state: { notIn: ['Approximate', 'Unknown'] },
                 },
                 include: { contact: { select: { first_name: true, last_name: true } } },
             }),

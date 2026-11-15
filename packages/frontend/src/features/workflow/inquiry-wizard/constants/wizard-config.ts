@@ -36,9 +36,12 @@ export const STEP_AMBIENCE: Record<string, { c1: string; c2: string; c1pos: stri
     partner:      { c1: "#fb7185", c2: "#e879f9", c1pos: "top: 12%; right: 8%",  c2pos: "bottom: 18%; left: 15%" },
     birthday_contact: { c1: "#fb923c", c2: "#f472b6", c1pos: "top: 15%; left: 10%", c2pos: "bottom: 15%; right: 10%" },
     venue:        { c1: "#34d399", c2: "#38bdf8", c1pos: "top: 8%; right: 12%",  c2pos: "bottom: 22%; left: 6%" },
+    reception_place: { c1: "#34d399", c2: "#38bdf8", c1pos: "top: 8%; right: 12%",  c2pos: "bottom: 22%; left: 6%" },
+    reception_venue: { c1: "#34d399", c2: "#38bdf8", c1pos: "top: 8%; right: 12%",  c2pos: "bottom: 22%; left: 6%" },
     fork:         { c1: "#a78bfa", c2: "#f472b6", c1pos: "top: 22%; left: 8%",   c2pos: "bottom: 10%; right: 15%" },
     budget:       { c1: "#fbbf24", c2: "#f472b6", c1pos: "top: 15%; right: 5%",  c2pos: "bottom: 20%; left: 12%" },
     packages:     { c1: "#c084fc", c2: "#38bdf8", c1pos: "top: 10%; left: 15%",  c2pos: "bottom: 15%; right: 8%" },
+    bespoke_brief:{ c1: "#38bdf8", c2: "#a78bfa", c1pos: "top: 14%; right: 10%", c2pos: "bottom: 16%; left: 8%" },
     activities:   { c1: "#34d399", c2: "#a78bfa", c1pos: "top: 20%; right: 10%", c2pos: "bottom: 12%; left: 15%" },
     coverage:     { c1: "#38bdf8", c2: "#34d399", c1pos: "top: 12%; left: 10%",  c2pos: "bottom: 18%; right: 8%" },
     deliverables: { c1: "#e879f9", c2: "#fb7185", c1pos: "top: 18%; right: 12%", c2pos: "bottom: 8%; left: 10%" },
@@ -226,4 +229,4 @@ export const SEASONS = [
     { label: "Winter", months: [11, 0, 1] as const, emoji: "❄️" },
 ] as const;
 
-export const REQUIRED: Set<ScreenId> = new Set(["event_type", "date", "fork", "contact", "your_name"]);
+export const REQUIRED: Set<ScreenId> = new Set(["event_type", "date", "fork", "contact", "your_name", "your_role", "venue", "reception_place", "reception_venue", "bespoke_brief"]);

@@ -5,6 +5,7 @@ import { alpha } from "@mui/material/styles";
 import { Receipt as ReceiptIcon } from "@mui/icons-material";
 import { formatCurrency } from "@/features/workflow/proposals/utils/portal/formatting";
 import { computeLineTotal, computeTaxBreakdown } from "@/shared/utils/pricing";
+import { readProposalCurrency, scheduledDeposit } from "@projectflo/shared";
 import type { SectionBaseProps, PublicProposalQuote } from "@/features/workflow/proposals/types";
 import RevealBox from "./RevealBox";
 
@@ -28,7 +29,7 @@ function getCatColor(raw: string): string {
 }
 
 export default function QuoteSection({ quote, colors, cardSx }: QuoteSectionProps) {
-    const currency = quote.currency ?? "USD";
+    const currency = readProposalCurrency(quote.currency);
 
     /* ── Group items by category ── */
     const grouped: Record<string, typeof quote.items> = {};
@@ -43,7 +44,7 @@ export default function QuoteSection({ quote, colors, cardSx }: QuoteSectionProp
     const subtotal = quote.items.reduce((s, i) => s + computeLineTotal(i.quantity, i.unit_price), 0);
     const taxRate = quote.tax_rate ? parseFloat(String(quote.tax_rate)) : 0;
     const { taxAmount, total: grandTotal } = computeTaxBreakdown(subtotal, taxRate);
-    const deposit = quote.deposit_required ? parseFloat(String(quote.deposit_required)) : null;
+    const deposit = scheduledDeposit(quote.deposit_required, quote.payment_milestones);
 
     /* ── Category totals for breakdown bar ── */
     const catTotals: Record<string, number> = {};

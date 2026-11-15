@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { selectClientAgreement } from '../../../finance/contracts/agreement-selection';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { ClientPortalSectionsService } from './client-portal-sections.service';
@@ -52,7 +53,6 @@ const PORTAL_INCLUDE = {
     contracts: {
         where: { status: { in: ['Sent', 'Signed'] } },
         orderBy: { id: 'desc' as const },
-        take: 1,
         select: {
             id: true,
             title: true,
@@ -283,6 +283,9 @@ export class ClientPortalDataService {
             include: PORTAL_INCLUDE,
         });
         if (!inquiry) throw new NotFoundException('Portal not found');
+
+        const clientAgreement = selectClientAgreement(inquiry.contracts);
+        inquiry.contracts = clientAgreement ? [clientAgreement] : [];
 
         await this._resolveFilmSubjectNames(inquiry);
         const packageFilms = await this.resolvePackageFilms(inquiry);

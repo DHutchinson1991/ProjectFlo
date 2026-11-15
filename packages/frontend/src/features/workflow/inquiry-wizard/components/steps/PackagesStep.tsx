@@ -12,6 +12,7 @@ import { NACtx, ScreenId } from '../../types';
 import { Q } from '../QuestionWrapper';
 import type { ServicePackage, ServicePackageItem } from '@/features/catalog/packages/types/service-package.types';
 import { formatCurrency } from '@projectflo/shared';
+import { recommendPackages } from '../../selectors/package-recommendation';
 
 // Backend may inject pricing fields at runtime
 type EnrichedPackage = ServicePackage & {
@@ -39,27 +40,39 @@ function StatChip({ icon, label, active }: { icon: React.ReactNode; label: strin
 }
 
 export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
-    const { responses, handleChange, filteredPackages, budgetMax, slotLabels, currency } = ctx;
+    const { responses, handleChange, filteredPackages, slotLabels, currency } = ctx;
     const selectedPkg = responses.selected_package;
+    const recommendation = recommendPackages({
+        packages: filteredPackages.map((pkg) => {
+            const price = Number((pkg as EnrichedPackage)._totalCost);
+            return { id: pkg.id, name: pkg.name, price: price > 0 ? price : null };
+        }),
+        budgetLabel: typeof responses.budget_range === 'string' ? responses.budget_range : null,
+        formatPrice: (amount) => formatCurrency(amount, currency),
+    });
+    const packagesById = new Map(filteredPackages.map((pkg) => [pkg.id, pkg]));
+    const ordered = recommendation.packages
+        .map((item) => ({ item, pkg: packagesById.get(item.id) }))
+        .filter((row): row is { item: typeof recommendation.packages[number]; pkg: typeof filteredPackages[number] } => Boolean(row.pkg));
 
     return (
-        <Q title="Here's what we'd recommend" subtitle="Based on your event and budget — pick the one that fits">
-            {filteredPackages.length > 0 ? (
+        <Q title={recommendation.headline} subtitle={recommendation.explanation}>
+            {ordered.length > 0 ? (
                 <Box sx={{
                     display: "grid",
                     gridTemplateColumns: {
                         xs: "1fr",
-                        sm: filteredPackages.length === 1 ? "minmax(0,480px)" : "repeat(2, 1fr)",
-                        md: filteredPackages.length >= 3 ? "repeat(3, 1fr)" : `repeat(${filteredPackages.length}, 1fr)`,
+                        sm: ordered.length === 1 ? "minmax(0,480px)" : "repeat(2, 1fr)",
+                        md: ordered.length >= 3 ? "repeat(3, 1fr)" : `repeat(${ordered.length}, 1fr)`,
                     },
                     gap: 2.5, maxWidth: 1060, mx: "auto",
                     alignItems: "stretch",
                 }}>
-                    {filteredPackages.map((pkg) => {
+                    {ordered.map(({ pkg, item }) => {
                         const epkg = pkg as EnrichedPackage;
                         const isSel = selectedPkg === String(pkg.id);
-                        const price = Number(epkg._totalCost ?? 0);
-                        const overBudget = budgetMax !== null && price > budgetMax;
+                        const overBudget = item.withinBudget === false;
+                        const bestFit = recommendation.outcome === 'strong_match' && recommendation.recommendedId === pkg.id;
                         const tier = slotLabels.get(pkg.id);
                         const items = pkg.contents?.items ?? [];
                         const hours = Number(epkg._crewHours ?? 0);
@@ -86,7 +99,11 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                                 <Box sx={{ p: 3, display: "flex", flexDirection: "column", flex: 1 }}>
                                     {/* Tier badge + radio */}
                                     <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1.5 }}>
-                                        {tier ? (
+                                        {bestFit ? (
+                                            <Box sx={{ px: 1.5, py: 0.4, borderRadius: 8, bgcolor: alpha(C.accent, 0.12), display: "inline-flex" }}>
+                                                <Typography sx={{ color: C.accent, fontSize: "0.62rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>Fits your range</Typography>
+                                            </Box>
+                                        ) : tier ? (
                                             <Box sx={{ px: 1.5, py: 0.4, borderRadius: 8, bgcolor: alpha(C.accent, 0.12), display: "inline-flex" }}>
                                                 <Typography sx={{ color: C.accent, fontSize: "0.62rem", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>{tier}</Typography>
                                             </Box>
@@ -188,25 +205,24 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
 
                                     {/* Price at bottom */}
                                     <Box sx={{ borderTop: `1px solid ${alpha(C.border, 0.4)}`, pt: 2 }}>
-                                        {overBudget && (
-                                            <Typography sx={{ color: "#fbbf24", fontSize: "0.67rem", fontWeight: 600, mb: 0.4 }}>Above your range</Typography>
-                                        )}
-                                        <Typography sx={{
-                                            fontSize: "1.7rem", fontWeight: 700, lineHeight: 1,
-                                            background: `linear-gradient(135deg, ${C.gradient1}, ${C.gradient2})`,
-                                            backgroundClip: "text", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-                                        }}>{formatCurrency(Number(price), currency)}</Typography>
+                                        {item.note && (
+                                        <Typography sx={{ color: overBudget ? "#fbbf24" : item.withinBudget === true ? C.success : C.muted, fontSize: "0.67rem", fontWeight: 600, mb: 0.4 }}>{item.note}</Typography>
+                                    )}
+                                    <Typography sx={{
+                                        fontSize: item.price != null ? "1.7rem" : "1rem", fontWeight: 700, lineHeight: 1.2,
+                                        background: item.price != null ? `linear-gradient(135deg, ${C.gradient1}, ${C.gradient2})` : undefined,
+                                        backgroundClip: item.price != null ? "text" : undefined,
+                                        WebkitBackgroundClip: item.price != null ? "text" : undefined,
+                                        WebkitTextFillColor: item.price != null ? "transparent" : undefined,
+                                        color: item.price != null ? undefined : C.muted,
+                                    }}>{item.price != null ? formatCurrency(item.price, currency) : "Price not declared"}</Typography>
                                     </Box>
                                 </Box>
                             </Box>
                         );
                     })}
                 </Box>
-            ) : (
-                <Box sx={{ ...glassSx, p: 4, maxWidth: 400, mx: "auto", textAlign: "center" }}>
-                    <Typography sx={{ color: C.muted, fontSize: "0.85rem" }}>No packages available for this event type yet.</Typography>
-                </Box>
-            )}
+            ) : null}
 
             {/* Decide later + Build your own */}
             <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5, mt: 3 }}>
@@ -228,6 +244,15 @@ export default function PackagesScreen({ ctx }: { ctx: NACtx }) {
                     "&:hover": { color: C.accent }, transition: "color 0.2s",
                 }}>
                     None of these quite right? <Box component="span" sx={{ color: C.accent, fontWeight: 600 }}>Build your own →</Box>
+                </Typography>
+                <Typography onClick={() => {
+                    handleChange("package_path", "assist");
+                    ctx.goTo("bespoke_brief" as ScreenId);
+                }} sx={{
+                    color: C.muted, fontSize: "0.8rem", cursor: "pointer",
+                    "&:hover": { color: C.accent }, transition: "color 0.2s",
+                }}>
+                    Or <Box component="span" sx={{ color: C.accent, fontWeight: 600 }}>design it with us →</Box>
                 </Typography>
             </Box>
         </Q>

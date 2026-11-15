@@ -87,7 +87,19 @@ const ScenesHeader: React.FC<ScenesHeaderProps> = ({
     }, [onUpdateScene, scenes]);
 
     // ─── Package activities ───────────────────────────────────────────────
-    const { packageId, trackDefaults, instanceOwnerType, instanceOwnerId } = useContentBuilder();
+    const { packageId, trackDefaults, instanceOwnerType, instanceOwnerId, jumpToTime } = useContentBuilder();
+
+    const seekToRow = React.useCallback((scene: TimelineScene, rowId: number | undefined, rows: Array<{ id?: number; duration?: number; duration_seconds?: number }>) => {
+        if (!rowId) return;
+        let offset = 0;
+        for (const row of rows) {
+            if (row.id === rowId) break;
+            offset += row.duration || row.duration_seconds || 0;
+        }
+        const row = rows.find((item) => item.id === rowId);
+        const span = row?.duration || row?.duration_seconds || 0;
+        jumpToTime((scene.start_time || 0) + offset + (span > 0 ? span / 2 : 0.05));
+    }, [jumpToTime]);
     const isInstanceOwner = Boolean(instanceOwnerType && instanceOwnerId);
     const [packageActivities, setPackageActivities] = React.useState<Array<{
         id: number;
@@ -240,6 +252,20 @@ const ScenesHeader: React.FC<ScenesHeaderProps> = ({
                 mb: 0,
             }}
         >
+            <MomentEditor
+                open={!!editingMoment}
+                moment={editingMoment as any}
+                allTracks={tracks}
+                sceneRecordingSetup={activeSceneForEdit?.recording_setup || null}
+                onClose={closeMomentEditor}
+                onSave={handleMomentSaveWithSchedule}
+                onClearRecordingSetup={handleClearMomentRecordingSetup}
+                onUpsertRecordingSetup={handleMomentRecordingSetupSave}
+                activity={momentActivity}
+                activitySubjects={packageSubjects}
+                activityCrewSlots={packageCrewSlots}
+                trackDefaults={trackDefaults}
+            />
             <BeatEditor
                 open={!!editingBeat}
                 beat={editingBeat}
@@ -314,9 +340,15 @@ const ScenesHeader: React.FC<ScenesHeaderProps> = ({
                             onMomentDragStart={handleMomentDragStart}
                             onMomentDragOver={handleMomentDragOver}
                             onMomentDrop={handleMomentDrop}
-                            onMomentClick={handleMomentClick}
+                            onMomentClick={(event, moment, scene) => {
+                                handleMomentClick(event, moment, scene);
+                                seekToRow(scene, moment.id, (scene.moments || []) as Array<{ id?: number; duration?: number; duration_seconds?: number }>);
+                            }}
                             onResizeStart={handleResizeStart}
-                            onBeatClick={handleBeatClick}
+                            onBeatClick={(event, beat, scene) => {
+                                handleBeatClick(event, beat, scene);
+                                seekToRow(scene, beat.id, (scene.beats || []) as Array<{ id?: number; duration?: number; duration_seconds?: number }>);
+                            }}
                             onAddBeat={handleAddBeat}
                             draggingBeatId={draggingBeatId}
                             onBeatDragStart={handleBeatDragStart}

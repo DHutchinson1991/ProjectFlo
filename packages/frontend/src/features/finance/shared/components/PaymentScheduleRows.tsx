@@ -4,8 +4,8 @@ import React from 'react';
 import { Box, Typography, Chip, Stack, Tooltip } from '@mui/material';
 import type { FinanceMilestone } from '../types';
 import type { PaymentScheduleTemplate } from '@/features/finance/payment-schedules/types';
-import { roundMoney } from '@/shared/utils/pricing';
 import { formatCurrency } from '@projectflo/shared';
+import { previewScheduleAmounts } from '../payment-schedule-amounts';
 
 const MILESTONE_COLORS = ['#a78bfa', '#60a5fa', '#34d399', '#f59e0b', '#f87171', '#818cf8', '#2dd4bf'];
 
@@ -52,10 +52,9 @@ const PaymentScheduleRows: React.FC<PaymentScheduleRowsProps> = ({
         });
     } else if (previewTemplate?.rules?.length) {
         const sorted = previewTemplate.rules.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+        const allocated = previewScheduleAmounts(totalAmount, sorted);
         rows = sorted.map((rule, i) => {
-            const amt = rule.amount_type === 'PERCENT'
-                ? roundMoney((Number(rule.amount_value) / 100) * totalAmount)
-                : Number(rule.amount_value);
+            const amt = allocated[i];
             const pct = rule.amount_type === 'PERCENT'
                 ? Number(rule.amount_value)
                 : totalAmount > 0 ? (amt / totalAmount) * 100 : 0;

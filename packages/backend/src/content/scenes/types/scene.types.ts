@@ -47,6 +47,10 @@ export interface BeatSummary {
     order_index: number;
     shot_count?: number | null;
     duration_seconds: number;
+    source_activity_id?: number | null;
+    source_moment_id?: number | null;
+    source_scene_id?: number | null;
+    link_state?: 'LINKED' | 'UNLINKED' | 'NEEDS_REVIEW';
     recording_setup?: RecordingSetupSummary | null;
     created_at: Date;
     updated_at: Date;

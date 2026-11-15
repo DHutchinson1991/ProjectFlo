@@ -15,7 +15,7 @@ import { useInquiryInvoices, useInvoiceCloseout, useInvoiceMutations } from '@/f
 import { pickDepositInvoiceId } from '@/features/finance/invoices/deposit-invoice';
 import { useBrand } from '@/features/platform/brand';
 import { clientPortalApi } from '@/features/workflow/client-portal/api';
-import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
+import { DEFAULT_CURRENCY, formatCurrency, invoiceStanding } from '@projectflo/shared';
 import type { Invoice } from '@/features/finance/invoices/types';
 import type { WorkflowCardProps } from '@/features/workflow/inquiries/lib';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
@@ -59,7 +59,7 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
         ? fetchedInvoices
         : (fetchedInvoices.length > 0 ? fetchedInvoices : (Array.isArray(inquiry.invoices) ? inquiry.invoices : []));
     const { data: closeout } = useInvoiceCloseout(inquiry.id);
-    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, sendReceipt, sendBookingConfirmation } = useInvoiceMutations(inquiry.id);
+    const { updateInvoice, deleteInvoice, regenerateInvoices, recordPayment, sendReceipt, sendBookingConfirmation, sendByEmail } = useInvoiceMutations(inquiry.id);
 
     const [expandedId, setExpandedId] = useState<number | null>(null);
     const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
@@ -99,7 +99,7 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
 
     const handleSendInvoice = async (invoiceId: number) => {
         try {
-            await updateInvoice.mutateAsync({ invoiceId, data: { status: 'Sent' as never } });
+            await sendByEmail.mutateAsync(invoiceId);
             if (onRefresh) await onRefresh();
         } catch (err) {
             console.error('Failed to send invoice:', err);
@@ -343,7 +343,13 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                             {/* Invoice List */}
                             <Stack spacing={1}>
                                 {invoices.map((invoice) => {
-                                    const config = getStatusConfig(invoice.status);
+                                    const standing = invoiceStanding({
+                                        status: invoice.status,
+                                        amountPaid: invoice.amount_paid,
+                                        emailAttemptedAt: invoice.email_attempted_at,
+                                        emailAcceptedAt: invoice.email_accepted_at,
+                                    });
+                                    const config = getStatusConfig(standing.standing === 'email_accepted' ? 'Sent' : invoice.status);
                                     const isExpanded = expandedId === invoice.id;
                                     const balance = Number(invoice.amount) - Number(invoice.amount_paid ?? 0);
 
@@ -370,7 +376,7 @@ const InvoicesCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, isActiv
                                                         </Typography>
                                                         <Chip
                                                             icon={config.icon as React.ReactElement}
-                                                            label={invoice.status}
+                                                            label={standing.label}
                                                             size="small"
                                                             sx={{
                                                                 height: 20, fontSize: '0.58rem', fontWeight: 700,

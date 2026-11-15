@@ -1,14 +1,18 @@
 'use client';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { CheckCircle as CheckCircleIcon } from '@mui/icons-material';
-import { DEFAULT_CURRENCY } from '@projectflo/shared';
+import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
+import { buildPackageSubmission, applyWizardAnswer, offerPrice } from '../selectors/package-offer';
+import { contactPhone, contactReady } from '../selectors/contact-answers';
 import { C, REQUIRED } from '../constants/wizard-config';
 import { discoveryCallSelectionReady, submitFailureMessage } from '../selectors/discovery-call-selection';
 import { shimmer, scaleIn, subtleFloat } from '../constants/animations';
 import { computePublicScreens } from '../selectors/wizard-navigation';
+import { inquiryGuestCount } from '../selectors/guest-answers';
+import { locationStepReady } from '../selectors/location-answers';
 import type { AnyRecord, ScreenId, Direction, InquiryWizardSubmissionPayload } from '../types';
 import { publicInquiryWizardApi } from '../api';
 import { usePublicWizardData } from '../hooks/usePublicWizardData';
@@ -19,8 +23,8 @@ import {
     WizardLayout, EventTypeScreen, DateScreen, GuestsScreen,
     YourNameScreen, YourRoleScreen, PartnerRoleScreen,
     PartnerScreen, BrideGroomNamesScreen, BirthdayContactScreen,
-    VenueScreen, ForkScreen, BudgetScreen,
-    PackagesScreen, BuilderScreen, PaymentTermsScreen, SpecialScreen, SourceScreen,
+    VenueScreen, ReceptionPlaceScreen, ForkScreen, BudgetScreen,
+    PackagesScreen, BespokeBriefScreen, BuilderScreen, PaymentTermsScreen, SpecialScreen, SourceScreen,
     CallOfferScreen, CallDetailsScreen, ContactScreen, SummaryScreen,
 } from '../components';
 import type { Brand } from '@/features/platform/brand/types';
@@ -34,8 +38,6 @@ export default function PublicInquiryWizardScreen() {
     const [responses, setResponses] = useState<AnyRecord>({});
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
-    const [portalToken, setPortalToken] = useState<string | null>(null);
-    const [meetLink, setMeetLink] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [validationShake, setValidationShake] = useState(false);
     const [callSlots, setCallSlots] = useState<{ time: string; available: boolean }[]>([]);
@@ -44,13 +46,13 @@ export default function PublicInquiryWizardScreen() {
     const screensRef = useRef<ScreenId[]>([]);
     const currentRef = useRef<ScreenId>('event_type');
 
-    const { template, allPackages, packageSets, eventTypes, maxVideographers, maxCamerasPerOp, welcomeSettings, brand, paymentSchedules, brandName, brandInitial, currencyCode, loading, error: dataError } = usePublicWizardData(token);
+    const { template, allPackages, packageSets, eventTypes, maxVideographers, maxCamerasPerOp, welcomeSettings, brand, paymentSchedules, brandName, brandInitial, currencyCode, horizonMonths, loading, error: dataError } = usePublicWizardData(token);
     const { builderPackageId, priceEstimate, priceLoading } = useBuilderPackage(currentScreenId, eventTypes);
 
     const currency = brand?.currency ?? DEFAULT_CURRENCY;
 
     const { eventType, eventConfig, selectedEventTypeId, eventTypeOptions, filteredPackages, slotLabels, budgetLabels, budgetMax } =
-        useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, setResponses });
+        useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, brandId: brand?.id ?? null, setResponses });
 
     const screens = useMemo(() => computePublicScreens(responses, eventConfig), [responses, eventConfig]);
     const screenIdx = screens.indexOf(currentScreenId);
@@ -58,7 +60,7 @@ export default function PublicInquiryWizardScreen() {
     screensRef.current = screens;
     currentRef.current = currentScreenId;
 
-    const handleChange = useCallback((key: string, value: unknown) => setResponses((p) => ({ ...p, [key]: value })), []);
+    const handleChange = useCallback((key: string, value: unknown) => setResponses((p) => applyWizardAnswer(p, key, value)), []);
 
     const goNext = useCallback(() => {
         const s = screensRef.current; const idx = s.indexOf(currentRef.current);
@@ -70,7 +72,7 @@ export default function PublicInquiryWizardScreen() {
     }, []);
     const goTo = useCallback((id: ScreenId) => { setDirection('back'); setCurrentScreenId(id); }, []);
     const autoAdvance = useCallback(() => { setTimeout(goNext, 900); }, [goNext]);
-    const singleSelect = useCallback((key: string, value: string) => setResponses((p) => ({ ...p, [key]: value })), []);
+    const singleSelect = useCallback((key: string, value: string) => setResponses((p) => applyWizardAnswer(p, key, value)), []);
     const multiToggle = useCallback((key: string, value: string) => setResponses((p) => {
         const cur: string[] = Array.isArray(p[key]) ? p[key] as string[] : [];
         return { ...p, [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] };
@@ -97,11 +99,21 @@ export default function PublicInquiryWizardScreen() {
         if (REQUIRED.has(currentScreenId)) {
             let valid = true;
             if (currentScreenId === 'event_type' && !responses.event_type) valid = false;
-            if (currentScreenId === 'date' && !responses.wedding_date) valid = false;
+            if (currentScreenId === 'date' && responses.date_state !== 'unknown' && responses.date_state !== 'approximate' && !responses.wedding_date) valid = false;
+            if (currentScreenId === 'date' && responses.date_state === 'approximate' && !responses.wedding_date_approx) valid = false;
             if (currentScreenId === 'fork' && !responses.package_path) valid = false;
-            if (currentScreenId === 'contact' && (!responses.contact_first_name || !responses.contact_email || !responses.contact_phone)) valid = false;
+            if (currentScreenId === 'contact' && !contactReady(responses)) valid = false;
             if (currentScreenId === 'your_name' && !responses.contact_first_name) valid = false;
+            if (currentScreenId === 'venue' && !locationStepReady('ceremony', responses)) valid = false;
+            if (currentScreenId === 'reception_place' && !['yes', 'no', 'unsure'].includes(String(responses.reception_same_place || ''))) valid = false;
+            if (currentScreenId === 'reception_venue' && !locationStepReady('reception', responses)) valid = false;
+            if (currentScreenId === 'bespoke_brief' && !String(responses.bespoke_brief || '').trim()) valid = false;
             if (!valid) { setValidationShake(true); setTimeout(() => setValidationShake(false), 600); return; }
+        }
+        if (currentScreenId === 'your_role' && responses.getting_married !== 'yes' && responses.getting_married !== 'no') {
+            setValidationShake(true);
+            setTimeout(() => setValidationShake(false), 600);
+            return;
         }
         if (currentScreenId === 'call_details' && !discoveryCallSelectionReady(responses, callSlots, callSlotsLoading)) {
             setValidationShake(true);
@@ -122,40 +134,39 @@ export default function PublicInquiryWizardScreen() {
     }, [currentScreenId, responses, callSlots, callSlotsLoading, goNext, handleChange]);
 
     const handleSubmit = async () => {
-        if (!template || !responses.contact_first_name || !responses.contact_email || !responses.contact_phone) { goTo('contact'); return; }
+        if (!template || !contactReady(responses)) { goTo('contact'); return; }
         try {
             setSubmitting(true); setError(null);
-            const selectedPkgId = responses.selected_package ? Number(responses.selected_package) : null;
+            const offer = buildPackageSubmission({
+                responses,
+                offered: filteredPackages.map((pkg) => ({
+                    id: pkg.id,
+                    name: pkg.name,
+                    price: offerPrice((pkg as { _totalCost?: number })._totalCost),
+                })),
+                formatPrice: (amount) => formatCurrency(amount, currencyCode),
+            });
+            const selectedPkgId = offer.selectedPackageId;
             const scheduleRaw = responses.payment_schedule_template_id;
             const scheduleId = scheduleRaw != null && scheduleRaw !== '' && Number.isFinite(Number(scheduleRaw))
                 ? Number(scheduleRaw)
                 : undefined;
             const payload: InquiryWizardSubmissionPayload = {
                 template_id: template.id,
-                responses: { ...responses, selected_package: selectedPkgId ? String(selectedPkgId) : undefined },
+                responses: offer.responses,
                 selected_package_id: selectedPkgId,
                 preferred_payment_schedule_template_id: scheduleId,
-                contact: { first_name: responses.contact_first_name as string, last_name: responses.contact_last_name as string | undefined, email: responses.contact_email as string, phone_number: responses.contact_phone as string | undefined },
+                contact: { first_name: String(responses.contact_first_name).trim(), last_name: String(responses.contact_last_name || '').trim() || undefined, email: String(responses.contact_email).trim(), phone_number: contactPhone(responses.contact_phone) },
                 create_inquiry: true,
-                inquiry: { wedding_date: responses.wedding_date as string | undefined, guest_count: responses.guest_count as string | undefined, notes: responses.special_requests as string | undefined, lead_source: responses.lead_source as string | undefined, lead_source_details: responses.lead_source_details as string | undefined, selected_package_id: selectedPkgId, preferred_payment_schedule_template_id: scheduleId, event_type_id: selectedEventTypeId ?? undefined },
+                inquiry: { wedding_date: responses.date_state === 'approximate' || responses.date_state === 'unknown' ? undefined : responses.wedding_date as string | undefined, guest_count: inquiryGuestCount(responses), notes: offer.notes, lead_source: responses.lead_source as string | undefined, lead_source_details: responses.lead_source_details as string | undefined, selected_package_id: selectedPkgId, preferred_payment_schedule_template_id: scheduleId, event_type_id: selectedEventTypeId ?? undefined },
             };
             if (responses.package_path === 'build' && builderPackageId) {
                 payload.selected_package_id = builderPackageId;
                 if (payload.inquiry) payload.inquiry.selected_package_id = builderPackageId;
                 payload.responses.selected_package = String(builderPackageId);
             }
-            const result = await publicInquiryWizardApi.submit(token, payload as unknown as Record<string, unknown>) as {
-                inquiry?: { portal_token?: string };
-                discovery_call?: { meeting_url?: string | null };
-            };
-            const bookedLink = result.discovery_call?.meeting_url?.trim() || null;
-            setMeetLink(bookedLink);
+            await publicInquiryWizardApi.submit(token, payload as unknown as Record<string, unknown>);
             setSubmitted(true);
-            const pToken = result.inquiry?.portal_token;
-            if (pToken) setPortalToken(pToken);
-            if (pToken && !bookedLink) {
-                window.location.href = `/portal/${pToken}`;
-            }
         } catch (error) {
             const failure = submitFailureMessage(error);
             setError(failure.message);
@@ -173,6 +184,9 @@ export default function PublicInquiryWizardScreen() {
         priceEstimate, priceLoading, welcomeSettings,
         callSlots, callSlotsLoading, callSlotsDuration, fetchCallSlots,
         paymentSchedules,
+        allowPastDates: false,
+        horizonMonths,
+        builderPresetsOnly: true,
     };
 
     const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== 'event_type' && currentScreenId !== 'summary' && currentScreenId !== 'call_details';
@@ -189,9 +203,12 @@ export default function PublicInquiryWizardScreen() {
             case 'bride_groom_names': return <BrideGroomNamesScreen ctx={ctx} />;
             case 'birthday_contact': return <BirthdayContactScreen ctx={ctx} />;
             case 'venue': return <VenueScreen ctx={ctx} />;
+            case 'reception_place': return <ReceptionPlaceScreen ctx={ctx} />;
+            case 'reception_venue': return <VenueScreen ctx={ctx} place="reception" />;
             case 'fork': return <ForkScreen ctx={ctx} />;
             case 'budget': return <BudgetScreen ctx={ctx} />;
             case 'packages': return <PackagesScreen ctx={ctx} />;
+            case 'bespoke_brief': return <BespokeBriefScreen ctx={ctx} />;
             case 'builder': return <BuilderScreen ctx={ctx} />;
             case 'payment_terms': return <PaymentTermsScreen ctx={ctx} />;
             case 'special': return <SpecialScreen ctx={ctx} />;
@@ -233,37 +250,6 @@ export default function PublicInquiryWizardScreen() {
                 <Typography sx={{ color: C.muted, fontSize: '0.95rem', lineHeight: 1.7 }}>
                     Your inquiry has been submitted. We&apos;ll be in touch soon.
                 </Typography>
-                {meetLink && (
-                    <Box sx={{ mt: 3 }}>
-                        <Typography sx={{ color: alpha(C.muted, 0.8), fontSize: '0.8rem', mb: 1 }}>
-                            Your discovery call link
-                        </Typography>
-                        <Typography
-                            component="a"
-                            href={meetLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            sx={{ color: C.accent, fontSize: '0.95rem', wordBreak: 'break-all' }}
-                        >
-                            {meetLink}
-                        </Typography>
-                    </Box>
-                )}
-                {portalToken ? (
-                    <Box sx={{ mt: 3 }}>
-                        {!meetLink && (
-                            <Typography sx={{ color: alpha(C.muted, 0.7), fontSize: '0.8rem', mb: 2 }}>Redirecting to your portal&hellip;</Typography>
-                        )}
-                        <Button href={`/portal/${portalToken}`}
-                            sx={{ background: `linear-gradient(135deg, ${C.gradient1}, ${C.gradient2})`, color: '#fff', fontWeight: 600, fontSize: '0.85rem', px: 4, py: 1.25, borderRadius: '12px', textTransform: 'none', boxShadow: `0 4px 20px ${alpha(C.accent, 0.3)}`, '&:hover': { transform: 'translateY(-1px)' } }}>
-                            View Your Portal
-                        </Button>
-                    </Box>
-                ) : (
-                    <Box sx={{ mt: 2 }}>
-                        <CircularProgress size={18} thickness={3} sx={{ color: C.muted }} />
-                    </Box>
-                )}
             </Box>
         </Box>
     );

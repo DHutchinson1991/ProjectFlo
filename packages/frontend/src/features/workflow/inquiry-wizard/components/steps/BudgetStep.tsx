@@ -9,16 +9,19 @@ import { NACtx } from '../../types';
 import { Q } from '../QuestionWrapper';
 
 export default function BudgetScreen({ ctx }: { ctx: NACtx }) {
-    const { responses, singleSelect, budgetLabels } = ctx;
+    const { responses, singleSelect, handleChange, budgetLabels } = ctx;
 
     return (
-        <Q title="What's your investment range?" subtitle="This helps us recommend the right package">
+        <Q title="What's your investment range?" subtitle="Optional. If you tell us, we'll show which packages sit inside it">
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1, width: "100%", maxWidth: 420, mx: "auto" }}>
                 {budgetLabels.map((label, i) => {
                     const sel = responses.budget_range === label;
                     const pct = Math.min(30 + (i / (budgetLabels.length - 1)) * 70, 100);
                     return (
-                        <Box key={label} onClick={() => singleSelect("budget_range", label)}
+                        <Box key={label} onClick={() => {
+                            if (sel) handleChange("budget_range", null);
+                            else singleSelect("budget_range", label);
+                        }}
                             sx={{
                                 position: "relative", px: 2.5, py: 1.5, borderRadius: "12px",
                                 cursor: "pointer", userSelect: "none", overflow: "hidden",

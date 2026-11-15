@@ -3,12 +3,15 @@ import {
   getAuthToken,
   getRefreshToken,
   notifyUnauthorized,
+  refreshAuthStateFromStorage,
   setAuthToken,
   setRefreshToken,
 } from "./token-provider";
+import { ApiError, API_UNREACHABLE_MESSAGE, errorFromResponse, networkError } from "./api-error";
 import type { ApiClientOptions } from "./types";
 
 const BRAND_STORAGE_KEY = "projectflo_current_brand";
+const REFRESH_LOCK = "projectflo-auth-refresh";
 
 export const getApiBaseUrl = (): string =>
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002";
@@ -49,14 +52,18 @@ export const buildAuthHeaders = (
   return headers;
 };
 
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw networkError();
+  }
+}
+
 const parseResponse = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error("Authentication failed. Please log in again.");
-    }
-
-    const text = await response.text();
-    throw new Error(text || `HTTP ${response.status}`);
+    const text = await response.text().catch(() => "");
+    throw errorFromResponse(response.status, text);
   }
 
   const contentType = response.headers.get("content-type");
@@ -69,35 +76,55 @@ const parseResponse = async <T>(response: Response): Promise<T> => {
   return {} as T;
 };
 
-const refreshAccessToken = async (baseUrl: string): Promise<boolean> => {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) {
-    return false;
-  }
+/**
+ * `rejected` means the server refused the refresh token: the session is over.
+ * `unavailable` means the API or database could not answer: keep the session and retry later.
+ */
+export type RefreshOutcome = "refreshed" | "rejected" | "unavailable";
 
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+async function refreshOnce(staleRefreshToken: string | null): Promise<RefreshOutcome> {
+  // Another tab or request may already have rotated the token while this one waited.
+  refreshAuthStateFromStorage();
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return "rejected";
+  if (staleRefreshToken && refreshToken !== staleRefreshToken) return "refreshed";
+
+  let response: Response;
   try {
-    const response = await fetch(`${baseUrl}/api/auth/refresh`, {
+    response = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
-
-    if (!response.ok) {
-      return false;
-    }
-
-    const data = await response.json() as {
-      access_token: string;
-      refresh_token: string;
-    };
-
-    setAuthToken(data.access_token);
-    setRefreshToken(data.refresh_token);
-    return true;
   } catch {
-    return false;
+    return "unavailable";
   }
-};
+  if (response.status === 401 || response.status === 400) return "rejected";
+  if (!response.ok) return "unavailable";
+
+  const data = await response.json() as { access_token: string; refresh_token: string };
+  setAuthToken(data.access_token);
+  setRefreshToken(data.refresh_token);
+  return "refreshed";
+}
+
+/**
+ * One refresh at a time, across requests and tabs. Sending the same refresh token twice
+ * makes the API treat the second as reuse and revoke the whole session.
+ */
+export function refreshSession(staleRefreshToken: string | null = getRefreshToken()): Promise<RefreshOutcome> {
+  if (refreshInFlight) return refreshInFlight;
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  const run = locks
+    ? locks.request(REFRESH_LOCK, () => refreshOnce(staleRefreshToken))
+    : refreshOnce(staleRefreshToken);
+  refreshInFlight = run.finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
 
 export const request = async <T>(
   endpoint: string,
@@ -116,15 +143,19 @@ export const request = async <T>(
     extra.forEach((value, key) => headers.set(key, value));
   }
 
-  const response = await fetch(`${baseUrl}${endpoint}`, {
+  const refreshTokenAtRequest = getRefreshToken();
+  const response = await send(`${baseUrl}${endpoint}`, {
     ...init,
     headers,
   });
 
   if (response.status === 401 && !options?.skipAuth && !hasRetried) {
-    const refreshed = await refreshAccessToken(baseUrl);
-    if (refreshed) {
+    const outcome = await refreshSession(refreshTokenAtRequest);
+    if (outcome === "refreshed") {
       return request<T>(endpoint, init, options, true);
+    }
+    if (outcome === "unavailable") {
+      throw new ApiError("network", API_UNREACHABLE_MESSAGE);
     }
 
     clearAuthTokens();
@@ -138,7 +169,7 @@ export const requestExternal = async <T>(
   url: string,
   init: RequestInit = {},
 ): Promise<T> => {
-  const response = await fetch(url, init);
+  const response = await send(url, init);
   return parseResponse<T>(response);
 };
 
@@ -153,7 +184,7 @@ export const uploadFile = async <T = { url: string; filename: string }>(
 
   formData.append("file", file);
 
-  const response = await fetch(`${baseUrl}${endpoint}`, {
+  const response = await send(`${baseUrl}${endpoint}`, {
     method: "POST",
     headers,
     body: formData,

@@ -4,7 +4,7 @@ import { montagePresetsApi } from '@/features/content/montage-presets/api';
 
 export const useMontagePresets = (brandId?: number) => {
   const [presets, setPresets] = useState<MontagePreset[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadPresets = useCallback(async () => {

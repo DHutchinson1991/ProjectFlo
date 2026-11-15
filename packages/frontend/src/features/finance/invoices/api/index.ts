@@ -12,6 +12,8 @@ export function createInvoicesApi(client: ApiClient) {
             client.post<Invoice>(`/api/inquiries/${inquiryId}/invoices`, data),
         update: (inquiryId: number, invoiceId: number, data: UpdateInvoiceData) =>
             client.patch<Invoice>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}`, data),
+        sendByEmail: (inquiryId: number, invoiceId: number) =>
+            client.post<Invoice>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}/email`, {}),
         delete: (inquiryId: number, invoiceId: number) =>
             client.delete<void>(`/api/inquiries/${inquiryId}/invoices/${invoiceId}`),
         regenerate: (inquiryId: number) =>

@@ -17,14 +17,21 @@ export function NewFilmScreen() {
     const [numCameras, setNumCameras] = useState(2);
     const [numAudio, setNumAudio] = useState(1);
 
+    const [submitError, setSubmitError] = useState<string | null>(null);
+
     const handleSubmit = async () => {
         if (!currentBrand) return;
         if (!name.trim()) return;
-        const film = await createFilm({
-            name: name.trim(), brand_id: currentBrand.id,
-            num_cameras: numCameras, num_audio: numAudio,
-        });
-        router.push(`/films/${film.id}`);
+        setSubmitError(null);
+        try {
+            const film = await createFilm({
+                name: name.trim(), brand_id: currentBrand.id,
+                num_cameras: numCameras, num_audio: numAudio,
+            });
+            router.push(`/films/${film.id}`);
+        } catch (err) {
+            setSubmitError(err instanceof Error ? err.message : "Failed to create film");
+        }
     };
 
     return (
@@ -37,7 +44,9 @@ export function NewFilmScreen() {
             <Card>
                 <CardContent>
                     {!currentBrand && <Alert severity="info">Please select a brand before creating a film.</Alert>}
-                    {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+                    {(error || submitError) && (
+                        <Alert severity="error" sx={{ mt: 2 }}>{submitError || error}</Alert>
+                    )}
                     <Stack spacing={3} sx={{ mt: 3 }}>
                         <TextField label="Film Name" value={name} onChange={(e) => setName(e.target.value)} fullWidth disabled={!currentBrand} />
                         <TextField label="Number of Cameras" type="number" inputProps={{ min: 0 }} value={numCameras} onChange={(e) => setNumCameras(parseInt(e.target.value || "0", 10))} disabled={!currentBrand} />

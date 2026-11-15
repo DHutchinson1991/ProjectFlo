@@ -30,13 +30,23 @@ export interface InquiryScheduleSnapshotSummary {
     owner_id: number;
     owner_type: string;
     source_package_id: number | null;
-    source_package_name: string | null;
-    event_day_count: number;
-    activity_count: number;
-    crew_slot_count: number;
-    subject_count: number;
-    location_slot_count: number;
-    film_count: number;
+    source_package_name?: string | null;
+    source_package?: { id: number; name: string; description?: string | null } | null;
+    has_package_data?: boolean;
+    counts?: {
+        event_days: number;
+        activities: number;
+        films: number;
+        crew_slots: number;
+        subjects: number;
+        location_slots: number;
+    };
+    event_day_count?: number;
+    activity_count?: number;
+    crew_slot_count?: number;
+    subject_count?: number;
+    location_slot_count?: number;
+    film_count?: number;
 }
 
 export interface InquiryScheduleSyncResult {

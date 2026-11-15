@@ -14,6 +14,7 @@ import {
   defaultMomentKeysForActivity,
   EVENT_DAY_ROLE_OPTIONS,
   getActivitySuggestionsForSlot,
+  groupActivitySuggestions,
   getMomentSuggestionsForActivity,
   isDaySlotAssigned,
   manualDayPlanToEditorState,
@@ -256,7 +257,14 @@ function ThreeColumnDayEditor({
           <ColumnPlaceholder>No default activities for this day yet.</ColumnPlaceholder>
         ) : (
           <Stack spacing={0.35}>
-            {suggestions.map((activity) => {
+            {groupActivitySuggestions(suggestions).map((group) => (
+              <Box key={group.sectionKey ?? 'none'}>
+                {group.sectionName && (
+                  <Typography sx={{ color: '#94a3b8', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', px: 1, pt: 0.6, pb: 0.2 }}>
+                    {group.sectionName}
+                  </Typography>
+                )}
+                {group.activities.map((activity) => {
               const checked = selectedActivityKeys.has(activity.key);
               const focused = resolvedFocus === activity.key;
               const momentCount = (momentKeysByActivity[activity.key] ?? []).length;
@@ -308,6 +316,8 @@ function ThreeColumnDayEditor({
                 </Box>
               );
             })}
+              </Box>
+            ))}
           </Stack>
         )}
       </Box>

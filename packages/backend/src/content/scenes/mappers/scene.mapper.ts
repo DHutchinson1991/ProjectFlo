@@ -33,6 +33,10 @@ type BeatInput = {
     order_index: number;
     shot_count: number | null;
     duration_seconds: number;
+    source_activity_id?: number | null;
+    source_moment_id?: number | null;
+    source_scene_id?: number | null;
+    link_state?: 'LINKED' | 'UNLINKED' | 'NEEDS_REVIEW' | null;
     created_at: Date;
     updated_at: Date;
     recording_setup?: {
@@ -159,6 +163,10 @@ export class SceneMapper {
             order_index: b.order_index,
             shot_count: b.shot_count ?? null,
             duration_seconds: b.duration_seconds,
+            source_activity_id: b.source_activity_id ?? null,
+            source_moment_id: b.source_moment_id ?? null,
+            source_scene_id: b.source_scene_id ?? null,
+            link_state: b.link_state ?? 'UNLINKED',
             recording_setup: b.recording_setup
                 ? {
                       id: b.recording_setup.id,

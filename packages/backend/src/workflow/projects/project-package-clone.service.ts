@@ -1,13 +1,16 @@
 ﻿import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
+import { linkClonedFilmUsages } from '../../content/coverage/link-cloned-usages';
 import { Prisma, InquiryWizardStage } from '@prisma/client';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
-import { GeocodingService } from '../locations/geocoding.service';
 import { ProjectFilmCloneService } from './project-film-clone.service';
 import { buildPackageContentsSnapshot } from './package-contents-snapshot.util';
 import { addMinutesToClock, resolveInstanceDayDate } from './event-day-date';
-import { readVenueFromSubmissions } from '../clients/couple-name';
+import { readDayWideVenueFromSubmissions } from '../clients/couple-name';
+import { confirmedGuestCount, confirmedGuestCountFromResponses } from '../inquiries/guest-count';
+import { slotTextFromWizard } from '../inquiries/wizard-response-facts';
 import { applyVenueToDay } from './apply-venue-to-day';
+import { ensurePackageFilmsFromContents } from '../../catalog/packages/services/ensure-package-films';
 
 /**
  * Owner target for cloning — exactly one of projectId or inquiryId must be set.
@@ -88,7 +91,6 @@ export class ProjectPackageCloneService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly filmCloneService: ProjectFilmCloneService,
-    private readonly geocodingService: GeocodingService,
   ) {}
 
   /**
@@ -221,22 +223,36 @@ export class ProjectPackageCloneService {
 
     this.logger.debug(`  Event days cloned: ${eventDayMap.size}`);
 
+    // ── 1b. Clone schedule sections, then retarget activities ─────
+    const packageSections = await prisma.packageScheduleSection.findMany({
+      where: { package_event_day: { package_id: packageId } },
+      orderBy: [{ package_event_day_id: 'asc' }, { order_index: 'asc' }, { id: 'asc' }],
+    });
+    const sectionMap = new Map<number, number>();
+    for (const section of packageSections) {
+      const projDayId = eventDayMap.get(section.package_event_day_id);
+      if (!projDayId) continue;
+      const projectSection = await prisma.projectScheduleSection.create({
+        data: {
+          project_event_day_id: projDayId,
+          source_package_section_id: section.id,
+          name: section.name,
+          color: section.color,
+          order_index: section.order_index,
+        },
+      });
+      sectionMap.set(section.id, projectSection.id);
+    }
+    this.logger.debug(`  Sections cloned: ${sectionMap.size}`);
+
     // ── 2. Clone PackageActivity → ProjectActivity ────────────────
     const packageActivities = await prisma.packageActivity.findMany({
       where: { package_id: packageId },
-      orderBy: [{ package_event_day_id: 'asc' }, { start_time: 'asc' }, { order_index: 'asc' }],
+      orderBy: [{ package_event_day_id: 'asc' }, { order_index: 'asc' }, { id: 'asc' }],
     });
 
     // Map: PackageActivity.id → ProjectActivity.id
     const activityMap = new Map<number, number>();
-
-    const activityOrder = new Map<number, number>();
-    const orderByDay = new Map<number, number>();
-    for (const pa of packageActivities) {
-      const next = orderByDay.get(pa.package_event_day_id) ?? 0;
-      activityOrder.set(pa.id, next);
-      orderByDay.set(pa.package_event_day_id, next + 1);
-    }
 
     for (const pa of packageActivities) {
       const projDayId = eventDayMap.get(pa.package_event_day_id);
@@ -255,8 +271,10 @@ export class ProjectPackageCloneService {
           start_time: pa.start_time,
           end_time: pa.end_time,
           duration_minutes: pa.duration_minutes,
-          order_index: activityOrder.get(pa.id) ?? pa.order_index,
+          order_index: pa.order_index,
+          section_id: pa.section_id ? sectionMap.get(pa.section_id) ?? null : null,
           is_locked: false,
+          coverage_slots: pa.coverage_slots,
         },
       });
       activityMap.set(pa.id, projectActivity.id);
@@ -266,7 +284,7 @@ export class ProjectPackageCloneService {
 
     // ── 3. Clone PackageActivityMoment → ProjectActivityMoment ────
     const packageMoments = await prisma.packageActivityMoment.findMany({
-      where: { package_activity: { package_id: packageId } },
+      where: { package_activity: { package_id: packageId }, removed_at: null },
       orderBy: [{ package_activity_id: 'asc' }, { order_index: 'asc' }],
     });
 
@@ -286,6 +304,8 @@ export class ProjectPackageCloneService {
           duration_seconds: pm.duration_seconds,
           is_required: pm.is_required,
           notes: pm.notes,
+          coverage_mode: pm.coverage_mode,
+          custom_coverage_slots: pm.custom_coverage_slots,
         },
       });
       momentsCopied++;
@@ -456,11 +476,20 @@ export class ProjectPackageCloneService {
     this.logger.debug(`  Crew slots cloned: ${crewSlotMap.size}`);
 
     // ── 8. Clone PackageFilm → ProjectFilm ────────────────────────
+    // Repair JSON-only film items before filtering, so sold films are not dropped.
+    await ensurePackageFilmsFromContents(prisma, packageId, { strict: false });
+    const ensuredPkg = await prisma.service_packages.findUnique({
+      where: { id: packageId },
+      select: { contents: true },
+    });
+
     // Only clone the PackageFilm records that are currently listed in
     // contents.items, so orphaned records (from previously removed films)
     // are not carried over.
     const contentsItems: Array<{ type: string; config?: { package_film_id?: number } }> =
-      (pkg.contents as Prisma.JsonObject | null)?.items as typeof contentsItems ?? [];
+      (ensuredPkg?.contents as Prisma.JsonObject | null)?.items as typeof contentsItems
+      ?? (pkg.contents as Prisma.JsonObject | null)?.items as typeof contentsItems
+      ?? [];
     const contentsFilmIds = contentsItems
       .filter(item => item.type === 'film' && item.config?.package_film_id)
       .map(item => item.config!.package_film_id as number);
@@ -493,14 +522,36 @@ export class ProjectPackageCloneService {
     const filmMap = new Map<number, number>();
 
     for (const pf of packageFilms) {
-      const projectFilm = await prisma.projectFilm.create({
-        data: {
-          ...ownerFields,
-          film_id: pf.film_id,
-          package_film_id: pf.id, // Traceability link
-          order_index: pf.order_index,
-        },
-      });
+      const existingProjectFilm = target.projectId
+        ? await prisma.projectFilm.findUnique({
+            where: {
+              project_id_film_id: { project_id: target.projectId, film_id: pf.film_id },
+            },
+          })
+        : await prisma.projectFilm.findUnique({
+            where: {
+              inquiry_id_film_id: { inquiry_id: target.inquiryId!, film_id: pf.film_id },
+            },
+          });
+
+      const projectFilm =
+        existingProjectFilm ??
+        (await prisma.projectFilm.create({
+          data: {
+            ...ownerFields,
+            film_id: pf.film_id,
+            package_film_id: pf.id, // Traceability link
+            order_index: pf.order_index,
+          },
+        }));
+
+      if (existingProjectFilm && existingProjectFilm.package_film_id !== pf.id) {
+        await prisma.projectFilm.update({
+          where: { id: existingProjectFilm.id },
+          data: { package_film_id: pf.id, order_index: pf.order_index },
+        });
+      }
+
       filmMap.set(pf.id, projectFilm.id);
 
       // ── 9. Clone scene schedules (package override > film default)
@@ -525,8 +576,14 @@ export class ProjectPackageCloneService {
                 activityMap.get(pkgSchedule.package_activity_id) ?? null;
             }
 
-            await prisma.projectFilmSceneSchedule.create({
-              data: {
+            await prisma.projectFilmSceneSchedule.upsert({
+              where: {
+                project_film_id_scene_id: {
+                  project_film_id: projectFilm.id,
+                  scene_id: scene.id,
+                },
+              },
+              create: {
                 project_film_id: projectFilm.id,
                 scene_id: scene.id,
                 project_event_day_id: projectEventDayId,
@@ -540,6 +597,18 @@ export class ProjectPackageCloneService {
                 notes: source.notes,
                 order_index: scene.order_index,
                 is_locked: false,
+              },
+              update: {
+                project_event_day_id: projectEventDayId,
+                project_activity_id: projectActivityId,
+                scheduled_start_time: source.scheduled_start_time,
+                scheduled_duration_minutes: source.scheduled_duration_minutes,
+                moment_schedules:
+                  source.moment_schedules ?? Prisma.JsonNull,
+                beat_schedules:
+                  source.beat_schedules ?? Prisma.JsonNull,
+                notes: source.notes,
+                order_index: scene.order_index,
               },
             });
           }
@@ -564,6 +633,11 @@ export class ProjectPackageCloneService {
         );
       }
     }
+
+    await linkClonedFilmUsages(prisma, {
+      projectId: target.projectId,
+      inquiryId: target.inquiryId,
+    });
 
     // ── 10. Clone PackageCrewSlotActivity → ProjectCrewSlotActivity
     const opAssignments = await prisma.packageCrewSlotActivity.findMany({
@@ -795,15 +869,18 @@ export class ProjectPackageCloneService {
     eventDate: Date | null,
     guestCountRaw: string | null,
   ): Promise<CloneOptions> {
-    const guestCount = parseGuestCountMidpoint(guestCountRaw) ?? undefined;
-    if (!inquiryId) return { eventDate, guestCount };
+    const confirmedFromInquiry = confirmedGuestCount(guestCountRaw) ?? undefined;
+    if (!inquiryId) return { eventDate, guestCount: confirmedFromInquiry };
     const submissions = await this.prisma.inquiry_wizard_submissions.findMany({
       where: { inquiry_id: inquiryId },
       orderBy: { submitted_at: 'asc' },
       select: { responses: true },
     });
-    const venue = readVenueFromSubmissions(submissions);
-    return { eventDate, guestCount, venueName: venue.name, venueAddress: venue.address };
+    const confirmed = submissions.reduce<number | undefined>((latest, submission) => {
+      return confirmedGuestCountFromResponses(submission.responses) ?? latest;
+    }, confirmedFromInquiry);
+    const venue = readDayWideVenueFromSubmissions(submissions);
+    return { eventDate, guestCount: confirmed, venueName: venue.name, venueAddress: venue.address };
   }
 
   /**
@@ -1185,7 +1262,7 @@ export class ProjectPackageCloneService {
   private async _prefillFromInquiryWizard(
     prisma: Prisma.TransactionClient | PrismaService,
     inquiryId: number,
-    brandId: number | null,
+    _brandId: number | null,
   ) {
     const submission = await prisma.inquiry_wizard_submissions.findFirst({
       where: {
@@ -1206,17 +1283,8 @@ export class ProjectPackageCloneService {
       },
     });
 
-    // ── Prefill location slots ───────────────────────────────────
-    const ACTIVITY_LOCATION_MAP: Record<string, string> = {
-      ceremony: 'ceremony_location',
-      'bridal prep': 'bridal_prep_location',
-      'bride prep': 'bridal_prep_location',
-      'groom prep': 'groom_prep_location',
-      reception: 'reception_location',
-    };
-
     const emptySlots = await prisma.projectLocationSlot.findMany({
-      where: { inquiry_id: inquiryId, name: null },
+      where: { inquiry_id: inquiryId, name: null, location_id: null },
       include: {
         activity_assignments: {
           include: { project_activity: { select: { name: true } } },
@@ -1227,66 +1295,18 @@ export class ProjectPackageCloneService {
     let locationsFilled = 0;
     for (const slot of emptySlots) {
       const assignedNames = slot.activity_assignments
-        .map((a) => a.project_activity?.name?.toLowerCase() ?? '')
+        .map((a) => a.project_activity?.name ?? '')
         .filter(Boolean);
-      let locationName: string | null = null;
-
-      for (const [keyword, responseKey] of Object.entries(ACTIVITY_LOCATION_MAP)) {
-        if (assignedNames.some((name) => name.includes(keyword))) {
-          const val = responses[responseKey];
-          if (val && typeof val === 'string' && val.trim()) {
-            locationName = val.trim();
-            break;
-          }
-        }
-      }
-
-      // Fallback: use Inquiry Wizard venue_details or ceremony_location
-      if (!locationName) {
-        const fallback =
-          responses['ceremony_location'] ??
-          responses['venue_details'];
-        if (fallback && typeof fallback === 'string' && fallback.trim()) {
-          locationName = fallback.trim();
-        }
-      }
-
-      if (locationName) {
-        // Look up an existing LocationsLibrary entry (case-insensitive) or create one
-        if (brandId !== null) {
-          const existingLib = await prisma.locationsLibrary.findFirst({
-            where: {
-              name: { equals: locationName, mode: 'insensitive' },
-              brand_id: brandId,
-              is_active: true,
-            },
-            select: { id: true },
-          });
-          let libEntry = existingLib;
-          if (!libEntry) {
-            // Attempt to geocode before creating so the library entry has coords from day one
-            const coords = await this.geocodingService.geocodeAddress(locationName);
-            libEntry = await prisma.locationsLibrary.create({
-              data: {
-                name: locationName,
-                brand_id: brandId,
-                ...(coords ? { lat: coords.lat, lng: coords.lng, precision: 'EXACT' } : {}),
-              },
-              select: { id: true },
-            });
-          }
-          await prisma.projectLocationSlot.update({
-            where: { id: slot.id },
-            data: { location_id: libEntry.id, name: locationName },
-          });
-        } else {
-          await prisma.projectLocationSlot.update({
-            where: { id: slot.id },
-            data: { name: locationName },
-          });
-        }
-        locationsFilled++;
-      }
+      const place = slotTextFromWizard(responses, assignedNames);
+      if (!place) continue;
+      await prisma.projectLocationSlot.update({
+        where: { id: slot.id },
+        data: {
+          name: place.name,
+          ...(place.address ? { address: place.address } : {}),
+        },
+      });
+      locationsFilled++;
     }
 
     // ── Prefill subject real names ───────────────────────────────

@@ -6,57 +6,35 @@ description: "Use when creating Prisma migrations, writing backfill scripts, run
 
 ## Prisma migrations
 
-### Workflow (from `packages/backend`)
+The authoritative workflow is in `.cursor/rules/operating.mdc` and `docs/database-operations.md`. In short:
 
-1. Edit `prisma/schema.prisma`.
-2. `npx prisma migrate dev --name "describe-changes"` — creates migration SQL + applies.
-3. `npx prisma generate` — regenerate client.
-4. Test, then commit the migration folder + updated schema together.
+### Workflow
+
+1. Edit `packages/backend/prisma/schema.prisma`.
+2. `pnpm db:migration:create <short_snake_name>`. It writes the migration folder from the schema using the shadow database, and never applies anything.
+3. Review the SQL, then `pnpm db:migrations:status` (the new migration shows as pending).
+4. Ask Agent 3 to apply it. Only Agent 3 runs `pnpm db:migrate:apply`, which backs up, checks drift, runs `prisma migrate deploy` as the migrator role, then generates and checks health.
+5. `pnpm db:generate` if your API needs the new client before Agent 3's run regenerates it; restart the API.
+
+Do not use `prisma migrate dev`, `prisma db push`, `prisma migrate reset` or `prisma migrate resolve` against the shared database. `pnpm db:push`, `db:reset` and `db:migrate` are blocked.
 
 ### Naming
 
-- Migration name: lowercase, kebab-case, descriptive verb-noun.
-- Good: `add-equipment-availability`, `rename-inquiry-status-field`, `create-film-subjects-table`.
-- Bad: `update`, `fix`, `changes`, `migration1`.
+- Folder: `<yyyymmddHHMMSS>_<snake_case_name>` (the repository convention), for example `20261114023000_inquiry_column_location_intelligence`.
+- Descriptive: `add_equipment_availability`, not `update` or `fix`.
 
 ### Rules
 
-- Never hand-edit a migration SQL file after it has been applied to any shared database.
-- One logical change per migration. Do not combine unrelated schema changes.
-- Destructive changes (drop column, drop table) require a two-step migration: deprecate → remove in a later migration.
+- Never hand-edit, rename or delete a migration after it has been applied to any database.
+- One logical change per migration.
+- Additive first: new columns nullable or defaulted; backfills in the same migration.
+- Destructive changes (drop column, drop table, type change) need the user's approval and two steps: deprecate, then remove in a later migration with the data preserved first.
 
-### Squashing migrations (baseline)
+### Baseline and history
 
-When reducing many migrations into one baseline (e.g. to clean up history):
+Do not squash migrations or regenerate `0_baseline`: its checksum may already be recorded on Render. Do not delete rows from `_prisma_migrations` or mark migrations applied without running them. The 13 Nov 2026 repair kept `0_baseline` and added `20261113160000_reconcile_pushed_schema`; see `docs/database-migration-recovery.md`. Render builds run `prisma migrate deploy` only. Never add `prisma migrate resolve ... || true` to `render.yaml`.
 
-1. Generate baseline SQL from current schema:
-   ```bash
-   npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/0_baseline/migration.sql
-   ```
-2. Clear local `_prisma_migrations` and mark baseline applied (does NOT touch the actual schema):
-   ```bash
-   node -e "const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.\$executeRawUnsafe('DELETE FROM _prisma_migrations').finally(()=>p.\$disconnect())"
-   npx prisma migrate resolve --applied 0_baseline
-   ```
-3. Delete all old migration folders (keep only `0_baseline` and `migration_lock.toml`).
-4. Verify locally: `npx prisma migrate status` → should show `1 migration found, Database schema is up to date`.
-5. **Always** update `render.yaml` build command to prepend `prisma migrate resolve --applied 0_baseline || true` before `prisma migrate deploy` so Render's existing DB is handled automatically on next deploy:
-   ```
-   ... && pnpm exec prisma migrate resolve --applied 0_baseline || true && pnpm exec prisma migrate deploy && ...
-   ```
-   The `|| true` makes it permanently safe — subsequent deploys silently skip it.
-
-## Migration history health
-
-### Resolved: schema drift from `db push` (2026-03-31)
-
-Repeated `pnpm db:push` operations had caused migration history to diverge from the actual DB. This was resolved by regenerating the baseline from the current schema and squashing all incremental migrations into it. `prisma migrate dev` now works cleanly.
-
-**Preventive rules (ongoing):**
-1. After using `pnpm db:push` during development, always create a proper migration before committing: `npx prisma migrate dev --name "describe-change"`.
-2. If `prisma migrate dev` ever shows "We need to reset the public schema" — **abort immediately** and re-baseline using § Squashing migrations above.
-3. Run `prisma migrate status` periodically to catch drift early.
-4. `pnpm db:push` is for rapid local prototyping only — never the final state for a schema change.
+If any Prisma command says "We need to reset the public schema", abort and tell Agent 3.
 
 ---
 
@@ -112,3 +90,4 @@ main().catch(console.error).finally(() => prisma.$disconnect());
 - Always test on a local database first.
 - For destructive scripts (`cleanup-*`, `delete-*`): add a dry-run mode that logs what would be deleted without executing.
 - Backfill scripts should not depend on the NestJS application context — use raw PrismaClient.
+- Backfills that touch shared data are announced in `docs/progress.md` first; take `pnpm db:backup` before a bulk update or delete.

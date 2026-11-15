@@ -14,11 +14,13 @@ import { AuthGuard } from '@nestjs/passport';
 import { ShotType } from '@prisma/client';
 import { InstanceMomentService } from './services/instance-moment.service';
 import { InstanceBeatService } from './services/instance-beat.service';
+import { InstanceMusicService } from './services/instance-music.service';
 import {
   CreateInstanceMomentDto,
   UpdateInstanceMomentDto,
   CreateInstanceBeatDto,
   UpdateInstanceBeatDto,
+  UpsertInstanceMusicDto,
 } from './dto';
 
 /**
@@ -30,7 +32,34 @@ export class InstanceFilmContentController {
   constructor(
     private readonly momentService: InstanceMomentService,
     private readonly beatService: InstanceBeatService,
+    private readonly musicService: InstanceMusicService,
   ) {}
+
+  @Post('scenes/:sceneId/music')
+  upsertSceneMusic(
+    @Param('sceneId', ParseIntPipe) sceneId: number,
+    @Body(ValidationPipe) dto: UpsertInstanceMusicDto,
+  ) {
+    return this.musicService.upsertSceneMusic(sceneId, dto);
+  }
+
+  @Delete('scenes/:sceneId/music')
+  deleteSceneMusic(@Param('sceneId', ParseIntPipe) sceneId: number) {
+    return this.musicService.deleteSceneMusic(sceneId);
+  }
+
+  @Post('moments/:momentId/music')
+  upsertMomentMusic(
+    @Param('momentId', ParseIntPipe) momentId: number,
+    @Body(ValidationPipe) dto: UpsertInstanceMusicDto,
+  ) {
+    return this.musicService.upsertMomentMusic(momentId, dto);
+  }
+
+  @Delete('moments/:momentId/music')
+  deleteMomentMusic(@Param('momentId', ParseIntPipe) momentId: number) {
+    return this.musicService.deleteMomentMusic(momentId);
+  }
 
   // ── Moments ───────────────────────────────────────────────────────
 

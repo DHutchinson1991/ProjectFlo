@@ -31,4 +31,8 @@ export class UpdateBeatDto {
     @IsNumber()
     @IsOptional()
     source_scene_id?: number | null;
+
+    @IsString()
+    @IsOptional()
+    notes?: string | null;
 }

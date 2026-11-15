@@ -1,3 +1,9 @@
+# Archived upstream guide — do not auto-apply
+
+This file was moved out of `.agents/skills/vercel-react-best-practices/AGENTS.md` on 9 Nov 2026 because Cursor was applying the whole guide on every turn. Project Flo uses TanStack Query and a NestJS API. The optional skill is `SKILL.md` plus the individual `rules/` files.
+
+The original text follows.
+
 # React Best Practices
 
 **Version 1.0.0**  

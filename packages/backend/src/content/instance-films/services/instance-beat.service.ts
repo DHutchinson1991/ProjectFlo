@@ -26,6 +26,7 @@ export class InstanceBeatService {
         order_index: orderIndex,
         shot_count: dto.shot_count ?? null,
         duration_seconds: dto.duration_seconds ?? 10,
+        ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
       },
     });
   }
@@ -60,6 +61,7 @@ export class InstanceBeatService {
         order_index: dto.order_index,
         shot_count: dto.shot_count ?? beat.shot_count,
         duration_seconds: dto.duration_seconds ?? beat.duration_seconds,
+        ...(dto.notes !== undefined ? { notes: dto.notes.trim() || null } : {}),
         captured: dto.captured ?? beat.captured,
       },
       include: { recording_setup: true },

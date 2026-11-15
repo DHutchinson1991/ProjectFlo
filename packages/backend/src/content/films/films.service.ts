@@ -1,4 +1,4 @@
-﻿import { Injectable, NotFoundException, Logger } from "@nestjs/common";
+﻿import { Injectable, NotFoundException, ConflictException, Logger } from "@nestjs/common";
 import { PrismaService } from "../../platform/prisma/prisma.service";
 import { CreateFilmDto, UpdateEquipmentDto } from "./dto/create-film.dto";
 import { UpdateFilmDto } from "./dto/update-film.dto";
@@ -262,13 +262,44 @@ export class FilmsService {
   }
 
   /**
-   * Regenerate tracks based on current equipment configuration
+   * Ensure tracks exist for a film. Existing tracks are preserved unless overwrite=true.
+   * When overwriting, camera/audio counts come from current tracks (not equipment
+   * assignments alone), so empty assignment rows cannot wipe Camera tracks.
    */
-  async generateTracks(id: number) {
-    this.logger.log('Regenerating tracks', { filmId: id });
+  async generateTracks(id: number, options?: { overwrite?: boolean }) {
+    this.logger.log('Generating tracks', { filmId: id, overwrite: options?.overwrite === true });
 
-    const equipment = await this.equipmentService.getEquipmentSummary(id);
-    await this.equipmentService.configureEquipment(id, equipment.cameras, equipment.audio);
+    await this.findOne(id);
+
+    const existingCount = await this.prisma.filmTimelineTrack.count({
+      where: { film_id: id },
+    });
+
+    if (existingCount > 0 && options?.overwrite !== true) {
+      return this.prisma.filmTimelineTrack.findMany({
+        where: { film_id: id },
+        orderBy: { order_index: 'asc' },
+        include: {
+          crew: {
+            select: {
+              id: true,
+              crew_color: true,
+              contact: { select: { first_name: true, last_name: true } },
+            },
+          },
+        },
+      });
+    }
+
+    if (existingCount > 0) {
+      const counts = await this.equipmentService.getEquipmentCounts(id);
+      await this.equipmentService.configureEquipment(id, counts.cameras, counts.audio);
+    } else {
+      const equipment = await this.equipmentService.getEquipmentSummary(id);
+      const cameras = equipment.cameras > 0 ? equipment.cameras : 1;
+      const audio = equipment.audio > 0 ? equipment.audio : 1;
+      await this.equipmentService.configureEquipment(id, cameras, audio);
+    }
 
     return this.prisma.filmTimelineTrack.findMany({
       where: { film_id: id },
@@ -287,6 +318,18 @@ export class FilmsService {
 
   async delete(id: number): Promise<{ message: string }> {
     this.logger.log('Deleting film', { filmId: id });
+    await this.findOne(id);
+
+    const [packageLinks, projectLinks] = await Promise.all([
+      this.prisma.packageFilm.count({ where: { film_id: id } }),
+      this.prisma.projectFilm.count({ where: { film_id: id } }),
+    ]);
+    if (packageLinks > 0 || projectLinks > 0) {
+      throw new ConflictException(
+        `Film ${id} is linked to ${packageLinks} package film(s) and ${projectLinks} project film(s); unlink before deleting`,
+      );
+    }
+
     await this.prisma.film.delete({ where: { id } });
     return { message: "Film deleted successfully" };
   }

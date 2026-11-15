@@ -68,6 +68,14 @@ export class CreateLocationDto {
     notes?: string;
 
     @IsOptional()
+    @IsString()
+    website?: string;
+
+    @IsOptional()
+    @IsString()
+    sourced_description?: string;
+
+    @IsOptional()
     @Type(() => Number)
     @IsInt()
     brand_id?: number;

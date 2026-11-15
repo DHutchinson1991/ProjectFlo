@@ -19,17 +19,25 @@ export class ProjectSnapshotSummaryService {
      * Returns source package info, event days (with counts), and aggregate stats.
      */
     async getSnapshotSummary(filter: OwnerFilter) {
-        const where = this.ownerWhere(filter);
-        const label = this.ownerLabel(filter);
+        let owner = filter;
+        if (filter.projectId == null && filter.inquiryId != null) {
+            const booked = await this.prisma.inquiries.findUnique({
+                where: { id: filter.inquiryId },
+                select: { project: { select: { id: true } } },
+            });
+            if (booked?.project?.id) owner = { projectId: booked.project.id };
+        }
+        const where = this.ownerWhere(owner);
+        const label = this.ownerLabel(owner);
 
         let source_package_id: number | null = null;
         let package_contents_snapshot: unknown = null;
         let source_package: { id: number; name: string; description: string | null } | null = null;
         let owner_id: number;
 
-        if (filter.projectId != null) {
+        if (owner.projectId != null) {
             const project = await this.prisma.projects.findUnique({
-                where: { id: filter.projectId },
+                where: { id: owner.projectId },
                 select: {
                     id: true,
                     source_package_id: true,
@@ -44,7 +52,7 @@ export class ProjectSnapshotSummaryService {
             source_package = project.source_package;
         } else {
             const inquiry = await this.prisma.inquiries.findUnique({
-                where: { id: filter.inquiryId },
+                where: { id: owner.inquiryId },
                 select: {
                     id: true,
                     source_package_id: true,
@@ -71,7 +79,7 @@ export class ProjectSnapshotSummaryService {
 
         return {
             owner_id,
-            owner_type: filter.projectId != null ? 'project' : 'inquiry',
+            owner_type: owner.projectId != null ? 'project' : 'inquiry',
             source_package_id,
             source_package,
             package_contents_snapshot,

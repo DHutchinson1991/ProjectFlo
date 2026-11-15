@@ -545,6 +545,8 @@ export function FilmCreationWizard({
                     name: moment?.name || `Beat ${beatIndex + 1}`,
                     duration_seconds: moment?.duration_seconds || 10,
                     order_index: beatIndex,
+                    source_activity_id: actId,
+                    source_moment_id: momId,
                   });
                   beatIndex++;
                 }
@@ -554,6 +556,7 @@ export function FilmCreationWizard({
                   name: activity?.name || `Beat ${beatIndex + 1}`,
                   duration_seconds: 30,
                   order_index: beatIndex,
+                  source_activity_id: actId,
                 });
                 beatIndex++;
               }
@@ -584,7 +587,7 @@ export function FilmCreationWizard({
 
         // Helper: 2-pass proportional scaling for montage moments
         const scaleMoments = (
-          sourceMoments: Array<{ name: string; duration_seconds?: number; activityId: number }>,
+          sourceMoments: Array<{ name: string; duration_seconds?: number; activityId: number; momentId?: number }>,
           targetDuration: number,
         ) => {
           const MIN_DURATION = 3;
@@ -627,6 +630,7 @@ export function FilmCreationWizard({
             duration: rounded[idx],
             order_index: idx,
             activityId: m.activityId,
+            momentId: m.momentId,
           }));
           let total = result.reduce((s, m) => s + m.duration, 0);
           while (total > targetDuration && result.length > 1) {
@@ -669,14 +673,14 @@ export function FilmCreationWizard({
             });
 
             // Gather all source moments across montage activities
-            const allSourceMoments: Array<{ name: string; duration_seconds?: number; activityId: number }> = [];
+            const allSourceMoments: Array<{ name: string; duration_seconds?: number; activityId: number; momentId?: number }> = [];
             for (const actId of entry.activityIds) {
               const ma = activityMap.get(actId);
               if (!ma) continue;
               const actMoments = ma.moments || [];
               if (actMoments.length > 0) {
                 for (const m of actMoments) {
-                  allSourceMoments.push({ name: m.name, duration_seconds: m.duration_seconds, activityId: ma.id });
+                  allSourceMoments.push({ name: m.name, duration_seconds: m.duration_seconds, activityId: ma.id, momentId: m.id });
                 }
               } else {
                 allSourceMoments.push({ name: ma.name, activityId: ma.id });
@@ -690,6 +694,7 @@ export function FilmCreationWizard({
                 duration: moment.duration,
                 order_index: moment.order_index,
                 source_activity_id: moment.activityId,
+                package_activity_moment_id: instanceOwner ? undefined : moment.momentId,
               });
             }
             totalMomentsPopulated += scaled.length;
@@ -715,13 +720,14 @@ export function FilmCreationWizard({
               scheduled_duration_minutes: activity.duration_minutes || undefined,
             });
 
-            if (shouldCreateMomentsManually) {
+            if (shouldCreateMomentsManually || !instanceOwner) {
               for (const [momentIndex, moment] of (activity.moments || []).entries()) {
                 await momentsApi.create(scene.id, {
                   name: moment.name,
                   duration: moment.duration_seconds || 60,
                   order_index: momentIndex,
                   source_activity_id: activity.id,
+                  package_activity_moment_id: instanceOwner ? undefined : moment.id,
                 });
               }
             }
@@ -753,7 +759,7 @@ export function FilmCreationWizard({
 
             const actMoments = activity.moments || [];
             const sourceMoments = actMoments.length > 0
-              ? actMoments.map(m => ({ name: m.name, duration_seconds: m.duration_seconds, activityId: activity.id }))
+              ? actMoments.map(m => ({ name: m.name, duration_seconds: m.duration_seconds, activityId: activity.id, momentId: m.id }))
               : [{ name: activity.name, activityId: activity.id }];
 
             const scaled = scaleMoments(sourceMoments, targetDuration);
@@ -763,6 +769,7 @@ export function FilmCreationWizard({
                 duration: moment.duration,
                 order_index: moment.order_index,
                 source_activity_id: moment.activityId,
+                package_activity_moment_id: instanceOwner ? undefined : moment.momentId,
               });
             }
             totalMomentsPopulated += scaled.length;
@@ -789,12 +796,14 @@ export function FilmCreationWizard({
             scheduled_duration_minutes: activity.duration_minutes || undefined,
           });
 
-          if (shouldCreateMomentsManually) {
+          if (shouldCreateMomentsManually || !instanceOwner) {
             for (const [momentIndex, moment] of (activity.moments || []).entries()) {
               await momentsApi.create(scene.id, {
                 name: moment.name,
                 duration: moment.duration_seconds || 60,
                 order_index: momentIndex,
+                source_activity_id: activity.id,
+                package_activity_moment_id: instanceOwner ? undefined : moment.id,
               });
             }
           }

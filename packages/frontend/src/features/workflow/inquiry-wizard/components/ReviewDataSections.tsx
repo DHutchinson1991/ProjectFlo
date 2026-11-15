@@ -14,8 +14,20 @@ function renderSection(title: string, icon: React.ReactNode, content: React.Reac
     );
 }
 
+function readable(value: unknown): string | null {
+    if (value == null || value === "") return null;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+    if (typeof value === "object" && !Array.isArray(value)) {
+        const row = value as { headline?: unknown; explanation?: unknown };
+        const parts = [row.headline, row.explanation].filter((part): part is string => typeof part === "string" && part.trim().length > 0);
+        return parts.length ? parts.join(" — ") : null;
+    }
+    return null;
+}
+
 function Field({ label, value, isChip = false, fullWidth = false }: { label: string; value: unknown; isChip?: boolean; fullWidth?: boolean }) {
-    if (!value && value !== 0) return null;
+    const text = isChip && Array.isArray(value) ? null : readable(value);
+    if (!text && !(isChip && Array.isArray(value) && value.length > 0)) return null;
     return (
         <Box sx={{ mb: 2, width: fullWidth ? "100%" : "auto" }}>
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -23,10 +35,10 @@ function Field({ label, value, isChip = false, fullWidth = false }: { label: str
             </Typography>
             {isChip && Array.isArray(value) ? (
                 <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                    {value.map((v: string, i: number) => <Chip key={i} label={v} size="small" />)}
+                    {value.map((v: string, i: number) => <Chip key={i} label={typeof v === "string" ? v : readable(v) || ""} size="small" />)}
                 </Box>
             ) : (
-                <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>{String(value)}</Typography>
+                <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>{text}</Typography>
             )}
         </Box>
     );
@@ -40,6 +52,8 @@ export default function ReviewDataSections({ data }: Props) {
         "budget_range", "budget_flexible", "decision_timeline", "priority_level",
         "wedding_date", "event_date", "venue_details", "stakeholders",
         "coverage_hours", "deliverables", "add_ons", "notes",
+        "package_path", "selected_package", "bespoke_brief", "package_recommendation",
+        "event_type", "partner_first_name", "partner_last_name", "special_requests",
     ];
 
     return (
@@ -68,6 +82,10 @@ export default function ReviewDataSections({ data }: Props) {
                     <Grid item xs={12} md={6}>
                         {renderSection("Project Scope", <Videocam color="primary" />, (
                             <Stack spacing={0}>
+                                <Field label="Path" value={data.package_path === "assist" ? "Design it with us" : data.package_path === "build" ? "Build your own" : data.package_path === "pick" ? "Browse packages" : data.package_path} />
+                                <Field label="Package choice" value={data.selected_package === "none" ? "Decide later" : data.selected_package} />
+                                <Field label="Brief" value={data.bespoke_brief} />
+                                <Field label="Comparison" value={data.package_recommendation} />
                                 <Field label="Coverage Hours" value={data.coverage_hours} />
                                 <Field label="Deliverables" value={data.deliverables} isChip />
                                 <Box sx={{ mt: 2 }}><Field label="Add-ons" value={data.add_ons} isChip /></Box>

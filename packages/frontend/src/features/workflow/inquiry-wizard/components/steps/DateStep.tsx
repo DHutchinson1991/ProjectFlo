@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from "react";
 import { Box, Typography } from "@mui/material";
 import { alpha, keyframes } from "@mui/material/styles";
-import { format as fnsFormat } from "date-fns";
+import { addMonths, startOfDay } from "date-fns";
 import { C, SEASONS, EVENT_LABELS } from '../../constants/wizard-config';
 import { fadeInUp } from '../../constants/animations';
 import { NACtx } from '../../types';
@@ -31,7 +31,10 @@ const SEASON_COLORS: Record<string, { c1: string; c2: string }> = {
 };
 
 export default function DateScreen({ ctx }: { ctx: NACtx }) {
-    const { responses, handleChange, eventType } = ctx;
+    const { responses, handleChange, eventType, allowPastDates, horizonMonths } = ctx;
+    const horizon = horizonMonths && horizonMonths > 0 ? horizonMonths : 36;
+    const minDate = allowPastDates ? new Date(1900, 0, 1) : startOfDay(new Date());
+    const maxDate = allowPastDates ? undefined : addMonths(startOfDay(new Date()), horizon);
 
     const eventLabel = eventType ? singularName(eventType) : "";
     const title = eventLabel ? `When is the ${eventLabel}?` : "When is it?";
@@ -54,12 +57,8 @@ export default function DateScreen({ ctx }: { ctx: NACtx }) {
         setApproxSeason(season);
         setApproxYear(year);
         handleChange("wedding_date_approx", `${season} ${year}`);
-        const s = SEASONS.find((se) => se.label === season);
-        if (s) {
-            const firstMonth = s.months[0];
-            const actualYear = season === "Winter" && firstMonth === 11 ? year - 1 : year;
-            handleChange("wedding_date", fnsFormat(new Date(actualYear, firstMonth, 1), "yyyy-MM-dd"));
-        }
+        handleChange("date_state", "approximate");
+        handleChange("wedding_date", null);
     }, [handleChange]);
 
     return (
@@ -85,8 +84,10 @@ export default function DateScreen({ ctx }: { ctx: NACtx }) {
                             value={responses.wedding_date || ""}
                             onChange={(v) => {
                                 handleChange("wedding_date", v);
-                                handleChange("wedding_date_approx", null);
+                                handleChange("date_state", "exact");
                             }}
+                            minDate={minDate}
+                            maxDate={maxDate}
                             selectedBelow
                         />
 
@@ -203,6 +204,18 @@ export default function DateScreen({ ctx }: { ctx: NACtx }) {
                         </Typography>
                     </>
                 )}
+                <Typography
+                    onClick={() => {
+                        handleChange("date_state", "unknown");
+                        handleChange("wedding_date", null);
+                    }}
+                    sx={{
+                        color: alpha(C.muted, 0.55), fontSize: "0.84rem", fontWeight: 500,
+                        mt: 2, textAlign: "center", cursor: "pointer",
+                        "&:hover": { color: C.accent },
+                    }}>
+                    I don&apos;t know the date yet
+                </Typography>
             </Box>
         </Box>
     );

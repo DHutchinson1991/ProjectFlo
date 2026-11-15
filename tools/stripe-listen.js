@@ -32,5 +32,8 @@ try {
     stdio: 'inherit',
   });
 } catch (e) {
-  if (e.status !== 130) process.exit(e.status || 1); // 130 = Ctrl+C
+  if (e.status === 130) process.exit(130); // Ctrl+C
+  // An expired CLI key must not fail `pnpm dev`. Webhook forwarding stays off until reauthenticated.
+  console.error('[stripe] Stripe CLI is not forwarding webhooks. Payment testing needs `stripe login` and a current STRIPE_SECRET_KEY in packages/backend/.env. The API, the web app and the database are unaffected.');
+  process.exit(0);
 }

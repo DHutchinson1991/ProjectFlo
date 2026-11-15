@@ -3,6 +3,7 @@ import { TimelineScene, TimelineTrack } from '@/features/content/content-builder
 import { calculateTimelineDuration } from "@/features/content/content-builder/utils/timelineUtils";
 import { createTimelineScenesFromLibraryScene } from "../../utils/dragDropUtils";
 import { filmsApi } from "@/features/content/films/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 
 /**
  * Hook for managing scene operations
@@ -27,6 +28,8 @@ export const useSceneOperations = ({
     onTimelineUpdated?: (totalDuration: number) => void;
     onSave?: (scenes: TimelineScene[]) => Promise<void>;
 }) => {
+    const filmApi = useOptionalFilmApi();
+
     // Handle scene deletion
     const handleSceneDelete = useCallback((sceneToDelete: TimelineScene) => {
         setScenes(prev => prev.filter(scene => scene.id !== sceneToDelete.id));
@@ -118,11 +121,14 @@ export const useSceneOperations = ({
         });
 
         if (filmId && reorderPayload.length > 0) {
-            filmsApi.localScenes.reorder(filmId, reorderPayload).catch((error) => {
+            const reorder =
+                filmApi?.scenes.reorder?.(filmId, reorderPayload) ??
+                filmsApi.localScenes.reorder(filmId, reorderPayload);
+            Promise.resolve(reorder).catch((error) => {
                 console.warn("⚠️ [SCENE-OPS] Failed to sync scene order:", error);
             });
         }
-    }, [setScenes]);
+    }, [setScenes, filmApi]);
 
     // Handle scene group deletion by name
     const handleDeleteSceneGroup = useCallback((sceneName: string) => {

@@ -344,12 +344,29 @@ export interface OfferEstimateLine {
   unit_price: number;
 }
 
+/**
+ * The amount the client is asked to pay first.
+ * A payment schedule wins over a stored deposit that no longer matches it.
+ */
+export function scheduledDeposit(
+  depositRequired: number | string | null | undefined,
+  milestones: ReadonlyArray<{ amount: number | string }> | null | undefined,
+): number | null {
+  const first = milestones?.[0];
+  const fromSchedule = first == null ? 0 : Number(first.amount);
+  if (Number.isFinite(fromSchedule) && fromSchedule > 0) return roundMoney(fromSchedule);
+  const stored = depositRequired == null || depositRequired === '' ? 0 : Number(depositRequired);
+  if (Number.isFinite(stored) && stored > 0) return roundMoney(stored);
+  return null;
+}
+
 /** Estimate rows whose unit prices add up to the pre-tax package subtotal. */
 export function buildOfferEstimateLines(input: {
   crewCost: number;
   equipmentCost: number;
   taskCost: number;
   deliverables: ReadonlyArray<{ name: string; price: number }>;
+  packageName?: string | null;
 }): OfferEstimateLine[] {
   const lines: OfferEstimateLine[] = [];
   const push = (description: string, amount: number) => {
@@ -362,6 +379,10 @@ export function buildOfferEstimateLines(input: {
   push('Tasks', input.taskCost);
   for (const row of input.deliverables) {
     push(row.name, Number(row.price) || 0);
+  }
+  const packageName = input.packageName?.trim();
+  if (packageName && lines.length === 1 && lines[0].description === 'Tasks') {
+    lines[0] = { ...lines[0], description: packageName };
   }
   return lines;
 }

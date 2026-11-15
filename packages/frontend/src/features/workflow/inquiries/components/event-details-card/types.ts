@@ -9,6 +9,8 @@ export interface EventDetailsCardProps {
     submission?: InquiryWizardSubmission | null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     WorkflowCard: React.ComponentType<any>;
+    /** Overview passes this so the map and photograph stay a preview. */
+    onOpenVenues?: () => void;
 }
 
 export interface VenueSectionProps {

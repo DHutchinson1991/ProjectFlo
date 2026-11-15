@@ -182,7 +182,7 @@ const QuotesCard: React.FC<QuotesCardProps> = ({ inquiry, onRefresh, isActive, a
                                     key={quote.id}
                                     quote={quote}
                                     isExpanded={expandedId === quote.id}
-                                    currency={currency}
+                                    currency={quote.currency || currency}
                                     onToggleExpand={toggleExpand}
                                     onEdit={handleEdit}
                                     onDelete={handleDeleteRequest}

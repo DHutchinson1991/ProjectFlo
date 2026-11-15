@@ -1,6 +1,6 @@
 ---
 name: vercel-react-best-practices
-description: React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements.
+description: Optional React performance skill for Project Flo. Use when writing or refactoring Next.js UI for bundle size, waterfalls, or re-renders. Project Flo uses TanStack Query and a NestJS API. Do not introduce SWR, Server Actions, or React Server Component data patterns from the upstream guide.
 license: MIT
 metadata:
   author: vercel
@@ -11,14 +11,23 @@ metadata:
 
 Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 70 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
 
+## Project Flo stack
+
+This skill is optional. It is not an always-on project rule. The concatenated upstream guide that used to live beside this file is archived at `docs/archive/vercel-react-best-practices-AGENTS.md` and must not be applied automatically.
+
+Use the individual files in `rules/` for performance work, with these constraints:
+
+- Server state is TanStack Query (`@tanstack/react-query`). Ignore SWR rules.
+- Mutations go through the NestJS API on port 3002. Do not add Next.js Server Actions for product data.
+- The client is Next.js 14 with Material UI. Prefer the existing feature hooks over a new data library.
+- Brand scope stays on `X-Brand-Context` via `shared/api`.
+
 ## When to Apply
 
 Reference these guidelines when:
-- Writing new React components or Next.js pages
-- Implementing data fetching (client or server-side)
-- Reviewing code for performance issues
-- Refactoring existing React/Next.js code
-- Optimizing bundle size or load times
+- Writing or refactoring React components for render cost or bundle size
+- Removing request waterfalls in client data loading
+- Reviewing a change that is specifically about performance
 
 ## Rule Categories by Priority
 

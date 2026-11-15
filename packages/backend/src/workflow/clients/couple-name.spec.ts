@@ -1,4 +1,4 @@
-import { coupleLabel, projectNameForCouple, readPartnerFromSubmissions, readPartnerName, readVenueFromResponses } from './couple-name';
+import { coupleLabel, projectNameForCouple, readDayWideVenueFromResponses, readPartnerFromSubmissions, readPartnerName, readVenueFromResponses } from './couple-name';
 
 describe('couple name', () => {
     it('joins the booker and partner', () => {
@@ -46,5 +46,24 @@ describe('couple name', () => {
         });
         expect(coupleLabel('', '', null)).toBe('Client');
         expect(projectNameForCouple('Client', null)).toBe("Client's Wedding");
+    });
+
+    it('does not paint an area, an unknown place, or a different reception across the day', () => {
+        expect(readDayWideVenueFromResponses({
+            venue_certainty: 'confirmed',
+            venue_name: 'Chapel',
+            venue_address: 'High Street',
+            reception_same_place: 'yes',
+        })).toEqual({ name: 'Chapel', address: 'High Street' });
+        expect(readDayWideVenueFromResponses({
+            venue_certainty: 'area',
+            venue_region: 'Shropshire',
+            venue_name: 'Shropshire',
+        })).toEqual({ name: null, address: null });
+        expect(readDayWideVenueFromResponses({
+            venue_certainty: 'confirmed',
+            venue_name: 'Chapel',
+            reception_same_place: 'no',
+        })).toEqual({ name: null, address: null });
     });
 });

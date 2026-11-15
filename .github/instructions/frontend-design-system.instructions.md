@@ -3,11 +3,13 @@ description: "Use when building new frontend UI, choosing component styles, addi
 applyTo: "packages/frontend/src/**"
 ---
 
-# ProjectFlo — Frontend Design System
+# Project Flo — Frontend Design System
+
+Cursor placement rules in `.cursor/rules/architecture.mdc` win if this file disagrees.
 
 ## Design tokens
 
-All shared colours, surfaces, and sx helpers live in `packages/frontend/src/lib/theme/tokens.ts`.
+All shared colours, surfaces, and sx helpers live in `packages/frontend/src/shared/theme/tokens.ts`.
 
 | Export | Purpose |
 |--------|---------|
@@ -17,11 +19,11 @@ All shared colours, surfaces, and sx helpers live in `packages/frontend/src/lib/
 | `fieldSx` | Glass-style TextField `sx` spread |
 | `statusColors` | Status string → colour map |
 
-Import from `@/lib/theme/tokens` — never duplicate colour hex values inline.
+Import from `@/shared/theme/tokens`. The theme provider is `@/shared/theme`.
 
 ## MUI theme variants
 
-The theme (`ThemeProvider.tsx`) registers custom variants:
+`packages/frontend/src/shared/theme/ThemeProvider.tsx` registers custom variants:
 
 | Component | Variant | Effect |
 |-----------|---------|--------|
@@ -56,7 +58,7 @@ import { StatusChip, EmptyState, FormDialog } from '@/shared/ui';
 
 1. **Check shared components** — does a component in `ui/` already solve this?
 2. **Check tokens** — is the colour/surface already in `tokens.ts`?
-3. **Ask the user**: "Should this look like [existing pattern] or do you want a different style?"
+3. Match an existing Project Flo pattern unless the user asked for a different style.
 4. If the component will be reused across 2+ unrelated features, build it in `ui/` from the start.
 5. If it's feature-specific today, keep it in the feature folder — extract to `ui/` when a second feature needs it.
 

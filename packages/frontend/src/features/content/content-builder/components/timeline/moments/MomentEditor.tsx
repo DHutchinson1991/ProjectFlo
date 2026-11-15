@@ -111,9 +111,9 @@ const MomentEditor: React.FC<MomentEditorProps> = ({
     if (!moment) return null;
 
     return (
-        <Dialog
+            <Dialog
             open={open}
-            onClose={handleSaveWithSetup}
+            onClose={onClose}
             maxWidth="md"
             fullWidth
             PaperProps={{
@@ -131,7 +131,7 @@ const MomentEditor: React.FC<MomentEditorProps> = ({
                 color: "white", fontSize: "1rem", fontWeight: 600, pb: 1,
             }}>
                 {isTrackMode ? "Track Assignment" : "Edit Moment"}
-                <IconButton onClick={handleSaveWithSetup} size="small" sx={{ color: "rgba(255,255,255,0.5)" }}>
+                <IconButton onClick={onClose} aria-label="Cancel" size="small" sx={{ color: "rgba(255,255,255,0.5)" }}>
                     <CloseIcon fontSize="small" />
                 </IconButton>
             </DialogTitle>
@@ -310,8 +310,11 @@ const MomentEditor: React.FC<MomentEditorProps> = ({
                             </Button>
                         )}
                         <Box sx={{ display: "flex", gap: 1, ml: "auto" }}>
-                            <Button onClick={handleSaveWithSetup} sx={{ color: "rgba(255,255,255,0.7)" }}>
-                                {isSavingSetup ? "Saving…" : "Close"}
+                            <Button onClick={onClose} sx={{ color: "rgba(255,255,255,0.7)" }}>
+                                Cancel
+                            </Button>
+                            <Button onClick={handleSaveWithSetup} variant="contained" sx={{ bgcolor: "#6366f1", "&:hover": { bgcolor: "#4f46e5" } }}>
+                                {isSavingSetup ? "Saving…" : "Save"}
                             </Button>
                         </Box>
                     </>

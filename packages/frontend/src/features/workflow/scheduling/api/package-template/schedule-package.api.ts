@@ -15,6 +15,17 @@ export function createSchedulePackageApi(client: ApiClient) {
                 client.post(`/api/schedule/packages/${packageId}/event-days/set`, { event_day_template_ids: eventDayIds }),
         },
 
+        packageSections: {
+            list: (packageId: number, packageEventDayId: number): Promise<Array<{ id: number; name: string; order_index: number; color?: string | null }>> =>
+                client.get(`/api/schedule/packages/${packageId}/event-days/${packageEventDayId}/sections`),
+            create: (packageId: number, packageEventDayId: number, data: { name: string; color?: string; order_index?: number }): Promise<{ id: number; name: string; order_index: number; color?: string | null }> =>
+                client.post(`/api/schedule/packages/${packageId}/event-days/${packageEventDayId}/sections`, data),
+            update: (sectionId: number, data: { name?: string; color?: string | null; order_index?: number }): Promise<{ id: number; name: string; order_index: number }> =>
+                client.patch(`/api/schedule/packages/sections/${sectionId}`, data),
+            remove: (sectionId: number): Promise<{ id: number; activitiesRetained: number }> =>
+                client.delete(`/api/schedule/packages/sections/${sectionId}`),
+        },
+
         packageActivities: {
             getAll: (packageId: number): Promise<any[]> =>
                 client.get(`/api/schedule/packages/${packageId}/activities`),
@@ -38,6 +49,8 @@ export function createSchedulePackageApi(client: ApiClient) {
                 client.delete(`/api/schedule/packages/activities/${activityId}`),
             reorder: (packageId: number, packageEventDayId: number, activityIds: number[]): Promise<any[]> =>
                 client.post(`/api/schedule/packages/${packageId}/activities/day/${packageEventDayId}/reorder`, { activity_ids: activityIds }),
+            setCoverage: (activityId: number, slots: string[]): Promise<any> =>
+                client.post(`/api/schedule/packages/activities/${activityId}/coverage`, { slots }),
         },
 
         packageActivityMoments: {
@@ -69,6 +82,18 @@ export function createSchedulePackageApi(client: ApiClient) {
                 client.patch(`/api/schedule/packages/activities/moments/${momentId}`, data),
             delete: (momentId: number): Promise<void> =>
                 client.delete(`/api/schedule/packages/activities/moments/${momentId}`),
+            removalPreview: (momentId: number): Promise<any> =>
+                client.get(`/api/schedule/packages/activities/moments/${momentId}/removal-preview`),
+            remove: (momentId: number): Promise<any> =>
+                client.post(`/api/schedule/packages/activities/moments/${momentId}/remove`, {}),
+            restore: (momentId: number): Promise<any> =>
+                client.post(`/api/schedule/packages/activities/moments/${momentId}/restore`, {}),
+            setCoverage: (momentId: number, mode: 'INHERIT' | 'CUSTOM', slots: string[] = []): Promise<any> =>
+                client.post(`/api/schedule/packages/activities/moments/${momentId}/coverage`, { mode, slots }),
+            relinkFilmMoment: (filmMomentId: number, packageMomentId: number): Promise<any> =>
+                client.post(`/api/schedule/packages/films/moments/${filmMomentId}/relink`, { packageMomentId }),
+            relinkFilmBeat: (beatId: number, packageMomentId: number): Promise<any> =>
+                client.post(`/api/schedule/packages/films/beats/${beatId}/relink`, { packageMomentId }),
             reorder: (activityId: number, momentIds: number[]): Promise<any[]> =>
                 client.post(`/api/schedule/packages/activities/${activityId}/moments/reorder`, { moment_ids: momentIds }),
         },
@@ -225,6 +250,16 @@ export function createSchedulePackageApi(client: ApiClient) {
                 client.post(`/api/schedule/packages/films/${packageFilmId}/scenes`, data),
             bulkUpsertSceneSchedules: (packageFilmId: number, schedules: unknown[]): Promise<any[]> =>
                 client.post(`/api/schedule/packages/films/${packageFilmId}/scenes/bulk`, schedules),
+            generateScenesFromSchedule: (packageId: number, packageFilmId: number): Promise<{
+                filmId: number;
+                forkedFilmId: number | null;
+                created: number;
+                alreadyCovered: number;
+                activityCount: number;
+                momentsCopied: number;
+                scenes: Array<{ id: number; name: string; packageActivityId: number }>;
+            }> =>
+                client.post(`/api/schedule/packages/${packageId}/films/${packageFilmId}/generate-scenes`, {}),
         },
 
         packageSummary: {

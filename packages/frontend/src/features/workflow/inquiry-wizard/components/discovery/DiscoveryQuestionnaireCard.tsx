@@ -28,6 +28,7 @@ import type { InquiryWizardSubmission } from '../../types';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
 import DiscoveryQuestionnaireFormDialog from './DiscoveryQuestionnaireFormDialog';
 import type { WorkflowCardProps } from '@/features/workflow/inquiries/lib';
+import { readDiscoveryQuestionnaireDisplay } from '../../selectors/discovery-questionnaire-record';
 
 interface DiscoveryCardProps extends Omit<WorkflowCardProps, 'submission'> {
     submission: InquiryWizardSubmission | null;
@@ -92,10 +93,13 @@ const DiscoveryQuestionnaireCard: React.FC<DiscoveryCardProps> = ({
     const filledCount = countFilledResponses(responses);
     const hasSubmission = !!submission;
     const progressPct = totalQuestions > 0 ? Math.round((filledCount / totalQuestions) * 100) : 0;
+    const displayStatus = readDiscoveryQuestionnaireDisplay(hasSubmission, submission?.status);
 
-    const statusCfg = hasSubmission
+    const statusCfg = displayStatus === 'completed'
         ? { label: 'Completed', color: '#10b981', bg: 'rgba(16,185,129,0.1)', border: 'rgba(16,185,129,0.2)' }
-        : { label: 'Not Started', color: '#64748b', bg: 'rgba(100,116,139,0.1)', border: 'rgba(100,116,139,0.15)' };
+        : displayStatus === 'draft'
+            ? { label: 'Draft', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.2)' }
+            : { label: 'Not Started', color: '#64748b', bg: 'rgba(100,116,139,0.1)', border: 'rgba(100,116,139,0.15)' };
 
     return (
         <>
@@ -112,11 +116,11 @@ const DiscoveryQuestionnaireCard: React.FC<DiscoveryCardProps> = ({
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    bgcolor: hasSubmission ? 'rgba(16,185,129,0.1)' : 'rgba(59,130,246,0.1)',
-                                    border: `1px solid ${hasSubmission ? 'rgba(16,185,129,0.2)' : 'rgba(59,130,246,0.15)'}`,
+                                    bgcolor: displayStatus === 'completed' ? 'rgba(16,185,129,0.1)' : 'rgba(59,130,246,0.1)',
+                                    border: `1px solid ${displayStatus === 'completed' ? 'rgba(16,185,129,0.2)' : 'rgba(59,130,246,0.15)'}`,
                                 }}
                             >
-                                {hasSubmission ? (
+                                {displayStatus === 'completed' ? (
                                     <CheckCircle sx={{ fontSize: 18, color: '#10b981' }} />
                                 ) : (
                                     <MicNone sx={{ fontSize: 18, color: ACCENT }} />
@@ -130,7 +134,7 @@ const DiscoveryQuestionnaireCard: React.FC<DiscoveryCardProps> = ({
                         <Chip
                             size="small"
                             label={statusCfg.label}
-                            icon={hasSubmission ? <CheckCircle sx={{ fontSize: '12px !important', color: `${statusCfg.color} !important` }} /> : undefined}
+                            icon={displayStatus === 'completed' ? <CheckCircle sx={{ fontSize: '12px !important', color: `${statusCfg.color} !important` }} /> : undefined}
                             sx={{
                                 height: 22,
                                 fontSize: '0.7rem',
@@ -165,7 +169,7 @@ const DiscoveryQuestionnaireCard: React.FC<DiscoveryCardProps> = ({
                                 No notes yet
                             </Typography>
                             <Typography sx={{ color: '#475569', fontSize: '0.72rem', mt: 0.5, mb: 2, lineHeight: 1.5 }}>
-                                Open the guided questionnaire during your call to capture details
+                                Fill in the questionnaire during or after the call. It stays a draft until you mark it complete.
                             </Typography>
                             <Button
                                 size="small"

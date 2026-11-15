@@ -67,7 +67,11 @@ export function SceneAssignmentStep({
     const newMoments = currentMoments.includes(momentId)
       ? currentMoments.filter(id => id !== momentId)
       : [...currentMoments, momentId];
+    const activityIds = newMoments.length > 0 && !current.activityIds.includes(activityId)
+      ? [...current.activityIds, activityId]
+      : current.activityIds;
     updateAssignment(sceneIndex, {
+      activityIds,
       momentIdsByActivity: { ...current.momentIdsByActivity, [activityId]: newMoments },
     });
   };
@@ -92,6 +96,8 @@ export function SceneAssignmentStep({
           return (
             <Box
               key={scene.id}
+              data-scene-index={sceneIdx}
+              data-scene-name={scene.name}
               sx={{
                 borderRadius: 2,
                 border: '1px solid rgba(52, 58, 68, 0.3)',

@@ -1,27 +1,24 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import dynamic from 'next/dynamic';
 import {
     Box,
     Typography,
     CardContent,
     Chip,
+    TextField,
 } from '@mui/material';
 import {
     AccessTime,
 } from '@mui/icons-material';
 import CelebrationIcon from '@mui/icons-material/Celebration';
 import { inquiriesApi } from '@/features/workflow/inquiries';
-import { useBrand } from '@/features/platform/brand';
 import { readCommandCenterFacts } from '../../mappers/command-center-facts';
-import { useEventDetailsData } from '../../hooks/useEventDetailsData';
-import VenueSection from './VenueSection';
 import EventNotesSection from './EventNotesSection';
-import { haversineKm, formatDistance } from '@/shared/utils/geography';
+import { InquiryColumn } from './InquiryColumn';
 import type { EventDetailsCardProps } from './types';
-
-const VenueMap = dynamic(() => import('@/shared/ui/VenueMap'), { ssr: false });
+import { customerGuestLabel, planningGuestEstimate } from '@/features/workflow/inquiry-wizard/selectors/guest-answers';
+import { publicInquiryWizardApi } from '@/features/workflow/inquiry-wizard/api';
 
 function numberOrNull(value: unknown): number | null {
     if (value == null || value === '') return null;
@@ -36,14 +33,8 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     activeColor,
     submission,
     WorkflowCard,
+    onOpenVenues,
 }) => {
-    const { currentBrand } = useBrand();
-    const { ceremonySlot, slotsLoading, venueCoords: geocodedVenueCoords, brandCoords } = useEventDetailsData(
-        inquiry,
-        submission,
-        currentBrand,
-    );
-
     const dateInputRef = useRef<HTMLInputElement>(null);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,6 +42,8 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     const facts = readCommandCenterFacts({
         status: inquiry.status,
         eventDate: inquiry.event_date,
+        dateState: inquiry.date_state,
+        eventTimeframe: inquiry.event_timeframe,
         eventType: inquiry.event_type,
         guestCount: inquiry.guest_count,
         venueName: inquiry.venue_details,
@@ -58,6 +51,8 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
         contact: inquiry.contact,
         selectedPackageId: inquiry.selected_package_id,
         sourcePackageId: inquiry.source_package_id,
+        clientId: inquiry.client_id,
+        client: inquiry.client,
         responses,
     });
 
@@ -65,9 +60,7 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     const venueAddressFromWizard = facts.venueAddress || '';
 
     const [formData, setFormData] = useState({
-        wedding_date: inquiry.event_date
-            ? new Date(inquiry.event_date).toISOString().split('T')[0]
-            : (responses.wedding_date || ''),
+        wedding_date: facts.eventDate || '',
         venue_details: inquiry.venue_details || venueNameFromWizard,
         venue_address: inquiry.venue_address || venueAddressFromWizard,
         venue_lat: inquiry.venue_lat ?? numberOrNull(responses.venue_lat),
@@ -78,6 +71,8 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
         const r = (submission?.responses ?? {}) as Record<string, unknown>;
         const next = readCommandCenterFacts({
             eventDate: inquiry.event_date,
+            dateState: inquiry.date_state,
+            eventTimeframe: inquiry.event_timeframe,
             venueName: inquiry.venue_details,
             venueAddress: inquiry.venue_address,
             responses: r,
@@ -99,19 +94,13 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     const birthdayRelation = '';
     const isBirthdayPerson = facts.birthdayLine ? 'yes' : '';
     const eventType = facts.eventTypeLabel || '';
-    const guestCount = facts.guestCount || '';
+    const customerGuests = customerGuestLabel(responses) || (inquiry.guest_count?.trim() || '');
+    const [confirmedGuests, setConfirmedGuests] = useState(
+        typeof responses.confirmed_guest_count === 'string' || typeof responses.confirmed_guest_count === 'number'
+            ? String(responses.confirmed_guest_count)
+            : '',
+    );
     const approxDate = facts.approximateDate;
-
-    // Display coordinates
-    const displayLat = formData.venue_lat ?? ceremonySlot?.lat ?? geocodedVenueCoords?.lat ?? null;
-    const displayLng = formData.venue_lng ?? ceremonySlot?.lng ?? geocodedVenueCoords?.lng ?? null;
-    const hasVenueCoords = displayLat != null && displayLng != null;
-
-    const distance = useMemo(() => {
-        if (!hasVenueCoords || !brandCoords) return null;
-        const km = haversineKm(brandCoords.lat, brandCoords.lng, displayLat!, displayLng!);
-        return formatDistance(km);
-    }, [hasVenueCoords, brandCoords, displayLat, displayLng]);
 
     /* ---- inline date save ---- */
     const handleDateChange = async (newDate: string) => {
@@ -131,7 +120,11 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
     const dayNum = dateObj ? dateObj.getDate().toString() : '';
     const displayDate = dateObj
         ? dateObj.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric' })
-        : 'Date not set';
+        : facts.dateState === 'Approximate' && facts.approximateDate
+            ? facts.approximateDate
+            : facts.dateState === 'Unknown'
+                ? 'Date unknown'
+                : 'Date not set';
     const daysUntilEvent = useMemo(() => {
         if (!dateObj) return null;
         const today = new Date();
@@ -140,40 +133,6 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
         eventDate.setHours(0, 0, 0, 0);
         return Math.ceil((eventDate.getTime() - today.getTime()) / 86400000);
     }, [dateObj]);
-
-    /* ---- short venue label ---- */
-    const slotAddress = ceremonySlot?.address || formData.venue_address || '';
-    const slotName = ceremonySlot?.name || '';
-    const venueName = ceremonySlot?.venueName || '';
-
-    const venueShortName = venueName || slotName || formData.venue_details || (slotsLoading ? '' : (slotAddress.split(',')[0]?.trim() || ''));
-    const venueLabel = ceremonySlot
-        ? `Location ${ceremonySlot.slotIndex} of ${ceremonySlot.totalSlots}`
-        : 'Venue';
-
-    /* ---- structured address fields ---- */
-    const structuredAddress: { label: string; value: string }[] = (() => {
-        const fields = ceremonySlot?.addressFields;
-        if (fields) {
-            let street = fields.address_line1 || '';
-            if (venueShortName && street.startsWith(venueShortName)) {
-                street = street.slice(venueShortName.length).replace(/^[,\s]+/, '');
-            }
-            return [
-                street && { label: 'Street', value: street },
-                fields.address_line2 && { label: 'Street 2', value: fields.address_line2 },
-                fields.city && { label: 'City', value: fields.city },
-                fields.county && { label: 'County', value: fields.county },
-                fields.country && { label: 'Country', value: fields.country },
-                fields.postcode && { label: 'Postcode', value: fields.postcode },
-            ].filter(Boolean) as { label: string; value: string }[];
-        }
-        const venueFullAddress = slotsLoading ? '' : (slotAddress || '');
-        const parts = venueFullAddress.split(',').map((p: string) => p.trim()).filter(Boolean);
-        const filtered = parts[0] === venueShortName ? parts.slice(1) : parts;
-        if (filtered.length === 0) return [];
-        return filtered.map((p) => ({ label: '', value: p }));
-    })();
 
     return (
         <WorkflowCard isActive={isActive} activeColor={activeColor}>
@@ -202,10 +161,10 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                                 }}
                             />
                         )}
-                        {guestCount ? (
+                        {customerGuests ? (
                             <Chip
                                 size="small"
-                                label={guestCount}
+                                label={customerGuests}
                                 sx={{
                                     height: 20, fontSize: '0.65rem', fontWeight: 700,
                                     bgcolor: 'rgba(244,114,182,0.12)',
@@ -214,6 +173,34 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                                 }}
                             />
                         ) : null}
+                        {planningGuestEstimate(typeof responses.guest_count === 'string' ? responses.guest_count : null) ? (
+                            <Chip
+                                size="small"
+                                label={`Planning estimate ~${planningGuestEstimate(typeof responses.guest_count === 'string' ? responses.guest_count : null)}`}
+                                sx={{ height: 20, fontSize: '0.65rem', fontWeight: 600, bgcolor: 'rgba(148,163,184,0.12)', color: '#cbd5e1' }}
+                            />
+                        ) : null}
+                        <TextField
+                            size="small"
+                            value={confirmedGuests}
+                            placeholder="Confirmed headcount"
+                            onChange={(event) => setConfirmedGuests(event.target.value)}
+                            onBlur={() => {
+                                const next = confirmedGuests.trim();
+                                if (next !== '' && !/^\d+$/.test(next)) {
+                                    setConfirmedGuests('');
+                                    return;
+                                }
+                                if (!submission?.id) return;
+                                const current = responses.confirmed_guest_count == null ? '' : String(responses.confirmed_guest_count);
+                                if (next === current) return;
+                                void publicInquiryWizardApi.updateSubmission(submission.id, {
+                                    confirmed_guest_count: next === '' ? null : Number(next),
+                                }).then(() => onRefresh?.());
+                            }}
+                            inputProps={{ 'aria-label': 'Confirmed headcount' }}
+                            sx={{ width: 160, '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.6 } }}
+                        />
                     </Box>
                 </Box>
 
@@ -226,22 +213,15 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                     style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: 0, height: 0 }}
                 />
 
-                <Box sx={{
-                    display: 'flex',
-                    flexDirection: { xs: 'column', sm: 'row' },
-                    minHeight: hasVenueCoords ? 220 : 'auto',
-                }}>
-                    {/* LEFT — Date & Quick Info */}
-                    <Box sx={{
-                        flex: '0 0 auto',
-                        width: { xs: '100%', sm: hasVenueCoords ? '45%' : '100%' },
-                        p: 2.5,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                    }}>
+                <InquiryColumn
+                    inquiryId={inquiry.id}
+                    venueEditing={!onOpenVenues}
+                    onOpenVenues={onOpenVenues}
+                    overview={(
+                    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                         {/* Date display */}
-                        <Box sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}>
+                        <Box id="event-date-control" sx={{ display: 'flex', gap: 2, mb: 2, alignItems: 'center' }}>
                             {dateObj ? (
                                 <Box sx={{
                                     width: 56, minWidth: 56, height: 56, borderRadius: 2.5,
@@ -281,11 +261,16 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                                     {displayDate}
                                 </Typography>
                                 <Typography sx={{ fontSize: '0.72rem', color: '#64748b', mt: 0.25 }}>
-                                    Event Date
+                                    {facts.dateStateLabel}
                                 </Typography>
-                                {approxDate && (
+                                {approxDate && facts.dateState !== 'Exact' && (
                                     <Typography sx={{ fontSize: '0.72rem', color: '#f59e0b', mt: 0.25 }}>
-                                        Approx: {approxDate}
+                                        {approxDate}
+                                    </Typography>
+                                )}
+                                {approxDate && facts.dateState === 'Exact' && (
+                                    <Typography sx={{ fontSize: '0.72rem', color: '#f59e0b', mt: 0.25 }}>
+                                        Timeframe kept: {approxDate}
                                     </Typography>
                                 )}
                             </Box>
@@ -306,46 +291,7 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                             )}
                         </Box>
 
-                        {/* Venue info (no-map variant renders inline here) */}
-                        <VenueSection
-                            venueShortName={venueShortName}
-                            venueLabel={venueLabel}
-                            structuredAddress={structuredAddress}
-                            distance={distance}
-                            hasVenueCoords={hasVenueCoords}
-                        />
                     </Box>
-
-                    {/* RIGHT — Map */}
-                    {hasVenueCoords && (
-                        <Box sx={{
-                            flex: 1,
-                            minWidth: 0,
-                            p: 1,
-                            display: 'flex',
-                            flexDirection: 'column',
-                        }}>
-                            <Box sx={{
-                                flex: 1,
-                                borderRadius: 3,
-                                overflow: 'hidden',
-                                border: '1px solid rgba(59, 130, 246, 0.2)',
-                                background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.78), rgba(2, 6, 23, 0.88))',
-                                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04), 0 14px 30px rgba(2, 6, 23, 0.26)',
-                                minHeight: 180,
-                                p: 0.35,
-                            }}>
-                                <VenueMap
-                                    lat={displayLat!}
-                                    lng={displayLng!}
-                                    height="100%"
-                                />
-                            </Box>
-                        </Box>
-                    )}
-                </Box>
-
-                {/* Partner / birthday / notes summary */}
                 <EventNotesSection
                     partnerName={partnerName}
                     coupleNames={coupleNames}
@@ -354,6 +300,9 @@ const EventDetailsCard: React.FC<EventDetailsCardProps> = ({
                     birthdayPerson={birthdayPerson ?? undefined}
                     birthdayRelation={birthdayRelation}
                     isBirthdayPerson={isBirthdayPerson}
+                />
+                    </Box>
+                    )}
                 />
             </CardContent>
         </WorkflowCard>

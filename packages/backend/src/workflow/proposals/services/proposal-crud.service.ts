@@ -7,6 +7,7 @@ import { InquiryTasksService } from '../../tasks/inquiry/services/inquiry-tasks.
 import { ProposalContentGeneratorService } from './proposal-content-generator.service';
 import { QuotesService } from '../../../finance/quotes/quotes.service';
 import { ContractsService } from '../../../finance/contracts/contracts.service';
+import { nextAgreementAction } from '../../../finance/contracts/agreement-selection';
 import { InvoicesService } from '../../../finance/invoices/invoices.service';
 import { InquiryWizardEstimateService } from '../../inquiry-wizard/services/inquiry-wizard-estimate.service';
 
@@ -113,18 +114,26 @@ export class ProposalCrudService {
 
         await this.inquiryTasksService.autoCompleteByName(inquiryId, 'Create & Review Proposal');
 
-        // Auto-compose a contract from the brand's default template
+        // Compose the first agreement only. A signed or sent contract stays as it is.
         try {
-            const defaultTemplate = await this.prisma.contract_templates.findFirst({
-                where: { brand_id: brandId, is_default: true, is_active: true },
+            const existing = await this.prisma.contracts.findMany({
+                where: { inquiry_id: inquiryId },
+                select: { id: true, status: true },
             });
-            if (defaultTemplate) {
-                await this.contractsService.composeFromTemplate(inquiryId, brandId, {
-                    template_id: defaultTemplate.id,
-                });
-                this.logger.log(`Auto-composed contract from template "${defaultTemplate.name}" for inquiry ${inquiryId}`);
+            if (nextAgreementAction(existing).type !== 'compose') {
+                this.logger.log(`Inquiry ${inquiryId} already has a contract — leaving it unchanged`);
             } else {
-                this.logger.warn(`No default contract template found for brand ${brandId} — skipping auto-contract`);
+                const defaultTemplate = await this.prisma.contract_templates.findFirst({
+                    where: { brand_id: brandId, is_default: true, is_active: true },
+                });
+                if (defaultTemplate) {
+                    await this.contractsService.composeFromTemplate(inquiryId, brandId, {
+                        template_id: defaultTemplate.id,
+                    });
+                    this.logger.log(`Auto-composed contract from template "${defaultTemplate.name}" for inquiry ${inquiryId}`);
+                } else {
+                    this.logger.warn(`No default contract template found for brand ${brandId} — skipping auto-contract`);
+                }
             }
         } catch (err) {
             this.logger.error(`Failed to auto-compose contract for inquiry ${inquiryId}: ${err instanceof Error ? err.message : err}`);

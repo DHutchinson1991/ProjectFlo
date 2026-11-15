@@ -323,6 +323,7 @@ export interface PublicProposalEstimate {
   notes: string | null;
   terms?: string | null;
   items: PublicProposalEstimateItem[];
+  payment_milestones?: Array<{ amount: string | number; label?: string }>;
 }
 
 export interface PublicProposalMoment {

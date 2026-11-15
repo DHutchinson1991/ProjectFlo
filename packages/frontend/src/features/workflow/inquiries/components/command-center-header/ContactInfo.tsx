@@ -188,6 +188,9 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                             </Typography>
                             <Typography sx={{ fontSize: '0.58rem', color: '#64748b', letterSpacing: '0.04em', fontWeight: 600 }}>
                                 {readInquiryStatusLabel(inquiry.status)}
+                                {inquiry.client_id
+                                    ? ` · Account ${inquiry.client_id}${inquiry.client?.display_name ? ` · ${inquiry.client.display_name}` : ''}`
+                                    : ' · No customer account linked'}
                             </Typography>
                         </Box>
                     )}

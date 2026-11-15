@@ -95,7 +95,8 @@ function buildQuestionnaireLayout(contactRole: string | undefined): SectionDef[]
             rows: [
                 [['event_type', 'Event Type'], ['wedding_date', 'Event Date'], ['guest_count', 'Guests']],
                 [['wedding_date_approx', 'Approx. Date']],
-                [['venue_address', 'Venue']],
+                [['venue_name', 'Ceremony'], ['venue_address', 'Ceremony address']],
+                [['reception_same_place', 'Reception place'], ['reception_location', 'Reception'], ['reception_location_address', 'Reception address']],
             ],
         },
         {
@@ -751,6 +752,12 @@ export function QuestionnaireContent({
         }
         if (key === 'venue_address') {
             return <VenueAddressField key={key} answer={fieldMap.get(key)} colors={colors} onSave={onFieldSave} />;
+        }
+        if (key === 'reception_same_place') {
+            const answer = fieldMap.get(key);
+            const same = String(answer?.value ?? '').toLowerCase() === 'yes';
+            if (!answer || !same) return null;
+            return <InlineField key={key} fieldKey={key} label="Reception" answer={{ ...answer, value: 'Same as the ceremony' }} colors={colors} onSave={async () => undefined} />;
         }
         if (key === '_payment_schedule') {
             return <PaymentScheduleField key={key} colors={colors} onSave={onFieldSave} portalToken={portalToken} paymentSchedule={paymentSchedule ?? null} />;

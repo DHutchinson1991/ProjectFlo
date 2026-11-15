@@ -562,6 +562,7 @@ export default function GlobalTaskDrawer() {
 
   if (ctx.type === "hidden") return null;
 
+  const onInquiry = /\/inquiries\/\d+/.test(pathname ?? "");
   const PANEL_WIDTH = 920;
   const CLIPBOARD_WIDTH = 220;
   const CLIPBOARD_HEIGHT = 160;
@@ -571,13 +572,13 @@ export default function GlobalTaskDrawer() {
       sx={{
         position: "fixed",
         bottom: 0,
-        right: 160,
-        zIndex: 1300,
+        right: onInquiry ? 16 : 160,
+        zIndex: onInquiry ? 1200 : 1300,
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-end",
-        width: PANEL_WIDTH,
-        pb: "18px",
+        width: onInquiry ? (expanded ? "min(720px, calc(100vw - 32px))" : "auto") : PANEL_WIDTH,
+        pb: onInquiry ? "12px" : "18px",
       }}
     >
       {/* Global style for task-to-card glow */}
@@ -596,8 +597,28 @@ export default function GlobalTaskDrawer() {
           transition: background 0.3s ease !important;
         }
       `}</style>
+      {onInquiry && !expanded && (
+        <Box
+          component="button"
+          onClick={() => setExpanded(true)}
+          sx={{
+            border: "1px solid rgba(148,163,184,0.24)",
+            bgcolor: "rgba(15,18,28,0.94)",
+            color: "#e2e8f0",
+            borderRadius: 999,
+            px: 1.5,
+            py: 0.6,
+            cursor: "pointer",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+          }}
+        >
+          Tasks {done}/{total}
+        </Box>
+      )}
+
       {/* ── Clipboard shape (decorative, sits behind the bar) ── */}
-      <Box
+      {!onInquiry && <Box
         onClick={() => setExpanded(e => !e)}
         onMouseEnter={() => setHoverGroup(true)}
         onMouseLeave={() => setHoverGroup(false)}
@@ -716,7 +737,7 @@ export default function GlobalTaskDrawer() {
             TASKS
           </Typography>
         </Box>
-      </Box>
+      </Box>}
 
       {/* ── Expanded panel card ── */}
       {expanded && (
@@ -902,7 +923,7 @@ export default function GlobalTaskDrawer() {
       )}
 
       {/* ── Floating pill trigger (sits in front of clipboard) ── */}
-      <Box
+      {!onInquiry && <Box
         onClick={() => setExpanded(e => !e)}
         onMouseEnter={() => setHoverGroup(true)}
         onMouseLeave={() => setHoverGroup(false)}
@@ -1005,7 +1026,7 @@ export default function GlobalTaskDrawer() {
           ? <CollapseIcon sx={{ fontSize: 16, color: "rgba(255,255,255,0.4)" }} />
           : <ExpandIcon sx={{ fontSize: 16, color: "rgba(255,255,255,0.4)" }} />
         }
-      </Box>
+      </Box>}
     </Box>
   );
 }

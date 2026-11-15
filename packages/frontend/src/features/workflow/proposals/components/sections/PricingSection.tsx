@@ -11,7 +11,7 @@ import {
 } from "@mui/icons-material";
 import { computeTaxBreakdown } from "@/shared/utils/pricing";
 import { formatCurrency } from "@/features/workflow/proposals/utils/portal/formatting";
-import { DEFAULT_CURRENCY } from "@projectflo/shared";
+import { readProposalCurrency, scheduledDeposit } from "@projectflo/shared";
 import type {
     SectionBaseProps,
     PublicProposalContent,
@@ -29,6 +29,8 @@ interface PricingSectionProps extends SectionBaseProps {
     pkg?: PackageData | null;
     eventDays?: PublicProposalEventDay[];
     films?: PublicProposalFilm[];
+    /** Currency of the priced quote, when the proposal has one. */
+    currency?: string | null;
 }
 
 const STATS = [
@@ -39,11 +41,11 @@ const STATS = [
     { key: "locations", Icon: LocationIcon, label: "Locations",   color: "#ef5350" },
 ] as const;
 
-export default function PricingSection({ content, estimate, pkg, eventDays = [], films = [], colors, isDark, cardSx }: PricingSectionProps) {
+export default function PricingSection({ content, estimate, pkg, eventDays = [], films = [], currency: pricedCurrency, colors, isDark, cardSx }: PricingSectionProps) {
     if (!isSectionVisible(content, "pricing")) return null;
     if (!estimate && !pkg) return null;
 
-    const currency = pkg?.currency ?? DEFAULT_CURRENCY;
+    const currency = readProposalCurrency(pricedCurrency, pkg?.currency);
     const rawTotal = estimate ? parseFloat(String(estimate.total_amount)) : 0;
     const taxRate  = estimate?.tax_rate ? parseFloat(String(estimate.tax_rate)) : 0;
     const { total: grandTotal } = computeTaxBreakdown(rawTotal, taxRate);
@@ -119,9 +121,9 @@ export default function PricingSection({ content, estimate, pkg, eventDays = [],
                                         incl. {taxRate}% tax
                                     </Typography>
                                 )}
-                                {estimate?.deposit_required && parseFloat(String(estimate.deposit_required)) > 0 && (
+                                {scheduledDeposit(estimate?.deposit_required, estimate?.payment_milestones) != null && (
                                     <Chip
-                                        label={`Deposit: ${formatCurrency(estimate.deposit_required, currency)}`}
+                                        label={`Deposit: ${formatCurrency(scheduledDeposit(estimate?.deposit_required, estimate?.payment_milestones)!, currency)}`}
                                         size="small"
                                         sx={{ mt: 0.5, bgcolor: alpha(colors.accent, isDark ? 0.1 : 0.06), color: colors.accent, border: `1px solid ${alpha(colors.accent, 0.15)}`, fontWeight: 500, fontSize: "0.65rem" }}
                                     />

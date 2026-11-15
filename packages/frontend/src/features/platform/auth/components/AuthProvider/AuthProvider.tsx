@@ -18,11 +18,16 @@ import { keyframes } from "@mui/material/styles";
 import { authApi } from '@/features/platform/auth/api';
 import { ensureBrandContext } from "@/features/platform/brand/resolve-brand";
 import {
+    ApiError,
+    API_UNREACHABLE_MESSAGE,
+    DATABASE_UNAVAILABLE_MESSAGE,
     clearAuthTokens,
     getApiBaseUrl,
     getAuthToken,
     getRefreshToken,
+    isUnauthorizedApiError,
     refreshAuthStateFromStorage,
+    refreshSession,
     setAuthToken,
     setRefreshToken as storeRefreshToken,
     setUnauthorizedCallback,
@@ -93,8 +98,21 @@ const pulse = keyframes`
     50% { opacity: 0.5; }
 `;
 
-const AUTH_BOOTSTRAP_TIMEOUT_MS = 4000;
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 8000;
 const REFRESH_INTERVAL_MS = 45 * 60 * 1000;
+const BOOTSTRAP_RETRY_MAX_MS = 10000;
+
+/** Only the server refusing the session ends it. Everything else is an outage to wait out. */
+function sessionIsRejected(error: unknown): boolean {
+    if (isUnauthorizedApiError(error)) return true;
+    return error instanceof ApiError && error.kind === "client";
+}
+
+function connectionMessage(error: unknown): string {
+    if (error instanceof ApiError && error.kind === "database") return DATABASE_UNAVAILABLE_MESSAGE;
+    if (error instanceof ApiError && error.kind === "server") return "The Project Flo API returned an error.";
+    return API_UNREACHABLE_MESSAGE;
+}
 
 function toUserProfile(profile: UserProfile): UserProfile {
     return {
@@ -232,6 +250,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const [isLoading, setIsLoading] = useState(true);
     const [token, setToken] = useState<string | null>(null);
     const [sessionExpired, setSessionExpired] = useState(false);
+    const [connectionError, setConnectionError] = useState<string | null>(null);
     const isInitializingRef = useRef(false);
     const router = useRouter();
     const logoutRef = useRef<() => Promise<void>>(async () => {});
@@ -292,17 +311,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Refresh from storage so a new login does not leave this interval holding a null token.
     useEffect(() => {
         const intervalId = window.setInterval(async () => {
-            const currentRefreshToken = getRefreshToken();
-            if (!currentRefreshToken) return;
+            if (!getRefreshToken()) return;
 
-            try {
-                const refreshResponse = await authApi.refresh(currentRefreshToken);
-                setAuthToken(refreshResponse.access_token);
-                storeRefreshToken(refreshResponse.refresh_token);
-                setToken(refreshResponse.access_token);
-            } catch (error) {
-                console.error("Token refresh failed:", error);
+            const outcome = await refreshSession();
+            if (outcome === "refreshed") {
+                setToken(getAuthToken());
+            } else if (outcome === "rejected") {
                 handleSessionExpiredRef.current();
+            } else {
+                console.warn("Token refresh deferred: API or database unavailable.");
             }
         }, REFRESH_INTERVAL_MS);
 
@@ -345,23 +362,37 @@ export function AuthProvider({ children }: AuthProviderProps) {
             if (storedToken && storedRefreshToken) {
                 setToken(storedToken);
 
-                try {
-                    const profile = await withTimeout(
-                        authApi.getProfile(),
-                        AUTH_BOOTSTRAP_TIMEOUT_MS,
-                        "Authentication check timed out. Please sign in again.",
-                    );
-                    if (cancelled) return;
+                let retryMs = 1000;
+                while (!cancelled) {
+                    try {
+                        const profile = await withTimeout(
+                            authApi.getProfile(),
+                            AUTH_BOOTSTRAP_TIMEOUT_MS,
+                            API_UNREACHABLE_MESSAGE,
+                        );
+                        if (cancelled) return;
 
-                    const freshUser = toUserProfile(profile);
-                    await ensureBrandContext(freshUser.id);
-                    if (cancelled) return;
+                        const freshUser = toUserProfile(profile);
+                        await ensureBrandContext(freshUser.id);
+                        if (cancelled) return;
 
-                    localStorage.setItem("userProfile", JSON.stringify(freshUser));
-                    setUser(freshUser);
-                } catch {
-                    // Don't show expired overlay on initial load — just clear and redirect
-                    if (!cancelled) logoutRef.current();
+                        localStorage.setItem("userProfile", JSON.stringify(freshUser));
+                        setUser(freshUser);
+                        setConnectionError(null);
+                        break;
+                    } catch (error) {
+                        if (cancelled) return;
+                        if (sessionIsRejected(error) || !getRefreshToken()) {
+                            // Don't show expired overlay on initial load — just clear and redirect
+                            setConnectionError(null);
+                            logoutRef.current();
+                            break;
+                        }
+                        // API down, database restarting, or a slow check: keep the session and retry.
+                        setConnectionError(connectionMessage(error));
+                        await new Promise((resolve) => window.setTimeout(resolve, retryMs));
+                        retryMs = Math.min(retryMs * 2, BOOTSTRAP_RETRY_MAX_MS);
+                    }
                 }
             }
 
@@ -419,7 +450,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             localStorage.setItem("userProfile", JSON.stringify(userData));
         } catch (error) {
             console.error("Auth refresh failed:", error);
-            handleSessionExpired();
+            if (sessionIsRejected(error)) handleSessionExpired();
         }
     };
 
@@ -431,6 +462,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         logout,
         refreshAuth,
         token,
+        connectionError,
     };
 
     return (

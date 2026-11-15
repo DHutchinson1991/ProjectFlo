@@ -48,6 +48,9 @@ export class SceneAudioSourcesService {
                 duration_seconds: createDto.duration_seconds ?? null,
                 order_index: orderIndex,
                 notes: createDto.notes ?? null,
+                link_state: createDto.source_moment_id || createDto.source_activity_id || createDto.source_scene_id
+                    ? 'LINKED'
+                    : 'NEEDS_REVIEW',
             },
         });
 

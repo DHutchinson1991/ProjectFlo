@@ -2,6 +2,7 @@
 
 import React from "react";
 import { beatsApi } from "@/features/content/beats/api";
+import { useOptionalFilmApi } from "@/features/content/films/components/FilmApiContext";
 import type { TimelineScene } from "@/features/content/content-builder/types/timeline";
 import type { SceneBeat } from "@/features/content/scenes/types/beats";
 
@@ -29,6 +30,7 @@ const getSceneBeats = (scene: TimelineScene | null): SceneBeat[] => {
 };
 
 export const useSceneBeatInteractions = ({ onUpdateScene }: UseSceneBeatInteractionsProps) => {
+    const filmApi = useOptionalFilmApi();
     const [editingBeat, setEditingBeat] = React.useState<BeatEditorBeat | null>(null);
     const [activeSceneForEdit, setActiveSceneForEdit] = React.useState<TimelineScene | null>(null);
 
@@ -49,9 +51,18 @@ export const useSceneBeatInteractions = ({ onUpdateScene }: UseSceneBeatInteract
 
     const syncBeatOrder = React.useCallback(async (sceneId: number, beats: SceneBeat[]) => {
         if (!sceneId || beats.length === 0) return;
+        // Instance APIs have no beat-reorder endpoint; persist order via per-beat updates.
+        if (filmApi) {
+            await Promise.all(
+                beats.map((beat) =>
+                    filmApi.beats.update(beat.id, { order_index: beat.order_index }),
+                ),
+            );
+            return;
+        }
         const ordering = beats.map((beat) => ({ id: beat.id, order_index: beat.order_index }));
         await beatsApi.reorder(sceneId, ordering);
-    }, []);
+    }, [filmApi]);
 
     const handleBeatClick = React.useCallback((e: React.MouseEvent, beat: SceneBeat, scene: TimelineScene) => {
         e.stopPropagation();
@@ -61,6 +72,7 @@ export const useSceneBeatInteractions = ({ onUpdateScene }: UseSceneBeatInteract
             duration_seconds: beat.duration_seconds,
             order_index: beat.order_index,
             shot_count: beat.shot_count ?? null,
+            notes: (beat as any).notes ?? (beat as any).description ?? null,
             recording_setup: (beat as any).recording_setup ?? null,
         });
         setActiveSceneForEdit(scene);
@@ -129,48 +141,75 @@ export const useSceneBeatInteractions = ({ onUpdateScene }: UseSceneBeatInteract
         const beats = getSceneBeats(activeSceneForEdit);
 
         if (updatedBeat.id) {
-            const response = await beatsApi.update(updatedBeat.id, {
-                name: updatedBeat.name,
-                duration_seconds: updatedBeat.duration_seconds,
-                order_index: updatedBeat.order_index,
-                shot_count: updatedBeat.shot_count ?? null,
-            });
+            const response = filmApi
+                ? await filmApi.beats.update(updatedBeat.id, {
+                    name: updatedBeat.name,
+                    duration_seconds: updatedBeat.duration_seconds,
+                    order_index: updatedBeat.order_index,
+                    shot_count: updatedBeat.shot_count ?? null,
+                    notes: updatedBeat.notes ?? null,
+                })
+                : await beatsApi.update(updatedBeat.id, {
+                    name: updatedBeat.name,
+                    duration_seconds: updatedBeat.duration_seconds,
+                    order_index: updatedBeat.order_index,
+                    shot_count: updatedBeat.shot_count ?? null,
+                    notes: updatedBeat.notes ?? null,
+                });
 
             if (updatedBeat.recording_setup) {
-                const setup = await beatsApi.recordingSetup.upsert(updatedBeat.id, updatedBeat.recording_setup);
+                const setup = filmApi
+                    ? await filmApi.beats.recordingSetup.upsert(updatedBeat.id, updatedBeat.recording_setup)
+                    : await beatsApi.recordingSetup.upsert(updatedBeat.id, updatedBeat.recording_setup);
                 (response as any).recording_setup = setup;
             }
 
             const updatedBeats = beats.map((beat) =>
                 beat.id === updatedBeat.id
-                    ? { ...beat, ...response }
+                    ? { ...beat, ...response, notes: updatedBeat.notes ?? null, description: updatedBeat.notes ?? null }
                     : beat
             );
             updateSceneBeats(activeSceneForEdit, updatedBeats);
             await syncBeatOrder(sceneId, updatedBeats);
         } else {
-            const response = await beatsApi.create(sceneId, {
-                name: updatedBeat.name,
-                duration_seconds: updatedBeat.duration_seconds,
-                order_index: updatedBeat.order_index ?? beats.length,
-                shot_count: updatedBeat.shot_count ?? null,
-            });
+            const response = filmApi
+                ? await filmApi.beats.create(sceneId, {
+                    name: updatedBeat.name,
+                    duration_seconds: updatedBeat.duration_seconds,
+                    order_index: updatedBeat.order_index ?? beats.length,
+                    shot_count: updatedBeat.shot_count ?? null,
+                    notes: updatedBeat.notes ?? null,
+                })
+                : await beatsApi.create(sceneId, {
+                    name: updatedBeat.name,
+                    duration_seconds: updatedBeat.duration_seconds,
+                    order_index: updatedBeat.order_index ?? beats.length,
+                    shot_count: updatedBeat.shot_count ?? null,
+                    notes: updatedBeat.notes ?? null,
+                });
 
             if (updatedBeat.recording_setup) {
-                const setup = await beatsApi.recordingSetup.upsert(response.id, updatedBeat.recording_setup);
+                const setup = filmApi
+                    ? await filmApi.beats.recordingSetup.upsert((response as SceneBeat).id, updatedBeat.recording_setup)
+                    : await beatsApi.recordingSetup.upsert((response as SceneBeat).id, updatedBeat.recording_setup);
                 (response as any).recording_setup = setup;
             }
-            const updatedBeats = [...beats, response as SceneBeat].sort((a, b) => a.order_index - b.order_index);
+            const created = { ...(response as SceneBeat), notes: updatedBeat.notes ?? null, description: updatedBeat.notes ?? null };
+            const updatedBeats = [...beats, created].sort((a, b) => a.order_index - b.order_index);
             updateSceneBeats(activeSceneForEdit, updatedBeats);
             await syncBeatOrder(sceneId, updatedBeats);
         }
 
         closeBeatEditor();
-    }, [activeSceneForEdit, closeBeatEditor, syncBeatOrder, updateSceneBeats]);
+    }, [activeSceneForEdit, closeBeatEditor, filmApi, syncBeatOrder, updateSceneBeats]);
 
     const handleBeatDelete = React.useCallback(async (beatId?: number) => {
         if (!activeSceneForEdit || !beatId) return;
-        await beatsApi.delete(beatId);
+        if (filmApi) {
+            await filmApi.beats.delete(beatId);
+        } else {
+            await beatsApi.delete(beatId);
+        }
         const beats = getSceneBeats(activeSceneForEdit);
         const updatedBeats = beats.filter((beat) => beat.id !== beatId).map((beat, index) => ({
             ...beat,
@@ -179,7 +218,7 @@ export const useSceneBeatInteractions = ({ onUpdateScene }: UseSceneBeatInteract
         updateSceneBeats(activeSceneForEdit, updatedBeats);
         await syncBeatOrder(activeSceneForEdit.id, updatedBeats);
         closeBeatEditor();
-    }, [activeSceneForEdit, closeBeatEditor, syncBeatOrder, updateSceneBeats]);
+    }, [activeSceneForEdit, closeBeatEditor, filmApi, syncBeatOrder, updateSceneBeats]);
 
     return {
         editingBeat,

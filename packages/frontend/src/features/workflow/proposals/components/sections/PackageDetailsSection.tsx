@@ -3,7 +3,7 @@
 import { Box, Typography, Divider } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { formatCurrency } from "@/features/workflow/proposals/utils/portal/formatting";
-import { DEFAULT_CURRENCY } from "@projectflo/shared";
+import { readProposalCurrency } from "@projectflo/shared";
 import type { SectionBaseProps, PublicProposalContent, PackageData } from "@/features/workflow/proposals/types";
 import { isSectionVisible, getSectionTitle } from "@/features/workflow/proposals/utils/portal/section-helpers";
 import RevealBox from "./RevealBox";
@@ -11,13 +11,15 @@ import RevealBox from "./RevealBox";
 interface PackageDetailsSectionProps extends SectionBaseProps {
     content: PublicProposalContent | null;
     pkg?: PackageData | null;
+    /** Currency of the priced quote, when this package is shown on a proposal. */
+    currency?: string | null;
 }
 
-export default function PackageDetailsSection({ content, pkg, colors, isDark, cardSx }: PackageDetailsSectionProps) {
+export default function PackageDetailsSection({ content, pkg, currency: pricedCurrency, colors, isDark, cardSx }: PackageDetailsSectionProps) {
     if (!isSectionVisible(content, "package-details")) return null;
     if (!pkg || !(pkg.contents?.items?.length)) return null;
 
-    const currency = pkg.currency ?? DEFAULT_CURRENCY;
+    const currency = readProposalCurrency(pricedCurrency, pkg.currency);
 
     return (
         <RevealBox>

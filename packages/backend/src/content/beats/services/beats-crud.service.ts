@@ -30,6 +30,9 @@ export class BeatsCrudService {
                 source_activity_id: createBeatDto.source_activity_id ?? null,
                 source_moment_id: createBeatDto.source_moment_id ?? null,
                 source_scene_id: createBeatDto.source_scene_id ?? null,
+                link_state: createBeatDto.source_moment_id || createBeatDto.source_activity_id || createBeatDto.source_scene_id
+                    ? 'LINKED'
+                    : 'UNLINKED',
             },
         });
 

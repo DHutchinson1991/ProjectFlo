@@ -3,6 +3,7 @@
 import React from "react";
 import { Stack, TextField } from "@mui/material";
 import { fieldSx } from '../../constants/wizard-config';
+import { contactReady } from '../../selectors/contact-answers';
 import { NACtx } from '../../types';
 import { Q } from '../QuestionWrapper';
 import { Suc } from '../SuccessCheck';
@@ -36,12 +37,12 @@ export default function ContactScreen({ ctx }: { ctx: NACtx }) {
                 />
                 <TextField
                     value={responses.contact_phone || ""}
-                    placeholder="Phone number *"
+                    placeholder="Phone number"
                     onChange={(e) => handleChange("contact_phone", e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && handleContinue()}
                     fullWidth sx={fieldSx}
                 />
-                <Suc show={!!(responses.contact_first_name && responses.contact_email && responses.contact_phone)} />
+                <Suc show={contactReady(responses)} />
             </Stack>
         </Q>
     );

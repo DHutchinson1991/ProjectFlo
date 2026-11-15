@@ -203,28 +203,12 @@ export class PackageCrewSlotsService {
         return row ? this.toCompatibleSlot(row) : row;
     }
 
-    /** Ensure every crew slot on a day is linked to every activity on that same day. Idempotent. */
-    async syncCrewActivities(packageId: number) {
-        const [slots, activities] = await Promise.all([
-            this.prisma.packageCrewSlot.findMany({
-                where: { package_id: packageId },
-                select: { id: true, package_event_day_id: true },
-            }),
-            this.prisma.packageActivity.findMany({
-                where: { package_id: packageId },
-                select: { id: true, package_event_day_id: true },
-            }),
-        ]);
-        const pairs: { package_crew_slot_id: number; package_activity_id: number }[] = [];
-        for (const slot of slots) {
-            for (const activity of activities) {
-                if (slot.package_event_day_id === activity.package_event_day_id) {
-                    pairs.push({ package_crew_slot_id: slot.id, package_activity_id: activity.id });
-                }
-            }
-        }
-        if (pairs.length === 0) return { synced: 0 };
-        const result = await this.prisma.packageCrewSlotActivity.createMany({ data: pairs, skipDuplicates: true });
-        return { synced: result.count };
+    /**
+     * Kept so older clients do not 404.
+     * It no longer links every role to every activity. On-site roles are linked when an activity is created.
+     * Existing links are left as they are.
+     */
+    async syncCrewActivities(_packageId: number) {
+        return { synced: 0 };
     }
 }

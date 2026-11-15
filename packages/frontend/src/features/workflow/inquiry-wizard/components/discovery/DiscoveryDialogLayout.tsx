@@ -23,7 +23,6 @@ import {
     Lock,
 } from '@mui/icons-material';
 import type {
-    InquiryWizardSubmission,
     InquiryWizardQuestion,
 } from '../../types';
 import { getStepMeta } from '../../constants/discovery-questionnaire-config';
@@ -40,6 +39,7 @@ export interface DialogHeaderProps {
     customerName?: string;
     sectionHasAnswers: (s: { name: string; questions: InquiryWizardQuestion[] }) => boolean;
     onClose: () => void;
+    embedded?: boolean;
 }
 
 export function DialogHeader({
@@ -52,10 +52,11 @@ export function DialogHeader({
     customerName,
     sectionHasAnswers,
     onClose,
+    embedded = false,
 }: DialogHeaderProps) {
     return (
-        <Box sx={{ px: 4, pt: 3, pb: 0, flexShrink: 0, position: 'relative' }}>
-            <Box sx={{
+        <Box sx={{ px: embedded ? 2.5 : 4, pt: embedded ? 2 : 3, pb: 0, flexShrink: 0, position: 'relative' }}>
+            {!embedded && <Box sx={{
                 position: 'absolute',
                 top: 0,
                 left: '50%',
@@ -64,9 +65,9 @@ export function DialogHeader({
                 height: 1,
                 background: `linear-gradient(90deg, transparent, ${accentColor}40, transparent)`,
                 transition: 'background 0.5s ease',
-            }} />
+            }} />}
 
-            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: embedded ? 1.5 : 2.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                     <Box sx={{
                         width: 38,
@@ -87,11 +88,13 @@ export function DialogHeader({
                             Discovery Call
                         </Typography>
                         <Typography sx={{ color: '#64748b', fontSize: '0.75rem', lineHeight: 1.3, mt: 0.25 }}>
-                            {customerName ? `with ${customerName}` : 'Navigate freely between phases'}
+                            {embedded
+                                ? 'Five sections. A call is optional.'
+                                : (customerName ? `with ${customerName}` : 'Navigate freely between phases')}
                         </Typography>
                     </Box>
                 </Box>
-                <IconButton
+                {!embedded && <IconButton
                     size="small"
                     onClick={onClose}
                     sx={{
@@ -104,20 +107,70 @@ export function DialogHeader({
                     }}
                 >
                     <Close sx={{ fontSize: 16 }} />
-                </IconButton>
+                </IconButton>}
             </Box>
 
             {!loading && !submitted && sections.length > 0 && (
-                <JourneyStepper
-                    sections={sections}
-                    sectionIndex={sectionIndex}
-                    setSectionIndex={setSectionIndex}
-                    accentColor={accentColor}
-                    sectionHasAnswers={sectionHasAnswers}
-                />
+                embedded ? (
+                    <CompactPhaseNav
+                        sections={sections}
+                        sectionIndex={sectionIndex}
+                        setSectionIndex={setSectionIndex}
+                        sectionHasAnswers={sectionHasAnswers}
+                    />
+                ) : (
+                    <JourneyStepper
+                        sections={sections}
+                        sectionIndex={sectionIndex}
+                        setSectionIndex={setSectionIndex}
+                        accentColor={accentColor}
+                        sectionHasAnswers={sectionHasAnswers}
+                    />
+                )
             )}
 
             <Box sx={{ height: 1, background: `linear-gradient(90deg, transparent, ${accentColor}15 30%, ${accentColor}15 70%, transparent)`, mx: -4, transition: 'background 0.5s ease' }} />
+        </Box>
+    );
+}
+
+function CompactPhaseNav({
+    sections,
+    sectionIndex,
+    setSectionIndex,
+    sectionHasAnswers,
+}: {
+    sections: { name: string; questions: InquiryWizardQuestion[] }[];
+    sectionIndex: number;
+    setSectionIndex: (i: number) => void;
+    sectionHasAnswers: (s: { name: string; questions: InquiryWizardQuestion[] }) => boolean;
+}) {
+    return (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, pb: 1.5 }} role="tablist" aria-label="Discovery sections">
+            {sections.map((section, index) => {
+                const selected = index === sectionIndex;
+                const answered = sectionHasAnswers(section);
+                return (
+                    <Button
+                        key={section.name}
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setSectionIndex(index)}
+                        sx={{
+                            textTransform: 'none',
+                            fontWeight: selected ? 700 : 600,
+                            fontSize: '0.82rem',
+                            color: selected ? '#f8fafc' : '#94a3b8',
+                            borderBottom: selected ? '2px solid #3b82f6' : '2px solid transparent',
+                            borderRadius: 0,
+                            px: 1.25,
+                            minWidth: 0,
+                        }}
+                    >
+                        {section.name}{answered && !selected ? ' ·' : ''}
+                    </Button>
+                );
+            })}
         </Box>
     );
 }
@@ -362,8 +415,8 @@ export interface BottomNavProps {
     setSectionIndex: (i: number) => void;
     accentColor: string;
     saving: boolean;
-    existingSubmission?: InquiryWizardSubmission | null;
-    onSubmit: () => void;
+    onSaveDraft: () => void;
+    onMarkComplete: () => void;
 }
 
 export function BottomNav({
@@ -373,8 +426,8 @@ export function BottomNav({
     setSectionIndex,
     accentColor,
     saving,
-    existingSubmission,
-    onSubmit,
+    onSaveDraft,
+    onMarkComplete,
 }: BottomNavProps) {
     return (
         <Box sx={{
@@ -445,43 +498,51 @@ export function BottomNav({
                 >
                     Next: {nextSectionName.replace('The ', '')}
                 </Button>
-            ) : (
-                <Button
-                    variant="contained"
-                    size="small"
-                    onClick={onSubmit}
-                    disabled={saving}
-                    startIcon={saving ? <CircularProgress size={14} sx={{ color: 'inherit' }} /> : <Send sx={{ fontSize: 14 }} />}
-                    sx={{
-                        bgcolor: '#10b981',
-                        background: 'linear-gradient(135deg, #10b981, #059669)',
-                        textTransform: 'none',
-                        fontSize: '0.82rem',
-                        fontWeight: 700,
-                        px: 3,
-                        py: 0.8,
-                        borderRadius: 2.5,
-                        boxShadow: '0 4px 16px rgba(16,185,129,0.3), 0 1px 3px rgba(0,0,0,0.2)',
-                        border: '1px solid rgba(16,185,129,0.4)',
-                        transition: 'all 0.2s ease',
-                        '&:hover': {
-                            bgcolor: '#059669',
-                            boxShadow: '0 6px 24px rgba(16,185,129,0.4), 0 2px 6px rgba(0,0,0,0.3)',
-                            transform: 'translateY(-1px)',
-                        },
-                        '&:disabled': { bgcolor: 'rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.3)', boxShadow: 'none', border: '1px solid rgba(16,185,129,0.1)' },
-                    }}
-                >
-                    {saving ? 'Saving...' : existingSubmission ? 'Update Notes' : 'Save Notes'}
-                </Button>
-            )}
+            ) : null}
+            <Button
+                size="small"
+                onClick={onSaveDraft}
+                disabled={saving}
+                sx={{
+                    color: '#94a3b8',
+                    textTransform: 'none',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    borderRadius: 2,
+                    px: 1.5,
+                    border: '1px solid rgba(148,163,184,0.2)',
+                }}
+            >
+                {saving ? 'Saving...' : 'Save draft'}
+            </Button>
+            <Button
+                variant="contained"
+                size="small"
+                onClick={onMarkComplete}
+                disabled={saving}
+                startIcon={saving ? <CircularProgress size={14} sx={{ color: 'inherit' }} /> : <Send sx={{ fontSize: 14 }} />}
+                sx={{
+                    bgcolor: '#10b981',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    textTransform: 'none',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    px: 2.5,
+                    py: 0.8,
+                    borderRadius: 2.5,
+                    boxShadow: '0 4px 16px rgba(16,185,129,0.3)',
+                    '&:disabled': { bgcolor: 'rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.3)', boxShadow: 'none' },
+                }}
+            >
+                Mark complete
+            </Button>
         </Box>
     );
 }
 
 // ─── SuccessScreen ────────────────────────────────────────────────────────────
 
-export function SuccessScreen({ existingSubmission, onClose }: { existingSubmission?: InquiryWizardSubmission | null; onClose: () => void }) {
+export function SuccessScreen({ savedAs, onClose }: { savedAs?: 'draft' | 'completed' | null; onClose: () => void }) {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 2.5 }}>
             <Box sx={{
@@ -503,12 +564,12 @@ export function SuccessScreen({ existingSubmission, onClose }: { existingSubmiss
                 <Check sx={{ fontSize: 36, color: '#10b981' }} />
             </Box>
             <Typography sx={{ color: '#f8fafc', fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.01em' }}>
-                Discovery Notes Saved!
+                {savedAs === 'completed' ? 'Questionnaire complete' : 'Draft saved'}
             </Typography>
-            <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>
-                {existingSubmission
-                    ? 'Your call notes have been updated.'
-                    : 'The Discovery Call task has been automatically completed.'}
+            <Typography sx={{ color: '#64748b', fontSize: '0.85rem', textAlign: 'center', maxWidth: 360 }}>
+                {savedAs === 'completed'
+                    ? 'The discovery notes stay on this inquiry. Nothing has been sent.'
+                    : 'Your answers are kept. Discovery stays open until you mark the questionnaire complete.'}
             </Typography>
             <Button
                 variant="outlined"

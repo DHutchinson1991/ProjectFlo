@@ -5,6 +5,7 @@ import { Box, Typography } from '@mui/material';
 import MapRoundedIcon from '@mui/icons-material/MapRounded';
 import { useContentBuilder } from '../../context/ContentBuilderContext';
 import { SpatialTab } from './SpatialTab';
+import { MomentConnectionPanel } from './MomentConnectionPanel';
 
 /**
  * Details Panel — Floor plan
@@ -55,6 +56,8 @@ export const DetailsPanel: React.FC = () => {
           Floor plan
         </Box>
       </Box>
+
+      <MomentConnectionPanel />
 
       {/* Content */}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', p: 1 }}>

@@ -1,4 +1,11 @@
 import { Prisma, PrismaClient } from '@prisma/client';
+import {
+    AccountBrandMismatchError,
+    AccountMatch,
+    AccountNotAvailableError,
+    AccountSelectionRequiredError,
+    resolveAccountChoice,
+} from './account-choice';
 
 type Db = Prisma.TransactionClient | PrismaClient;
 
@@ -23,67 +30,153 @@ function isUniqueConflict(error: unknown): boolean {
     return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
 
-/**
- * One contact has one customer. A new inquiry replaces the linked inquiry
- * only when that link is missing or the previous inquiry is already booked.
- */
-export async function ensureClientForInquiry(
+async function loadContact(db: Db, contactId: number, brandId: number) {
+    const contact = await db.contacts.findUnique({
+        where: { id: contactId },
+        select: { id: true, brand_id: true, first_name: true, last_name: true },
+    });
+    if (!contact) throw new AccountNotAvailableError();
+    if (contact.brand_id != null && contact.brand_id !== brandId) {
+        throw new AccountBrandMismatchError();
+    }
+    return contact;
+}
+
+/** Decide the account before an inquiry row is written. Does not create one. */
+export async function previewAccountChoice(
     db: Db,
-    input: { contactId: number; inquiryId: number },
-): Promise<{ id: number }> {
-    const existing = await db.clients.findUnique({
-        where: { contact_id: input.contactId },
+    input: { contactId: number; brandId: number; clientId?: number },
+) {
+    await loadContact(db, input.contactId, input.brandId);
+    const matches = await accountsForContact(db, input.contactId, input.brandId);
+    const choice = resolveAccountChoice(matches, input.clientId);
+    if (choice.kind === 'selection_required') throw new AccountSelectionRequiredError(choice.accounts);
+    if (choice.kind === 'not_a_member') throw new AccountNotAvailableError();
+    return choice;
+}
+
+function displayName(firstName: string | null, lastName: string | null): string {
+    return [firstName, lastName].filter(Boolean).join(' ') || 'Customer';
+}
+
+async function accountsForContact(db: Db, contactId: number, brandId: number): Promise<AccountMatch[]> {
+    const memberships = await db.client_contacts.findMany({
+        where: {
+            contact_id: contactId,
+            client: { archived_at: null, brand_id: brandId },
+        },
+        select: {
+            client_id: true,
+            client: { select: { display_name: true } },
+        },
+        orderBy: { client_id: 'asc' },
+    });
+    return memberships.map((membership) => ({
+        id: membership.client_id,
+        displayName: membership.client.display_name,
+    }));
+}
+
+async function pointInquiryAtAccount(db: Db, inquiryId: number, clientId: number): Promise<void> {
+    const account = await db.clients.findUnique({
+        where: { id: clientId },
         select: {
             id: true,
             inquiry_id: true,
             inquiry: { select: { status: true, archived_at: true } },
         },
     });
+    if (!account) return;
 
-    if (!existing) {
-        try {
-            return await db.clients.create({
-                data: { contact_id: input.contactId, inquiry_id: input.inquiryId },
-                select: { id: true },
+    const linked = account.inquiry
+        ? { status: account.inquiry.status, archivedAt: account.inquiry.archived_at }
+        : null;
+    const canRetarget = account.inquiry_id == null || shouldRetargetClientInquiry(account.inquiry_id == null ? null : linked);
+    if (account.inquiry_id !== inquiryId && canRetarget) {
+        const holder = await db.clients.findUnique({
+            where: { inquiry_id: inquiryId },
+            select: { id: true },
+        });
+        if (!holder || holder.id === account.id) {
+            await db.clients.update({
+                where: { id: account.id },
+                data: { inquiry_id: inquiryId },
             });
-        } catch (error) {
-            if (!isUniqueConflict(error)) throw error;
-            const raced = await db.clients.findUnique({
-                where: { contact_id: input.contactId },
-                select: { id: true },
-            });
-            if (raced) return raced;
-            throw error;
         }
     }
 
-    const linked = existing.inquiry
-        ? { status: existing.inquiry.status, archivedAt: existing.inquiry.archived_at }
-        : null;
-    if (
-        existing.inquiry_id === input.inquiryId
-        || !shouldRetargetClientInquiry(existing.inquiry_id == null ? null : linked)
-    ) {
-        return { id: existing.id };
-    }
-
-    const holder = await db.clients.findUnique({
-        where: { inquiry_id: input.inquiryId },
-        select: { id: true },
-    });
-    if (holder && holder.id !== existing.id) return { id: existing.id };
-
-    return db.clients.update({
-        where: { id: existing.id },
-        data: { inquiry_id: input.inquiryId },
-        select: { id: true },
+    await db.inquiries.update({
+        where: { id: inquiryId },
+        data: { client_id: clientId },
     });
 }
 
-/** Customers list backfill: an inquiry with no customer row still belongs on the page. */
+/**
+ * Attach an inquiry to the contact's customer account in this brand.
+ * Creates an Individual account when the contact has none.
+ * Refuses to choose when the contact already belongs to more than one.
+ */
+export async function ensureClientForInquiry(
+    db: Db,
+    input: { contactId: number; inquiryId: number; brandId: number; clientId?: number },
+): Promise<{ id: number }> {
+    const contact = await loadContact(db, input.contactId, input.brandId);
+
+    const matches = await accountsForContact(db, contact.id, input.brandId);
+    const choice = resolveAccountChoice(matches, input.clientId);
+    if (choice.kind === 'selection_required') throw new AccountSelectionRequiredError(choice.accounts);
+    if (choice.kind === 'not_a_member') throw new AccountNotAvailableError();
+
+    if (choice.kind === 'use') {
+        await pointInquiryAtAccount(db, input.inquiryId, choice.clientId);
+        return { id: choice.clientId };
+    }
+
+    if (contact.brand_id == null) {
+        await db.contacts.update({
+            where: { id: contact.id },
+            data: { brand_id: input.brandId },
+        });
+    }
+
+    try {
+        const created = await db.clients.create({
+            data: {
+                contact_id: contact.id,
+                brand_id: input.brandId,
+                display_name: displayName(contact.first_name, contact.last_name),
+                account_type: 'Individual',
+                inquiry_id: input.inquiryId,
+                memberships: {
+                    create: {
+                        contact_id: contact.id,
+                        is_primary: true,
+                        account_role: 'primary',
+                        email_updates: true,
+                    },
+                },
+            },
+            select: { id: true },
+        });
+        await db.inquiries.update({
+            where: { id: input.inquiryId },
+            data: { client_id: created.id },
+        });
+        return created;
+    } catch (error) {
+        if (!isUniqueConflict(error)) throw error;
+        const again = await accountsForContact(db, contact.id, input.brandId);
+        const retry = resolveAccountChoice(again, input.clientId);
+        if (retry.kind !== 'use') throw error;
+        await pointInquiryAtAccount(db, input.inquiryId, retry.clientId);
+        return { id: retry.clientId };
+    }
+}
+
+/** Customers list backfill: an inquiry with no account still belongs on the page. */
 export async function ensureClientsForBrand(db: Db, brandId: number): Promise<void> {
     const rows = await db.inquiries.findMany({
-        where: { contact: { brand_id: brandId, client: { is: null } } },
+        where: { client_id: null, contact: { brand_id: brandId } },
         select: { id: true, contact_id: true, status: true, archived_at: true },
     });
 
@@ -97,6 +190,14 @@ export async function ensureClientsForBrand(db: Db, brandId: number): Promise<vo
     for (const [contactId, group] of byContact) {
         const chosen = pickInquiryForClient(group);
         if (!chosen) continue;
-        await ensureClientForInquiry(db, { contactId, inquiryId: chosen.id });
+        const matches = await accountsForContact(db, contactId, brandId);
+        if (matches.length > 1) continue;
+        const account = await ensureClientForInquiry(db, { contactId, inquiryId: chosen.id, brandId });
+        const rest = group.filter((inquiry) => inquiry.id !== chosen.id);
+        if (rest.length === 0) continue;
+        await db.inquiries.updateMany({
+            where: { id: { in: rest.map((inquiry) => inquiry.id) }, client_id: null },
+            data: { client_id: account.id },
+        });
     }
 }

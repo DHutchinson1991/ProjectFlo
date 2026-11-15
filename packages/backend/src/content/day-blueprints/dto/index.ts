@@ -2,6 +2,7 @@ export * from './blueprint.dto';
 export * from './version.dto';
 export * from './day.dto';
 export * from './activity.dto';
+export * from './section.dto';
 export * from './moment.dto';
 export * from './subject-role.dto';
 export * from './location-role.dto';

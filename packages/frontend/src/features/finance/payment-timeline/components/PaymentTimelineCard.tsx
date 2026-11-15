@@ -18,7 +18,7 @@ import { paymentSchedulesApi } from '@/features/finance/payment-schedules';
 import { clientPortalApi } from '@/features/workflow/client-portal/api';
 import { useBrand } from '@/features/platform/brand';
 import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
-import { roundMoney } from '@/shared/utils/pricing';
+import { previewScheduleAmounts } from '@/features/finance/shared/payment-schedule-amounts';
 import type { Invoice } from '@/features/finance/invoices/types';
 import type { Estimate } from '@/features/finance/estimates/types';
 import type { Quote } from '@/features/finance/quotes/types';
@@ -253,6 +253,7 @@ const PaymentTimelineCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, 
                                 const grandTotal = allEstimates.reduce((s, e) => s + (Number(e.total_amount) || 0), 0);
                                 const hasPricing = grandTotal > 0;
                                 const sorted = activeTemplate.rules.slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+                                const allocated = hasPricing ? previewScheduleAmounts(grandTotal, sorted) : null;
 
                                 return (
                                     <Box sx={{ mt: 2, textAlign: 'left', p: 1.5, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)' }}>
@@ -261,10 +262,7 @@ const PaymentTimelineCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, 
                                         </Typography>
                                         <Stack spacing={0.5}>
                                             {sorted.map((rule, i) => {
-                                                const pct = rule.amount_type === 'PERCENT' ? Number(rule.amount_value) : 0;
-                                                const amount = hasPricing
-                                                    ? (rule.amount_type === 'PERCENT' ? roundMoney((pct / 100) * grandTotal) : Number(rule.amount_value))
-                                                    : 0;
+                                                const amount = allocated ? allocated[i] : 0;
                                                 const trigger = rule.trigger_type === 'AFTER_BOOKING' ? `${rule.trigger_days ?? 0}d after booking`
                                                     : rule.trigger_type === 'BEFORE_EVENT' ? `${rule.trigger_days ?? 0}d before event`
                                                     : rule.trigger_type === 'AFTER_EVENT' ? `${rule.trigger_days ?? 0}d after event` : 'On date';

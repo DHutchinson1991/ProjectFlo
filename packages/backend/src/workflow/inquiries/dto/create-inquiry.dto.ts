@@ -1,4 +1,4 @@
-import { IsString, IsEmail, IsOptional, IsDateString, IsEnum, IsInt } from 'class-validator';
+import { IsString, IsEmail, IsOptional, IsDateString, IsEnum, IsInt, IsBoolean, IsIn } from 'class-validator';
 import { $Enums } from '@prisma/client';
 
 export class CreateInquiryDto {
@@ -14,8 +14,21 @@ export class CreateInquiryDto {
     @IsString()
     phone_number: string;
 
+    @IsOptional()
     @IsDateString()
-    wedding_date: string;
+    wedding_date?: string;
+
+    @IsOptional()
+    @IsIn(['Exact', 'Approximate', 'Unknown'])
+    date_state?: 'Exact' | 'Approximate' | 'Unknown';
+
+    @IsOptional()
+    @IsString()
+    event_timeframe?: string;
+
+    @IsOptional()
+    @IsBoolean()
+    allow_historical_date?: boolean;
 
     @IsEnum($Enums.inquiries_status)
     status: $Enums.inquiries_status;

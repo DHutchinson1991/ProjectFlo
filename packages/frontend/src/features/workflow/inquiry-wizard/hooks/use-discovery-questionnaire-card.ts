@@ -12,6 +12,7 @@ import {
     useWizardResponses,
 } from './use-discovery-questionnaire-data';
 import { useSubmitDiscoveryQuestionnaire } from './use-submit-discovery-questionnaire';
+import { mergeDiscoveryResponses } from '../selectors/discovery-response-merge';
 
 // ─── Script hint variable interpolation ───────────────────────────────────────
 
@@ -72,6 +73,8 @@ export interface UseDiscoveryCallFormParams {
     currency?: string;
     existingSubmission?: InquiryWizardSubmission | null;
     onSubmitted?: (submission: InquiryWizardSubmission) => void;
+    /** Page workspace keeps the questionnaire open after a save. */
+    stayOpenOnSave?: boolean;
 }
 
 export function useDiscoveryCallForm({
@@ -89,6 +92,7 @@ export function useDiscoveryCallForm({
     currency,
     existingSubmission,
     onSubmitted,
+    stayOpenOnSave,
 }: UseDiscoveryCallFormParams) {
     const { data: meetingSettings } = useMeetingSettings();
     const { data: template, isLoading: templateLoading, isError: templateError } = useDiscoveryQuestionnaireTemplate();
@@ -104,8 +108,10 @@ export function useDiscoveryCallForm({
     const [recordingConsent, setRecordingConsent] = useState<boolean | null>(null);
     const [sectionIndex, setSectionIndex] = useState(0);
     const [submitted, setSubmitted] = useState(false);
+    const [savedAs, setSavedAs] = useState<'draft' | 'completed' | null>(null);
     const callOpenedAt = useRef<number | null>(null);
-    const [hasInitialized, setHasInitialized] = useState(false);
+    const dirtyRef = useRef(false);
+    const hydratedId = useRef<number | null>(null);
 
     const loading = templateLoading;
     const error = templateError
@@ -121,33 +127,32 @@ export function useDiscoveryCallForm({
     }, [meetingSettings?.duration_minutes, open]);
 
     useEffect(() => {
-        if (!open || !template || hasInitialized) return;
+        if (!open || !template || !existingSubmission || dirtyRef.current) return;
         if (!callOpenedAt.current) callOpenedAt.current = Date.now();
-        if (existingSubmission?.responses) {
-            setResponses(existingSubmission.responses as Record<string, string | string[]>);
-            setTranscript(existingSubmission.transcript ?? '');
-            setSentiment((existingSubmission.sentiment as Record<string, string>) ?? {});
-            const existingResponses = existingSubmission.responses as Record<string, unknown>;
-            setRecordingConsent(
-                existingResponses?.recording_consent === 'yes'
-                    ? true
-                    : existingResponses?.recording_consent === 'no'
-                      ? false
-                      : null,
-            );
-        } else {
-            setResponses({});
-            setTranscript('');
-            setSentiment({});
-            setRecordingConsent(null);
+        setResponses(mergeDiscoveryResponses(existingSubmission.responses as Record<string, unknown>, {}));
+        setTranscript(existingSubmission.transcript ?? '');
+        setSentiment((existingSubmission.sentiment as Record<string, string>) ?? {});
+        const existingResponses = existingSubmission.responses as Record<string, unknown>;
+        setRecordingConsent(
+            existingResponses?.recording_consent === 'yes'
+                ? true
+                : existingResponses?.recording_consent === 'no'
+                  ? false
+                  : null,
+        );
+        if (hydratedId.current !== existingSubmission.id) {
+            setSectionIndex(0);
+            hydratedId.current = existingSubmission.id;
         }
-        setSectionIndex(0);
         setSubmitted(false);
-        setHasInitialized(true);
-    }, [open, template, existingSubmission, hasInitialized]);
+        setSavedAs(null);
+    }, [open, template, existingSubmission]);
 
     useEffect(() => {
-        if (!open) setHasInitialized(false);
+        if (!open) {
+            dirtyRef.current = false;
+            hydratedId.current = null;
+        }
     }, [open]);
 
     // ─── Computed ─────────────────────────────────────────────────────
@@ -192,10 +197,12 @@ export function useDiscoveryCallForm({
 
     // ─── Handlers ─────────────────────────────────────────────────────
     const handleChange = (fieldKey: string, val: string | string[]) => {
+        dirtyRef.current = true;
         setResponses((prev) => ({ ...prev, [fieldKey]: val }));
     };
 
     const handleSentimentChange = (key: string, val: string | null) => {
+        dirtyRef.current = true;
         setSentiment((prev) => {
             const next = { ...prev };
             if (val === null) delete next[key];
@@ -204,7 +211,7 @@ export function useDiscoveryCallForm({
         });
     };
 
-    const handleSubmit = () => {
+    const handleSubmit = (status: 'draft' | 'completed') => {
         if (!template) return;
         const elapsed = callOpenedAt.current
             ? Math.round((Date.now() - callOpenedAt.current) / 1000)
@@ -214,14 +221,19 @@ export function useDiscoveryCallForm({
                 existingSubmissionId: existingSubmission?.id,
                 templateId: template.id,
                 inquiryId,
-                responses,
+                responses: mergeDiscoveryResponses(
+                    existingSubmission?.responses as Record<string, unknown> | undefined,
+                    responses,
+                ),
                 transcript: transcript || undefined,
                 sentiment: Object.keys(sentiment).length > 0 ? sentiment : undefined,
                 callDurationSeconds: elapsed,
+                status,
             },
             {
                 onSuccess: (submission) => {
-                    setSubmitted(true);
+                    setSavedAs(status);
+                    if (!stayOpenOnSave) setSubmitted(true);
                     onSubmitted?.(submission);
                 },
             },
@@ -249,6 +261,7 @@ export function useDiscoveryCallForm({
         loading,
         error,
         submitted,
+        savedAs,
         saving: submitMutation.isPending,
 
         // Form state
@@ -273,7 +286,13 @@ export function useDiscoveryCallForm({
         resolveHint: (hint: string) => resolveScriptHint(hint, scriptCtx),
 
         // Transcript/consent
-        setTranscript,
-        setRecordingConsent,
+        setTranscript: (value: string) => {
+            dirtyRef.current = true;
+            setTranscript(value);
+        },
+        setRecordingConsent: (value: boolean | null) => {
+            dirtyRef.current = true;
+            setRecordingConsent(value);
+        },
     };
 }

@@ -22,6 +22,11 @@ export class CreateInquiryWizardSubmissionDto {
     @IsInt()
     inquiry_id?: number;
 
+    /** Studio only. The account the user chose when a contact belongs to more than one. */
+    @IsOptional()
+    @IsInt()
+    client_id?: number;
+
     @IsOptional()
     @ValidateNested()
     @Type(() => InquiryWizardSubmissionContactDto)

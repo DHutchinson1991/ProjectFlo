@@ -68,11 +68,24 @@ export class ProjectSnapshotScheduleService {
         return this.prisma.projectFilm.findMany({
             where: this.ownerWhere(filter),
             include: {
-                film: { include: { scenes: { orderBy: { order_index: 'asc' }, include: { moments: { orderBy: { order_index: 'asc' } }, beats: { orderBy: { order_index: 'asc' } } } } } },
+                film: { include: { scenes: { orderBy: { order_index: 'asc' }, include: {
+                    source_activity: { select: { id: true, name: true } },
+                    scene_music: { select: { music_name: true, artist: true } },
+                    moments: { orderBy: { order_index: 'asc' }, include: { moment_music: { select: { music_name: true, artist: true } }, source_moment: { select: { id: true, name: true } } } },
+                    beats: { orderBy: { order_index: 'asc' } },
+                } } } },
                 package_film: { select: { id: true, package_id: true } },
                 scene_schedules: {
                     include: { project_event_day: { select: { id: true, name: true } }, project_activity: { select: { id: true, name: true } }, scene: true },
                     orderBy: { order_index: 'asc' },
+                },
+                instance_scenes: {
+                    orderBy: { order_index: 'asc' },
+                    include: {
+                        scene_music: { select: { music_name: true, artist: true } },
+                        moments: { orderBy: { order_index: 'asc' }, include: { moment_music: { select: { music_name: true, artist: true } }, project_activity_moment: { select: { id: true, name: true } } } },
+                        beats: { orderBy: { order_index: 'asc' } },
+                    },
                 },
             },
             orderBy: { order_index: 'asc' },

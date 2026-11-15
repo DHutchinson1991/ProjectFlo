@@ -2,15 +2,19 @@
 
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Box, Typography, CircularProgress } from "@mui/material";
+import { Box, Typography, CircularProgress, Button } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { CheckCircle as CheckCircleIcon } from "@mui/icons-material";
 import { useBrand } from "@/features/platform/brand";
-import { DEFAULT_CURRENCY } from '@projectflo/shared';
+import { DEFAULT_CURRENCY, formatCurrency } from '@projectflo/shared';
+import { applyWizardAnswer, buildPackageSubmission, offerPrice } from '../selectors/package-offer';
+import { contactPhone, contactReady } from '../selectors/contact-answers';
 import { C, REQUIRED } from '../constants/wizard-config';
-import { discoveryCallSelectionReady, submitFailureMessage } from '../selectors/discovery-call-selection';
+import { discoveryCallSelectionReady, submitFailureMessage, type AccountChoiceOption } from '../selectors/discovery-call-selection';
 import { shimmer, scaleIn, subtleFloat } from '../constants/animations';
 import { computeScreens } from '../selectors/wizard-navigation';
+import { inquiryGuestCount } from '../selectors/guest-answers';
+import { locationStepReady } from '../selectors/location-answers';
 import type { AnyRecord, ScreenId, Direction } from '../types';
 import type { InquiryWizardSubmissionPayload } from "../types";
 import { inquiryWizardSubmissionsApi } from "../api";
@@ -22,8 +26,8 @@ import {
     WizardLayout, WelcomeScreen, EventTypeScreen, DateScreen, GuestsScreen,
     YourNameScreen, YourRoleScreen, PartnerRoleScreen,
     PartnerScreen, BrideGroomNamesScreen, BirthdayContactScreen,
-    VenueScreen, ForkScreen, BudgetScreen,
-    PackagesScreen, BuilderScreen, PaymentTermsScreen, SpecialScreen, SourceScreen,
+    VenueScreen, ReceptionPlaceScreen, ForkScreen, BudgetScreen,
+    PackagesScreen, BespokeBriefScreen, BuilderScreen, PaymentTermsScreen, SpecialScreen, SourceScreen,
     CallOfferScreen, CallDetailsScreen, ContactScreen, SummaryScreen,
 } from "../components";
 
@@ -43,6 +47,8 @@ export default function InquiryWizardStudioScreen() {
     const [callSlots, setCallSlots] = useState<{ time: string; available: boolean }[]>([]);
     const [callSlotsLoading, setCallSlotsLoading] = useState(false);
     const [callSlotsDuration, setCallSlotsDuration] = useState(20);
+    const [accountChoices, setAccountChoices] = useState<AccountChoiceOption[]>([]);
+    const [chosenAccountId, setChosenAccountId] = useState<number | null>(null);
     const screensRef = useRef<ScreenId[]>([]);
     const currentRef = useRef<ScreenId>("welcome");
 
@@ -54,7 +60,7 @@ export default function InquiryWizardStudioScreen() {
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
 
     const { eventType, eventConfig, selectedEventTypeId, eventTypeOptions, filteredPackages, slotLabels, budgetLabels, budgetMax } =
-        useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, setResponses });
+        useWizardComputed({ responses, packageSets, allPackages, eventTypes, currency, brandId: currentBrand?.id ?? null, setResponses });
 
     const screens = useMemo(() => computeScreens(responses, eventConfig), [responses, eventConfig]);
     const screenIdx = screens.indexOf(currentScreenId);
@@ -62,7 +68,7 @@ export default function InquiryWizardStudioScreen() {
     screensRef.current = screens;
     currentRef.current = currentScreenId;
 
-    const handleChange = useCallback((key: string, value: unknown) => setResponses((p) => ({ ...p, [key]: value })), []);
+    const handleChange = useCallback((key: string, value: unknown) => setResponses((p) => applyWizardAnswer(p, key, value)), []);
     const goNext = useCallback(() => {
         const s = screensRef.current; const idx = s.indexOf(currentRef.current);
         if (idx >= 0 && idx < s.length - 1) { setDirection("forward"); setCurrentScreenId(s[idx + 1]); }
@@ -73,7 +79,7 @@ export default function InquiryWizardStudioScreen() {
     }, []);
     const goTo = useCallback((id: ScreenId) => { setDirection("back"); setCurrentScreenId(id); }, []);
     const autoAdvance = useCallback(() => { setTimeout(goNext, 900); }, [goNext]);
-    const singleSelect = useCallback((key: string, value: string) => setResponses((p) => ({ ...p, [key]: value })), []);
+    const singleSelect = useCallback((key: string, value: string) => setResponses((p) => applyWizardAnswer(p, key, value)), []);
     const multiToggle = useCallback((key: string, value: string) => setResponses((p) => {
         const cur: string[] = Array.isArray(p[key]) ? p[key] : [];
         return { ...p, [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] };
@@ -94,11 +100,21 @@ export default function InquiryWizardStudioScreen() {
         if (REQUIRED.has(currentScreenId)) {
             let valid = true;
             if (currentScreenId === "event_type" && !responses.event_type) valid = false;
-            if (currentScreenId === "date" && !responses.wedding_date) valid = false;
+            if (currentScreenId === "date" && responses.date_state !== "unknown" && responses.date_state !== "approximate" && !responses.wedding_date) valid = false;
+            if (currentScreenId === "date" && responses.date_state === "approximate" && !responses.wedding_date_approx) valid = false;
             if (currentScreenId === "fork" && !responses.package_path) valid = false;
-            if (currentScreenId === "contact" && (!responses.contact_first_name || !responses.contact_email || !responses.contact_phone)) valid = false;
+            if (currentScreenId === "contact" && !contactReady(responses)) valid = false;
             if (currentScreenId === "your_name" && !responses.contact_first_name) valid = false;
+            if (currentScreenId === "venue" && !locationStepReady("ceremony", responses)) valid = false;
+            if (currentScreenId === "reception_place" && !["yes", "no", "unsure"].includes(String(responses.reception_same_place || ""))) valid = false;
+            if (currentScreenId === "reception_venue" && !locationStepReady("reception", responses)) valid = false;
+            if (currentScreenId === "bespoke_brief" && !String(responses.bespoke_brief || "").trim()) valid = false;
             if (!valid) { setValidationShake(true); setTimeout(() => setValidationShake(false), 600); return; }
+        }
+        if (currentScreenId === "your_role" && responses.getting_married !== "yes" && responses.getting_married !== "no") {
+            setValidationShake(true);
+            setTimeout(() => setValidationShake(false), 600);
+            return;
         }
         if (currentScreenId === "call_details" && !discoveryCallSelectionReady(responses, callSlots, callSlotsLoading)) {
             setValidationShake(true);
@@ -122,19 +138,30 @@ export default function InquiryWizardStudioScreen() {
     }, [currentScreenId, responses, callSlots, callSlotsLoading, goNext, handleChange, currentBrand, builderPackageId, saveBuilderPackage]);
 
     const handleSubmit = async () => {
-        if (!template || !responses.contact_first_name || !responses.contact_email || !responses.contact_phone) { goTo("contact"); return; }
+        if (!template || !contactReady(responses)) { goTo("contact"); return; }
         try {
             setSubmitting(true); setError(null);
-            const selectedPkgId = responses.selected_package ? Number(responses.selected_package) : null;
+            const offer = buildPackageSubmission({
+                responses,
+                offered: filteredPackages.map((pkg) => ({
+                    id: pkg.id,
+                    name: pkg.name,
+                    price: offerPrice((pkg as { _totalCost?: number })._totalCost),
+                })),
+                formatPrice: (amount) => formatCurrency(amount, currency),
+            });
+            const selectedPkgId = offer.selectedPackageId;
+            const scheduleId = responses.payment_schedule_template_id ? Number(responses.payment_schedule_template_id) : undefined;
             const payload: InquiryWizardSubmissionPayload = {
                 template_id: template.id,
-                responses: { ...responses, selected_package: selectedPkgId ? String(selectedPkgId) : undefined },
+                responses: offer.responses,
                 selected_package_id: selectedPkgId,
-                contact: { first_name: responses.contact_first_name, last_name: responses.contact_last_name, email: responses.contact_email, phone_number: responses.contact_phone },
-                inquiry: { wedding_date: responses.wedding_date, guest_count: responses.guest_count, notes: responses.special_requests, lead_source: responses.lead_source, lead_source_details: responses.lead_source_details, selected_package_id: selectedPkgId, preferred_payment_schedule_template_id: responses.payment_schedule_template_id ? Number(responses.payment_schedule_template_id) : undefined, event_type_id: selectedEventTypeId ?? undefined },
-                preferred_payment_schedule_template_id: responses.payment_schedule_template_id ? Number(responses.payment_schedule_template_id) : undefined,
+                contact: { first_name: String(responses.contact_first_name).trim(), last_name: String(responses.contact_last_name || "").trim() || undefined, email: String(responses.contact_email).trim(), phone_number: contactPhone(responses.contact_phone) },
+                inquiry: { wedding_date: responses.date_state === "approximate" || responses.date_state === "unknown" ? undefined : responses.wedding_date, guest_count: inquiryGuestCount(responses), notes: offer.notes, lead_source: responses.lead_source, lead_source_details: responses.lead_source_details, selected_package_id: selectedPkgId, preferred_payment_schedule_template_id: scheduleId, event_type_id: selectedEventTypeId ?? undefined },
+                preferred_payment_schedule_template_id: scheduleId,
             };
             if (linkedInquiryId) payload.inquiry_id = linkedInquiryId; else payload.create_inquiry = createInquiry;
+            if (chosenAccountId) payload.client_id = chosenAccountId;
             if (responses.package_path === "build" && currentBrand?.id) {
                 const pkgId = await resolveBuilderPackageId(responses);
                 if (pkgId) { payload.selected_package_id = pkgId; if (payload.inquiry) payload.inquiry.selected_package_id = pkgId; payload.responses.selected_package = String(pkgId); }
@@ -145,6 +172,7 @@ export default function InquiryWizardStudioScreen() {
         } catch (error) {
             const failure = submitFailureMessage(error);
             setError(failure.message);
+            setAccountChoices(failure.accounts);
             if (failure.slotTaken) goTo("call_details");
         } finally { setSubmitting(false); }
     };
@@ -153,8 +181,9 @@ export default function InquiryWizardStudioScreen() {
         responses, handleChange, singleSelect, multiToggle, autoAdvance, handleContinue, goNext, goTo,
         eventType, eventConfig, eventTypeOptions, filteredPackages, slotLabels, budgetLabels, budgetMax,
         currency, currentBrand, brandName, brandInitial, linkedInquiryId, template,
-        createInquiry, setCreateInquiry, eventTypes, maxVideographers, maxCamerasPerOp,
+        createInquiry, setCreateInquiry, showCreateInquiryToggle: true, eventTypes, maxVideographers, maxCamerasPerOp,
         priceEstimate, priceLoading, welcomeSettings, callSlots, callSlotsLoading, callSlotsDuration, fetchCallSlots,
+        allowPastDates: true,
     };
 
     const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== "welcome" && currentScreenId !== "summary" && currentScreenId !== "call_details";
@@ -172,9 +201,12 @@ export default function InquiryWizardStudioScreen() {
             case "bride_groom_names": return <BrideGroomNamesScreen ctx={ctx} />;
             case "birthday_contact": return <BirthdayContactScreen ctx={ctx} />;
             case "venue": return <VenueScreen ctx={ctx} />;
+            case "reception_place": return <ReceptionPlaceScreen ctx={ctx} />;
+            case "reception_venue": return <VenueScreen ctx={ctx} place="reception" />;
             case "fork": return <ForkScreen ctx={ctx} />;
             case "budget": return <BudgetScreen ctx={ctx} />;
             case "packages": return <PackagesScreen ctx={ctx} />;
+            case "bespoke_brief": return <BespokeBriefScreen ctx={ctx} />;
             case "builder": return <BuilderScreen ctx={ctx} />;
             case "payment_terms": return <PaymentTermsScreen ctx={ctx} />;
             case "special": return <SpecialScreen ctx={ctx} />;
@@ -234,6 +266,23 @@ export default function InquiryWizardStudioScreen() {
             goNext={goNext} responses={responses} handleChange={handleChange} isOptional={isOptional}
             currentBrand={currentBrand} brandName={brandName} brandInitial={brandInitial}
             renderScreen={renderScreen}
+            belowError={accountChoices.length > 0 ? (
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 2 }}>
+                    {accountChoices.map((account) => (
+                        <Button
+                            key={account.id}
+                            onClick={() => { setChosenAccountId(account.id); setError(null); }}
+                            sx={{
+                                justifyContent: "flex-start", textTransform: "none", borderRadius: 2,
+                                color: chosenAccountId === account.id ? C.text : C.muted,
+                                border: `1px solid ${chosenAccountId === account.id ? C.accent : alpha(C.border, 0.8)}`,
+                            }}
+                        >
+                            {account.displayName || `Account ${account.id}`}
+                        </Button>
+                    ))}
+                </Box>
+            ) : null}
         />
     );
 }

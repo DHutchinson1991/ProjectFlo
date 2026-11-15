@@ -1,6 +1,7 @@
 ﻿import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../platform/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { projectMomentMusicData, projectSceneMusicData } from '../../content/music/project-music-copy';
 
 /**
  * Owner target for film cloning — exactly one of projectId or inquiryId must be set.
@@ -61,6 +62,19 @@ export class ProjectFilmCloneService {
     return this._cloneFilmContent(prisma, target, filmId);
   }
 
+  private async copyBookedMusic(write: () => Promise<unknown>) {
+    try {
+      await write();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/projectSceneMusic|projectMomentMusic|project_scene_music|project_moment_music|reading 'create'|does not exist/i.test(message)) {
+        this.logger.warn('Booked music was not copied because that table is not available yet.');
+        return;
+      }
+      throw error;
+    }
+  }
+
   private _ownerFields(target: FilmCloneTarget) {
     return target.projectId
       ? { project_id: target.projectId }
@@ -79,6 +93,34 @@ export class ProjectFilmCloneService {
     const projectFilmId = target.projectFilmId;
 
     this.logger.log(`Cloning film ${filmId} content → ${ownerLabel} (ProjectFilm ${projectFilmId})`);
+
+    // Idempotent: conversion retries / re-open must not duplicate instance scenes.
+    const existingSceneCount = await prisma.projectFilmScene.count({
+      where: { project_film_id: projectFilmId },
+    });
+    if (existingSceneCount > 0) {
+      this.logger.debug(
+        `  Skipping deep clone for ProjectFilm ${projectFilmId}: ${existingSceneCount} instance scene(s) already exist`,
+      );
+      return {
+        summary: {
+          owner_id: target.projectId ?? target.inquiryId,
+          owner_type: target.projectId ? 'project' : 'inquiry',
+          source_film_id: filmId,
+          project_film_id: projectFilmId,
+          tracks_created: 0,
+          subjects_created: 0,
+          locations_created: 0,
+          equipment_created: 0,
+          scenes_created: existingSceneCount,
+          skipped: true,
+        },
+        trackMap: new Map<number, number>(),
+        subjectMap: new Map<number, number>(),
+        locationMap: new Map<number, number>(),
+        sceneMap: new Map<number, number>(),
+      };
+    }
 
     // ── 1. Clone FilmTimelineTrack → ProjectFilmTimelineTrack ──────
     const tracks = await prisma.filmTimelineTrack.findMany({
@@ -194,8 +236,10 @@ export class ProjectFilmCloneService {
               include: { camera_assignments: true },
             },
             subjects: true,
+            moment_music: true,
           },
         },
+        scene_music: true,
         beats: {
           orderBy: { order_index: 'asc' },
           include: {
@@ -226,6 +270,8 @@ export class ProjectFilmCloneService {
         },
       });
       sceneMap.set(scene.id, instanceScene.id);
+      const sceneMusic = projectSceneMusicData(instanceScene.id, scene.scene_music);
+      if (sceneMusic) await this.copyBookedMusic(() => prisma.projectSceneMusic.create({ data: sceneMusic }));
 
       // ── 6. Clone SceneMoment → ProjectFilmSceneMoment ───────────
       const momentMap = new Map<number, number>();
@@ -242,6 +288,8 @@ export class ProjectFilmCloneService {
           },
         });
         momentMap.set(moment.id, instanceMoment.id);
+        const momentMusic = projectMomentMusicData(instanceMoment.id, moment.moment_music);
+        if (momentMusic) await this.copyBookedMusic(() => prisma.projectMomentMusic.create({ data: momentMusic }));
 
         // Clone moment subjects
         for (const ms of moment.subjects) {
@@ -267,6 +315,7 @@ export class ProjectFilmCloneService {
               audio_track_ids: mrs.audio_track_ids.map(id => trackMap.get(id) ?? id),
               graphics_enabled: mrs.graphics_enabled,
               graphics_title: mrs.graphics_title,
+              coverage_origin: mrs.coverage_origin,
             },
           });
 
@@ -297,6 +346,7 @@ export class ProjectFilmCloneService {
             order_index: beat.order_index,
             shot_count: beat.shot_count,
             duration_seconds: beat.duration_seconds,
+            ...(beat.notes ? { notes: beat.notes } : {}),
           },
         });
 

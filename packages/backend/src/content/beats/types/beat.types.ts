@@ -8,6 +8,7 @@ export interface BeatResponseDto {
     source_activity_id?: number | null;
     source_moment_id?: number | null;
     source_scene_id?: number | null;
+    notes?: string | null;
     created_at: Date;
     updated_at: Date;
     recording_setup?: BeatRecordingSetupDto | null;

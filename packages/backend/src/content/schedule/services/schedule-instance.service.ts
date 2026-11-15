@@ -12,6 +12,10 @@ import {
   UpdateProjectEventDayDto,
 } from '../dto';
 import { resolveReadableScheduleOwner } from '../resolve-schedule-owner';
+import { assertProjectSectionOnDay } from './schedule-section.service';
+import { coverageKeysFromCategories, dayEquipmentKeys, defaultCoverageSlots, safeCrewAssignments, timesOverlap } from '../coverage-defaults';
+import { suggestMissingMoments } from '../moment-suggestions';
+import { momentTemplatesForPackage } from '../moment-template-source';
 
 @Injectable()
 export class ScheduleInstanceService {
@@ -132,6 +136,7 @@ export class ScheduleInstanceService {
 
   private readonly instanceActivityInclude = {
     package_activity: true,
+    section: { select: { id: true, name: true, order_index: true, color: true } },
     moments: { orderBy: { order_index: 'asc' as const } },
     crew_slot_assignments: true,
     subject_assignments: true,
@@ -158,14 +163,20 @@ export class ScheduleInstanceService {
   }
 
   async createInstanceActivity(owner: InstanceOwner, dto: CreateProjectActivityDto) {
-    return this.prisma.projectActivity.create({
+    await assertProjectSectionOnDay(this.prisma, dto.project_event_day_id, dto.section_id);
+    const created = await this.prisma.projectActivity.create({
       data: {
         ...owner, project_event_day_id: dto.project_event_day_id,
         package_activity_id: dto.package_activity_id, name: dto.name,
         description: dto.description, color: dto.color, icon: dto.icon,
         start_time: dto.start_time, end_time: dto.end_time,
         duration_minutes: dto.duration_minutes, order_index: dto.order_index ?? 0, notes: dto.notes,
+        section_id: dto.section_id ?? undefined,
       },
+    });
+    await this._seedNewActivity(owner, created.id, dto.name, dto.start_time, dto.duration_minutes);
+    return this.prisma.projectActivity.findUnique({
+      where: { id: created.id },
       include: this.instanceActivityInclude,
     });
   }
@@ -173,6 +184,7 @@ export class ScheduleInstanceService {
   async updateProjectActivity(activityId: number, dto: UpdateProjectActivityDto) {
     const existing = await this.prisma.projectActivity.findUnique({ where: { id: activityId } });
     if (!existing) throw new NotFoundException('Project activity not found');
+    await assertProjectSectionOnDay(this.prisma, existing.project_event_day_id, dto.section_id);
     return this.prisma.projectActivity.update({
       where: { id: activityId }, data: dto, include: { package_activity: true },
     });
@@ -223,9 +235,8 @@ export class ScheduleInstanceService {
   }
 
   async deleteInstanceActivityMoment(momentId: number) {
-    const record = await this.prisma.projectActivityMoment.findUnique({ where: { id: momentId } });
-    if (!record) throw new NotFoundException('Activity moment not found');
-    return this.prisma.projectActivityMoment.delete({ where: { id: momentId } });
+    const { removeProjectMoment } = await import('../../coverage/moment-lifecycle.service');
+    return removeProjectMoment(this.prisma, momentId);
   }
 
   async reorderInstanceActivityMoments(activityId: number, momentIds: number[]) {
@@ -234,6 +245,187 @@ export class ScheduleInstanceService {
     );
     await this.prisma.$transaction(updates);
     return this.getInstanceActivityMoments(activityId);
+  }
+
+  async previewMissingMoments(owner: InstanceOwner) {
+    const packageId = await this.packageIdFor(owner);
+    const templateSet = packageId
+      ? await momentTemplatesForPackage(this.prisma, packageId)
+      : { source: { versionId: null, status: 'NONE' as const, name: null, eventCategory: null }, activityNames: [], templates: [] };
+    const activities = await this.prisma.projectActivity.findMany({
+      where: owner,
+      select: { id: true, name: true, moments: { select: { name: true, removed_at: true } } },
+      orderBy: { order_index: 'asc' },
+    });
+    return {
+      source: templateSet.source,
+      activities: suggestMissingMoments(
+        activities.map((activity) => ({
+          id: activity.id,
+          name: activity.name,
+          moments: activity.moments.map((moment) => ({ name: moment.name, removed: Boolean(moment.removed_at) })),
+        })),
+        templateSet.templates,
+        templateSet.activityNames,
+      ).map((row) => ({
+        ...row,
+        unchangedMoments: row.unchanged,
+        willAdd: row.add.map((moment) => moment.name),
+        stays: row.existing,
+      })),
+    };
+  }
+
+  async applyMissingMoments(owner: InstanceOwner) {
+    const preview = await this.previewMissingMoments(owner);
+    let created = 0;
+    for (const activity of preview.activities) {
+      if (activity.add.length === 0) continue;
+      const last = await this.prisma.projectActivityMoment.findFirst({
+        where: { project_activity_id: activity.activityId },
+        orderBy: { order_index: 'desc' },
+        select: { order_index: true },
+      });
+      let order = last ? last.order_index + 1 : 0;
+      for (const moment of activity.add) {
+        await this.prisma.projectActivityMoment.create({
+          data: {
+            ...owner,
+            project_activity_id: activity.activityId,
+            name: moment.name,
+            description: moment.description,
+            duration_seconds: moment.durationSeconds,
+            order_index: order,
+          },
+        });
+        order += 1;
+        created += 1;
+      }
+    }
+    return { created };
+  }
+
+  private async packageIdFor(owner: InstanceOwner): Promise<number | null> {
+    if (owner.inquiry_id) {
+      const row = await this.prisma.inquiries.findUnique({
+        where: { id: owner.inquiry_id },
+        select: { source_package_id: true, selected_package_id: true },
+      });
+      return row?.source_package_id ?? row?.selected_package_id ?? null;
+    }
+    const row = await this.prisma.projects.findUnique({
+      where: { id: owner.project_id },
+      select: { source_package_id: true },
+    });
+    return row?.source_package_id ?? null;
+  }
+
+  private async _seedNewActivity(
+    owner: InstanceOwner,
+    activityId: number,
+    name: string,
+    startTime?: string | null,
+    durationMinutes?: number | null,
+  ) {
+    const packageId = await this.packageIdFor(owner);
+    const templateSet = packageId
+      ? await momentTemplatesForPackage(this.prisma, packageId)
+      : { source: { versionId: null, status: 'NONE' as const, name: null, eventCategory: null }, activityNames: [] as string[], templates: [] };
+    const filmed = templateSet.templates.some((template) => template.activityName.trim().toLowerCase() === name.trim().toLowerCase());
+    const [suggestion] = suggestMissingMoments([{ id: activityId, name, moments: [] }], templateSet.templates, templateSet.activityNames);
+    if (suggestion && suggestion.add.length > 0) {
+      await this.prisma.projectActivityMoment.createMany({
+        data: suggestion.add.map((moment, index) => ({
+          ...owner,
+          project_activity_id: activityId,
+          name: moment.name,
+          description: moment.description,
+          duration_seconds: moment.durationSeconds,
+          order_index: index,
+        })),
+      });
+    }
+    const activity = await this.prisma.projectActivity.findUnique({
+      where: { id: activityId },
+      select: { project_event_day_id: true },
+    });
+    if (!activity) return;
+    const [crewKit, others, daySlots, contents] = await Promise.all([
+      this.prisma.projectCrewSlotEquipment.findMany({
+        where: { project_crew_slot: { project_event_day_id: activity.project_event_day_id } },
+        select: { equipment: { select: { category: true } } },
+      }),
+      this.prisma.projectActivity.findMany({
+        where: { project_event_day_id: activity.project_event_day_id, id: { not: activityId } },
+        select: {
+          start_time: true,
+          duration_minutes: true,
+          coverage_slots: true,
+          crew_slot_assignments: { select: { project_crew_slot_id: true } },
+        },
+      }),
+      this.prisma.projectCrewSlot.findMany({
+        where: { project_event_day_id: activity.project_event_day_id, job_role: { on_site: true } },
+        select: { id: true, job_role: { select: { name: true } } },
+      }),
+      this.contentsFor(owner),
+    ]);
+    const fromCrew = coverageKeysFromCategories(crewKit.map((row) => row.equipment.category));
+    const fromDay = dayEquipmentKeys(contents, activity.project_event_day_id);
+    const cameras = fromDay.cameras.length ? fromDay.cameras : fromCrew.cameras;
+    const microphones = fromDay.microphones.length ? fromDay.microphones : fromCrew.microphones;
+    const overlapping = others.filter((other) => timesOverlap(startTime, durationMinutes, other.start_time, other.duration_minutes));
+    const slots = defaultCoverageSlots({
+      filmed,
+      cameras,
+      microphones,
+      timed: Boolean(startTime && durationMinutes && durationMinutes > 0),
+      usedCameras: overlapping.flatMap((other) => other.coverage_slots.filter((slot) => /^camera-\d+$/i.test(slot))),
+      usedMicrophones: overlapping.flatMap((other) => other.coverage_slots.filter((slot) => /^audio-\d+$/i.test(slot))),
+    });
+    if (slots.length > 0) {
+      await this.prisma.projectActivity.update({ where: { id: activityId }, data: { coverage_slots: slots } });
+    }
+    const timed = Boolean(startTime && durationMinutes && durationMinutes > 0);
+    const crewIds = safeCrewAssignments({
+      filmed,
+      timed,
+      slots: daySlots.map((slot) => ({ id: slot.id, role: slot.job_role.name })),
+      usedSlotIds: overlapping.flatMap((other) => other.crew_slot_assignments.map((link) => link.project_crew_slot_id)),
+    });
+    if (crewIds.length > 0) {
+      await this.prisma.projectCrewSlotActivity.createMany({
+        data: crewIds.map((slotId) => ({ project_crew_slot_id: slotId, project_activity_id: activityId })),
+        skipDuplicates: true,
+      });
+    }
+  }
+
+  private async contentsFor(owner: InstanceOwner): Promise<unknown> {
+    if (owner.inquiry_id) {
+      const row = await this.prisma.inquiries.findUnique({
+        where: { id: owner.inquiry_id },
+        select: { package_contents_snapshot: true, source_package_id: true, selected_package_id: true },
+      });
+      const nested = this.contentsOf(row?.package_contents_snapshot);
+      if (nested) return nested;
+      const packageId = row?.source_package_id ?? row?.selected_package_id;
+      if (!packageId) return null;
+      const pkg = await this.prisma.service_packages.findUnique({ where: { id: packageId }, select: { contents: true } });
+      return pkg?.contents ?? null;
+    }
+    const row = await this.prisma.projects.findUnique({
+      where: { id: owner.project_id },
+      select: { package_contents_snapshot: true },
+    });
+    return this.contentsOf(row?.package_contents_snapshot);
+  }
+
+  private contentsOf(snapshot: unknown): unknown {
+    if (!snapshot || typeof snapshot !== 'object') return null;
+    if ('day_equipment' in snapshot) return snapshot;
+    if ('contents' in snapshot) return (snapshot as { contents: unknown }).contents;
+    return null;
   }
 
 }

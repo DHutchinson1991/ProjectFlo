@@ -39,15 +39,15 @@ export function computeScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
     list.push("date");
     if (cfg.showPartner) {
         list.push("your_name", "your_role");
-        const role = ((r.contact_role as string) || "").toLowerCase();
-        if (role === "bride" || role === "groom") {
-            list.push("partner_role", "partner");
-        } else if (role === "other") {
-            list.push("bride_groom_names");
-        }
+        if (r.getting_married === "yes") list.push("partner");
+        else if (r.getting_married === "no") list.push("bride_groom_names");
     }
     if (et === "birthday") list.push("birthday_contact");
     list.push("venue");
+    if (et === "wedding") {
+        list.push("reception_place");
+        if (r.reception_same_place === "no") list.push("reception_venue");
+    }
     if (cfg.showGuests) list.push("guests");
     list.push("fork");
 
@@ -55,6 +55,8 @@ export function computeScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
         list.push("budget", "packages");
     } else if (r.package_path === "build") {
         list.push("builder");
+    } else if (r.package_path === "assist") {
+        list.push("bespoke_brief");
     }
 
     if (!r.package_path) return list;
@@ -67,9 +69,7 @@ export function computeScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
 
 /**
  * Public-facing variant of computeScreens.
- * Differences from studio:
- * - No "welcome" screen
- * - "contact" moved earlier (after venue/guests, before fork) so leads are captured before package selection
+ * Contact comes after the package choice, so a visitor can browse without an email.
  */
 export function computePublicScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
     const list: ScreenId[] = ["event_type"];
@@ -79,29 +79,29 @@ export function computePublicScreens(r: AnyRecord, cfg: EventTypeConfig): Screen
     list.push("date");
     if (cfg.showPartner) {
         list.push("your_name", "your_role");
-        const role = ((r.contact_role as string) || "").toLowerCase();
-        if (role === "bride" || role === "groom") {
-            list.push("partner_role", "partner");
-        } else if (role === "other") {
-            list.push("bride_groom_names");
-        }
+        if (r.getting_married === "yes") list.push("partner");
+        else if (r.getting_married === "no") list.push("bride_groom_names");
     }
     if (et === "birthday") list.push("birthday_contact");
     list.push("venue");
+    if (et === "wedding") {
+        list.push("reception_place");
+        if (r.reception_same_place === "no") list.push("reception_venue");
+    }
     if (cfg.showGuests) list.push("guests");
-
-    // Contact captured here — before package selection
-    list.push("contact");
     list.push("fork");
 
     if (r.package_path === "pick") {
         list.push("budget", "packages");
     } else if (r.package_path === "build") {
         list.push("builder");
+    } else if (r.package_path === "assist") {
+        list.push("bespoke_brief");
     }
 
     if (!r.package_path) return list;
 
+    list.push("contact");
     list.push("payment_terms", "special", "source", "call_offer");
     if (r.discovery_call_interest === "yes") list.push("call_details");
     list.push("summary");

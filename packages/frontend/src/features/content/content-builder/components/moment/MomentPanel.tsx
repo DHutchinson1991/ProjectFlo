@@ -22,6 +22,8 @@ import { useContentBuilder } from '../../context/ContentBuilderContext';
 import { useFilmSchedule } from '../../hooks/data';
 import { useBrand } from '@/features/platform/brand';
 import { scenesApi } from '@/features/content/scenes/api';
+import { beatsApi } from '@/features/content/beats/api';
+import { useOptionalFilmApi } from '@/features/content/films/components/FilmApiContext';
 import { subjectsApi } from '@/features/content/subjects/api/subjects.api';
 import { useSpaceSlotsByActivity, spaceSlotKeys } from '@/features/workflow/locations/hooks/useSpaceSlotSpatial';
 import { useGenerateBlocking } from '@/features/ai/blocking/hooks/useGenerateBlocking';
@@ -54,8 +56,16 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
     instanceOwnerType, instanceOwnerId, readOnly,
     setAiBlockingPending,
   } = useContentBuilder();
-
+  const filmApi = useOptionalFilmApi();
   const moment = currentMoment;
+  const isBeatRow = React.useMemo(() => {
+    if (!moment?.id || !currentScene) return false;
+    const scene = (currentScene as any).original_scene || currentScene;
+    const rows = scene.moments || [];
+    const beats = scene.beats || [];
+    return beats.some((beat: { id?: number }) => beat.id === moment.id)
+      && !rows.some((row: { id?: number }) => row.id === moment.id);
+  }, [currentScene, moment]);
   const recordingSetup = moment?.recording_setup || (currentScene as any)?.recording_setup || null;
 
   // Look up the activity linked to the current scene via film schedule
@@ -152,7 +162,11 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
     const trimmed = nameValue.trim();
     if (trimmed && trimmed !== moment.name) {
       try {
-        await scenesApi.moments.update(moment.id, { name: trimmed });
+        if (filmApi) {
+          await filmApi.moments.update(moment.id, { name: trimmed });
+        } else {
+          await scenesApi.moments.update(moment.id, { name: trimmed });
+        }
         // Update local state
         setScenes((prev: any[]) => prev.map((scene: any) => {
           const originalScene = scene.original_scene || scene;
@@ -187,9 +201,31 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
     const trimmed = descriptionValue.trim();
     if (trimmed !== (moment.description || '')) {
       try {
-        await scenesApi.moments.update(moment.id, { description: trimmed || undefined });
+        if (isBeatRow) {
+          const notes = trimmed || null;
+          if (filmApi) {
+            await filmApi.beats.update(moment.id, { notes });
+          } else {
+            await beatsApi.update(moment.id, { notes });
+          }
+        } else if (filmApi) {
+          await filmApi.moments.update(moment.id, { description: trimmed || undefined });
+        } else {
+          await scenesApi.moments.update(moment.id, { description: trimmed || undefined });
+        }
         setScenes((prev: any[]) => prev.map((scene: any) => {
           const originalScene = scene.original_scene || scene;
+          if (isBeatRow) {
+            const beats = originalScene.beats || [];
+            const beatIdx = beats.findIndex((beat: any) => beat.id === moment.id);
+            if (beatIdx === -1) return scene;
+            const updatedBeats = [...beats];
+            updatedBeats[beatIdx] = { ...updatedBeats[beatIdx], notes: trimmed || null, description: trimmed || null };
+            if (scene.original_scene) {
+              return { ...scene, original_scene: { ...originalScene, beats: updatedBeats }, beats: updatedBeats };
+            }
+            return { ...scene, beats: updatedBeats };
+          }
           const moments = originalScene.moments || [];
           const momentIdx = moments.findIndex((m: any) => m.id === moment.id);
           if (momentIdx === -1) return scene;
@@ -491,7 +527,11 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
     }
   ) => {
     try {
-      await scenesApi.moments.upsertRecordingSetup(momentId, data);
+      if (filmApi) {
+        await filmApi.moments.upsertRecordingSetup(momentId, data);
+      } else {
+        await scenesApi.moments.upsertRecordingSetup(momentId, data);
+      }
       if (primarySpaceSlotId && currentBrand?.id) {
         const brandId = String(currentBrand.id);
         queryClient.invalidateQueries({
@@ -504,7 +544,7 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
     } catch (err) {
       console.error('[MomentPanel] Failed to save recording setup', err);
     }
-  }, [currentBrand?.id, primarySpaceSlotId, queryClient]);
+  }, [currentBrand?.id, filmApi, primarySpaceSlotId, queryClient]);
 
   // Update local state immediately, debounce the API call
   const debouncedSave = React.useCallback((
@@ -758,7 +798,7 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
                       maxRows={5}
                       size="small"
                       variant="standard"
-                      placeholder="Add a description…"
+                      placeholder={isBeatRow ? 'Editing notes for this film…' : 'Add a description…'}
                       sx={{
                         width: '100%',
                         '& .MuiInput-input': {
@@ -787,7 +827,7 @@ export const MomentPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false
                       borderRadius: 0,
                     }}
                   >
-                    {moment.description || (readOnly ? '' : 'Add a description…')}
+                    {moment.description || (readOnly ? '' : (isBeatRow ? 'Editing notes for this film…' : 'Add a description…'))}
                   </Typography>
                   </Tooltip>
                 )}

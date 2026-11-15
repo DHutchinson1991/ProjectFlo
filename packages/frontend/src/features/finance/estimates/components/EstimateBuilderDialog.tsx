@@ -39,7 +39,7 @@ const EstimateBuilderDialog: React.FC<EstimateBuilderDialogProps> = ({
     open, onClose, inquiry, estimate, createPayload, onSaved, onDelete, onRefresh,
 }) => {
     const { currentBrand } = useBrand();
-    const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
+    const currency = estimate?.currency || currentBrand?.currency || DEFAULT_CURRENCY;
 
     const createMutation = useCreateEstimate(inquiry?.id);
     const updateMutation = useUpdateEstimate(inquiry?.id);

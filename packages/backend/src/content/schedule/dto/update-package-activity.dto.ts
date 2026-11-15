@@ -36,4 +36,8 @@ export class UpdatePackageActivityDto {
   @IsOptional()
   @IsInt()
   order_index?: number;
+
+  @IsOptional()
+  @IsInt()
+  section_id?: number | null;
 }

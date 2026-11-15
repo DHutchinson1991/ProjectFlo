@@ -91,9 +91,9 @@ export class QuotesService {
                 where: { id: primaryEstimate.schedule_template_id },
                 include: { rules: { orderBy: { order_index: 'asc' } } },
             });
-            if (template && inquiry) {
+            if (template && inquiry && (inquiry.wedding_date || !template.rules.some((rule) => rule.trigger_type === 'BEFORE_EVENT' || rule.trigger_type === 'AFTER_EVENT'))) {
                 const bookingDate = inquiry.created_at;
-                const eventDate = inquiry.wedding_date ?? new Date(bookingDate.getTime() + 180 * 24 * 60 * 60 * 1000);
+                const eventDate = inquiry.wedding_date ?? bookingDate;
                 const total = Number(primaryEstimate.total_amount);
 
                 const resolved = template.rules.map((rule, i) => {
@@ -167,8 +167,9 @@ export class QuotesService {
             });
             const currency = inquiry?.contact?.brand?.currency ?? DEFAULT_CURRENCY;
 
-            // Handle Primary Exclusivity
-            if (createQuoteDto.is_primary) {
+            const siblingCount = await tx.quotes.count({ where: { inquiry_id: inquiryId } });
+            const makePrimary = createQuoteDto.is_primary === true || siblingCount === 0;
+            if (makePrimary) {
                 await tx.quotes.updateMany({
                     where: { inquiry_id: inquiryId, is_primary: true },
                     data: { is_primary: false }
@@ -193,7 +194,7 @@ export class QuotesService {
                     terms: createQuoteDto.terms,
                     payment_method: createQuoteDto.payment_method,
                     installments: createQuoteDto.installments,
-                    is_primary: createQuoteDto.is_primary || false,
+                    is_primary: makePrimary,
                     currency,
                 },
             });

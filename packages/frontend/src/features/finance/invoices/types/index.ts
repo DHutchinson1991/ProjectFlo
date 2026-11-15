@@ -97,6 +97,8 @@ export interface Invoice {
     tax_rate?: number | null;
     amount: number;
     amount_paid?: number | null;
+    email_attempted_at?: string | null;
+    email_accepted_at?: string | null;
     currency?: string | null;
     notes?: string | null;
     terms?: string | null;

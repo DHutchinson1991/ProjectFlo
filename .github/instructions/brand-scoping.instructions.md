@@ -2,7 +2,9 @@
 description: "Use when working on brand-scoped or multi-tenant features, X-Brand-Context header, BrandProvider, or tenant data isolation."
 ---
 
-# ProjectFlo — Brand Scoping Rules
+# Project Flo — Brand Scoping Rules
+
+Cursor rules in `.cursor/rules/` win if this file disagrees.
 
 ## Transport
 
@@ -11,9 +13,9 @@ description: "Use when working on brand-scoped or multi-tenant features, X-Brand
 
 ## Frontend
 
-- `BrandProvider` (`packages/frontend/src/app/providers/BrandProvider.tsx`) sets brand context.
-- `api.ts` injects `X-Brand-Context` automatically on all requests.
-- React Query keys must include brand context so cache invalidates on brand switch.
+- `BrandProvider` lives at `packages/frontend/src/features/platform/brand/BrandProvider.tsx`.
+- `packages/frontend/src/shared/api/client/request.ts` sets `X-Brand-Context` on authenticated requests unless `skipBrandContext` is set.
+- React Query keys must include brand context so cache invalidates on brand switch. Do not use SWR for this.
 
 ## Backend
 

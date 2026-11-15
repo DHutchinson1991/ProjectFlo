@@ -367,7 +367,7 @@ export class DayBlueprintPlacementSeedService {
     return { momentsSeeded, placementsWritten, skippedNoPosition };
   }
 
-  /** Links package subjects and crew slots to blueprint-sourced activities (idempotent). */
+  /** Links package subjects to blueprint-sourced activities. Day crew is not copied onto every activity. */
   private async ensureBlueprintActivityLinks(packageId: number): Promise<void> {
     const activities = await this.prisma.packageActivity.findMany({
       where: { package_id: packageId },
@@ -380,16 +380,10 @@ export class DayBlueprintPlacementSeedService {
     ));
     if (packageEventDayIds.length === 0) return;
 
-    const [packageEventDays, crewSlots] = await Promise.all([
-      this.prisma.packageEventDay.findMany({
-        where: { id: { in: packageEventDayIds } },
-        select: { id: true, event_day_template_id: true },
-      }),
-      this.prisma.packageCrewSlot.findMany({
-        where: { package_id: packageId, package_event_day_id: { in: packageEventDayIds } },
-        select: { id: true, package_event_day_id: true },
-      }),
-    ]);
+    const packageEventDays = await this.prisma.packageEventDay.findMany({
+      where: { id: { in: packageEventDayIds } },
+      select: { id: true, event_day_template_id: true },
+    });
 
     const eventDayTemplateByJoinId = new Map(
       packageEventDays.map((day) => [day.id, day.event_day_template_id]),
@@ -410,13 +404,6 @@ export class DayBlueprintPlacementSeedService {
       list.push(subject.id);
       subjectsByTemplateId.set(subject.event_day_template_id, list);
     }
-    const crewSlotsByJoinDayId = new Map<number, number[]>();
-    for (const crewSlot of crewSlots) {
-      const list = crewSlotsByJoinDayId.get(crewSlot.package_event_day_id) ?? [];
-      list.push(crewSlot.id);
-      crewSlotsByJoinDayId.set(crewSlot.package_event_day_id, list);
-    }
-
     for (const activity of activities) {
       const joinDayId = activity.package_event_day_id;
       if (joinDayId == null) continue;
@@ -424,22 +411,10 @@ export class DayBlueprintPlacementSeedService {
       if (templateDayId == null) continue;
 
       const subjectIds = subjectsByTemplateId.get(templateDayId) ?? [];
-      const crewSlotIds = crewSlotsByJoinDayId.get(joinDayId) ?? [];
-
       if (subjectIds.length > 0) {
         await this.prisma.packageDaySubjectActivity.createMany({
           data: subjectIds.map((subjectId) => ({
             package_day_subject_id: subjectId,
-            package_activity_id: activity.id,
-          })),
-          skipDuplicates: true,
-        });
-      }
-
-      if (crewSlotIds.length > 0) {
-        await this.prisma.packageCrewSlotActivity.createMany({
-          data: crewSlotIds.map((crewSlotId) => ({
-            package_crew_slot_id: crewSlotId,
             package_activity_id: activity.id,
           })),
           skipDuplicates: true,

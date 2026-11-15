@@ -1,4 +1,5 @@
 import type { ApiClient } from '@/shared/api/client';
+import { buildAuthHeaders, getApiBaseUrl } from '@/shared/api/client/request';
 import type {
     LocationsLibrary,
     LocationSpace,
@@ -42,6 +43,17 @@ export const createLocationsApi = (client: ApiClient) => ({
 
     delete: (id: number): Promise<void> =>
         client.delete(`/api/locations/${id}`),
+
+    uploadPhoto: async (id: number, file: File, author: string): Promise<LocationsLibrary> => {
+        const body = new FormData();
+        body.set('photo', file);
+        body.set('author', author);
+        body.set('permission', 'yes');
+        const headers = buildAuthHeaders(false);
+        const response = await fetch(`${getApiBaseUrl()}/api/locations/${id}/photo`, { method: 'POST', headers, body });
+        if (!response.ok) throw new Error('The photograph was not saved.');
+        return response.json() as Promise<LocationsLibrary>;
+    },
 
     // ==================== SPACES ====================
 
