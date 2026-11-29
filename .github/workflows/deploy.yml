@@ -27,15 +27,45 @@ jobs:
       - name: Install Vercel CLI
         run: pnpm add -g vercel
 
+      # Deploy from the monorepo root to the real Vercel project `project-flo`
+      # (https://project-flo-five.vercel.app). Deploying from packages/frontend
+      # with --yes previously auto-linked a wrong project named `frontend` and
+      # then hit NEXT_NO_VERSION. The GitHub→Vercel integration for this repo
+      # uses Root Directory `packages/frontend` on project-flo.
       - name: Deploy Frontend to Vercel
-        working-directory: ./packages/frontend
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # Repo may have only PROJECT_ID set; both are required together.
+          # Fallbacks are the public IDs for dans-projects-3af68515/project-flo.
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          if [ "${{ github.event_name }}" == "push" ] && [ "${{ github.ref }}" == "refs/heads/master" ]; then
-            vercel deploy --prod --token $VERCEL_TOKEN --yes
+          set -euo pipefail
+
+          if [ -z "${VERCEL_TOKEN:-}" ]; then
+            echo "VERCEL_TOKEN secret is required" >&2
+            exit 1
+          fi
+
+          # Public IDs for project-flo (visible in Vercel dashboard / PR comments).
+          DEFAULT_ORG_ID="team_2oNUVd5sVAXW5hx8fne3MSxz"
+          DEFAULT_PROJECT_ID="prj_41eYwpK4GKPwB42B252xbUbRICh6"
+
+          ORG_ID="${VERCEL_ORG_ID:-$DEFAULT_ORG_ID}"
+          PROJECT_ID="${VERCEL_PROJECT_ID:-$DEFAULT_PROJECT_ID}"
+
+          # Vercel CLI requires both env vars together, or neither.
+          export VERCEL_ORG_ID="$ORG_ID"
+          export VERCEL_PROJECT_ID="$PROJECT_ID"
+
+          mkdir -p .vercel
+          printf '%s\n' "{\"orgId\":\"${ORG_ID}\",\"projectId\":\"${PROJECT_ID}\"}" > .vercel/project.json
+          echo "Deploying dans-projects-3af68515/project-flo (org=${ORG_ID} project=${PROJECT_ID})"
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/master" ]; then
+            vercel deploy --prod --yes --token "$VERCEL_TOKEN" --scope dans-projects-3af68515
           else
-            vercel deploy --token $VERCEL_TOKEN --yes
+            vercel deploy --yes --token "$VERCEL_TOKEN" --scope dans-projects-3af68515
           fi
 
   deploy-backend:

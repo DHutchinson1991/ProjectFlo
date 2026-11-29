@@ -22,8 +22,23 @@ description: "Use when configuring deployments, CI/CD pipelines, build scripts, 
 
 | Workflow | Trigger | Steps |
 |----------|---------|-------|
-| `.github/workflows/ci.yml` | Push to `master`/`develop`, PRs | Lint → Type-check → Test → Build |
-| `.github/workflows/deploy.yml` | Push to `master` | Deploy frontend (Vercel) → Deploy backend (Render) |
+| `.github/workflows/ci.yml` | Push to `master`/`develop`, PRs | Lint (hard) → Typecheck (soft) → Test → Build |
+| `.github/workflows/deploy.yml` | Push/PR to `master` | Deploy frontend (Vercel `project-flo`) → Deploy backend (Render) |
+
+### Frontend Vercel project
+
+Production frontend is **`project-flo`** → https://project-flo-five.vercel.app.
+
+| | |
+|--|--|
+| Team slug | `dans-projects-3af68515` |
+| Org ID | `team_2oNUVd5sVAXW5hx8fne3MSxz` |
+| Project ID | `prj_41eYwpK4GKPwB42B252xbUbRICh6` |
+| Root Directory | `packages/frontend` |
+
+`deploy.yml` deploys from the **monorepo root** with both org and project IDs set (CLI requires both together). Deploying from `packages/frontend` with bare `vercel deploy --yes` auto-links a wrong project named `frontend` and fails with `NEXT_NO_VERSION`.
+
+Secrets: `VERCEL_TOKEN` required; `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` optional overrides (workflow falls back to the IDs above).
 
 ## Build commands
 
