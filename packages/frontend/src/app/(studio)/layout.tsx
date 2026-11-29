@@ -5,6 +5,10 @@ import { Box } from "@mui/material";
 import { usePathname } from "next/navigation";
 import StudioSidebar from "@/features/platform/studio-layout/components/StudioSidebar";
 import StudioHeader from "@/features/platform/studio-layout/components/StudioHeader";
+import {
+    StudioNavProvider,
+    STUDIO_SIDEBAR_WIDTH_PX,
+} from "@/features/platform/studio-layout/StudioNavContext";
 import GlobalTaskDrawer from "@/features/workflow/tasks/components/GlobalTaskDrawer";
 import { ProtectedRoute } from "@/features/platform/auth";
 
@@ -23,43 +27,48 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
 
     return (
         <ProtectedRoute>
-            <Box sx={{ display: "flex", minHeight: "100vh" }}>
-                {/* Header - spans across full width */}
-                <StudioHeader />
+            <StudioNavProvider>
+                <Box sx={{ display: "flex", minHeight: "100vh" }}>
+                    {/* Header - spans across full width */}
+                    <StudioHeader />
 
-                {/* Sidebar - positioned below header */}
-                <StudioSidebar />
+                    {/* Sidebar - permanent on md+; temporary overlay below */}
+                    <StudioSidebar />
 
-                {/* Main content area */}
-                <Box
-                    sx={{
-                        flexGrow: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        bgcolor: "background.default",
-                        marginLeft: "280px", // Account for fixed sidebar width
-                        marginTop: "64px", // Account for fixed header height
-                        minHeight: "calc(100dvh - 64px)", // Ensure proper minimum height
-                        height: isFullBleedStudioPage ? "calc(100dvh - 64px)" : "auto",
-                        overflow: isFullBleedStudioPage ? "hidden" : "visible",
-                    }}
-                >
-                    {/* Page content */}
+                    {/* Main content area */}
                     <Box
                         sx={{
                             flexGrow: 1,
-                            p: isFullBleedStudioPage ? 0 : 3,
-                            pb: 0,
-                            overflow: isFullBleedStudioPage ? "hidden" : "visible",
-                            minHeight: "calc(100dvh - 64px)",
+                            display: "flex",
+                            flexDirection: "column",
+                            bgcolor: "background.default",
+                            // Full width on phone/tablet; reserve the rail on desktop
+                            marginLeft: { xs: 0, md: `${STUDIO_SIDEBAR_WIDTH_PX}px` },
+                            marginTop: "64px", // Account for fixed header height
+                            minHeight: "calc(100dvh - 64px)", // Ensure proper minimum height
                             height: isFullBleedStudioPage ? "calc(100dvh - 64px)" : "auto",
+                            overflow: isFullBleedStudioPage ? "hidden" : "visible",
+                            width: { xs: "100%", md: `calc(100% - ${STUDIO_SIDEBAR_WIDTH_PX}px)` },
+                            maxWidth: "100%",
                         }}
                     >
-                        {children}
+                        {/* Page content */}
+                        <Box
+                            sx={{
+                                flexGrow: 1,
+                                p: isFullBleedStudioPage ? 0 : 3,
+                                pb: 0,
+                                overflow: isFullBleedStudioPage ? "hidden" : "visible",
+                                minHeight: "calc(100dvh - 64px)",
+                                height: isFullBleedStudioPage ? "calc(100dvh - 64px)" : "auto",
+                            }}
+                        >
+                            {children}
+                        </Box>
                     </Box>
                 </Box>
-            </Box>
-            {!hideGlobalTaskDrawer && <GlobalTaskDrawer />}
+                {!hideGlobalTaskDrawer && <GlobalTaskDrawer />}
+            </StudioNavProvider>
         </ProtectedRoute>
     );
 }

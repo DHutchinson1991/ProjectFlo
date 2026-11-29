@@ -4,6 +4,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import {
     Box,
+    Drawer,
     List,
     ListItem,
     ListItemIcon,
@@ -24,6 +25,11 @@ import {
 } from "@mui/icons-material";
 import Link from "next/link";
 import { useAuth } from "@/features/platform/auth";
+import {
+    STUDIO_HEADER_HEIGHT_PX,
+    STUDIO_SIDEBAR_WIDTH_PX,
+    useStudioNav,
+} from "../StudioNavContext";
 
 const MANAGE_PERMISSIONS = ["manage_brand", "manage_users", "manage_settings"];
 
@@ -86,7 +92,7 @@ const studioNavItems = [
     },
 ];
 
-export default function StudioSidebar() {
+function StudioNavList() {
     const pathname = usePathname();
     const theme = useTheme();
     const { user } = useAuth();
@@ -114,113 +120,153 @@ export default function StudioSidebar() {
     };
 
     return (
-        <Paper
-            elevation={0}
-            sx={{
-                width: 280,
-                height: "100vh",
-                position: "fixed",
-                left: 0,
-                top: 0,
-                overflowY: "auto",
-                borderRadius: 0,
-                borderRight: "1px solid",
-                borderColor: "divider",
-                paddingTop: "64px", // Account for fixed header
-                bgcolor: "background.paper",
-                backgroundImage: "none",
-                zIndex: 1200,
-            }}
-        >
-            <List sx={{ px: 1, pt: 1, pb: 2 }}>
-                {visibleItems.map((item) => (
-                    <Box key={item.title}>
-                        <ListItem
-                            component={Link}
-                            href={item.href}
-                            sx={{
-                                color: "inherit",
-                                textDecoration: "none",
+        <List sx={{ px: 1, pt: 1, pb: 2 }}>
+            {visibleItems.map((item) => (
+                <Box key={item.title}>
+                    <ListItem
+                        component={Link}
+                        href={item.href}
+                        sx={{
+                            color: "inherit",
+                            textDecoration: "none",
+                            backgroundColor: isActiveItem(item)
+                                ? alpha(theme.palette.primary.main, 0.12)
+                                : "transparent",
+                            borderRadius: 1,
+                            mb: 0.5,
+                            mx: 1,
+                            "&:hover": {
                                 backgroundColor: isActiveItem(item)
-                                    ? alpha(theme.palette.primary.main, 0.12)
-                                    : "transparent",
-                                borderRadius: 1,
-                                mb: 0.5,
-                                mx: 1,
-                                "&:hover": {
-                                    backgroundColor: isActiveItem(item)
-                                        ? alpha(theme.palette.primary.main, 0.16)
-                                        : "action.hover",
-                                },
-                                transition: "all 0.2s ease",
+                                    ? alpha(theme.palette.primary.main, 0.16)
+                                    : "action.hover",
+                            },
+                            transition: "all 0.2s ease",
+                        }}
+                    >
+                        <ListItemIcon
+                            sx={{
+                                color: isActiveItem(item)
+                                    ? "primary.main"
+                                    : "text.secondary",
+                                minWidth: 40,
                             }}
                         >
-                            <ListItemIcon
-                                sx={{
-                                    color: isActiveItem(item)
-                                        ? "primary.main"
-                                        : "text.secondary",
-                                    minWidth: 40,
-                                }}
-                            >
-                                {item.icon}
-                            </ListItemIcon>
-                            <ListItemText
-                                primary={item.title}
-                                primaryTypographyProps={{
-                                    fontWeight: isActiveItem(item) ? 600 : 500,
-                                    color: isActiveItem(item)
-                                        ? "primary.main"
-                                        : "text.primary",
-                                    fontSize: "0.875rem",
-                                }}
-                            />
-                        </ListItem>
-                        {item.subItems && isActiveItem(item) && (
-                            <List sx={{ pl: 3, pr: 1 }}>
-                                {item.subItems.map((subItem) => (
-                                    <ListItem
-                                        key={subItem.title}
-                                        component={Link}
-                                        href={subItem.href}
-                                        sx={{
-                                            color: "inherit",
-                                            textDecoration: "none",
+                            {item.icon}
+                        </ListItemIcon>
+                        <ListItemText
+                            primary={item.title}
+                            primaryTypographyProps={{
+                                fontWeight: isActiveItem(item) ? 600 : 500,
+                                color: isActiveItem(item)
+                                    ? "primary.main"
+                                    : "text.primary",
+                                fontSize: "0.875rem",
+                            }}
+                        />
+                    </ListItem>
+                    {item.subItems && isActiveItem(item) && (
+                        <List sx={{ pl: 3, pr: 1 }}>
+                            {item.subItems.map((subItem) => (
+                                <ListItem
+                                    key={subItem.title}
+                                    component={Link}
+                                    href={subItem.href}
+                                    sx={{
+                                        color: "inherit",
+                                        textDecoration: "none",
+                                        backgroundColor:
+                                            pathname === subItem.href
+                                                ? alpha(theme.palette.primary.main, 0.08)
+                                                : "transparent",
+                                        borderRadius: 1,
+                                        mb: 0.25,
+                                        py: 0.75,
+                                        "&:hover": {
                                             backgroundColor:
                                                 pathname === subItem.href
-                                                    ? alpha(theme.palette.primary.main, 0.08)
-                                                    : "transparent",
-                                            borderRadius: 1,
-                                            mb: 0.25,
-                                            py: 0.75,
-                                            "&:hover": {
-                                                backgroundColor:
-                                                    pathname === subItem.href
-                                                        ? alpha(theme.palette.primary.main, 0.12)
-                                                        : "action.hover",
-                                            },
-                                            transition: "all 0.2s ease",
+                                                    ? alpha(theme.palette.primary.main, 0.12)
+                                                    : "action.hover",
+                                        },
+                                        transition: "all 0.2s ease",
+                                    }}
+                                >
+                                    <ListItemText
+                                        primary={subItem.title}
+                                        primaryTypographyProps={{
+                                            variant: "body2",
+                                            fontWeight: pathname === subItem.href ? 600 : 400,
+                                            color:
+                                                pathname === subItem.href
+                                                    ? "primary.main"
+                                                    : "text.secondary",
+                                            fontSize: "0.8125rem",
                                         }}
-                                    >
-                                        <ListItemText
-                                            primary={subItem.title}
-                                            primaryTypographyProps={{
-                                                variant: "body2",
-                                                fontWeight: pathname === subItem.href ? 600 : 400,
-                                                color:
-                                                    pathname === subItem.href
-                                                        ? "primary.main"
-                                                        : "text.secondary",
-                                                fontSize: "0.8125rem",
-                                            }}
-                                        />
-                                    </ListItem>
-                                ))}
-                            </List>
-                        )}
-                    </Box>
-                ))}
-            </List>
-        </Paper>
+                                    />
+                                </ListItem>
+                            ))}
+                        </List>
+                    )}
+                </Box>
+            ))}
+        </List>
+    );
+}
+
+const drawerPaperSx = {
+    width: STUDIO_SIDEBAR_WIDTH_PX,
+    boxSizing: "border-box" as const,
+    borderRadius: 0,
+    borderRight: "1px solid",
+    borderColor: "divider",
+    bgcolor: "background.paper",
+    backgroundImage: "none",
+    top: STUDIO_HEADER_HEIGHT_PX,
+    height: `calc(100% - ${STUDIO_HEADER_HEIGHT_PX}px)`,
+    overflowY: "auto" as const,
+};
+
+export default function StudioSidebar() {
+    const { mobileNavOpen, closeMobileNav } = useStudioNav();
+
+    return (
+        <>
+            {/* Phone / tablet: overlay drawer, closed by default */}
+            <Drawer
+                variant="temporary"
+                open={mobileNavOpen}
+                onClose={closeMobileNav}
+                ModalProps={{ keepMounted: true }}
+                sx={{
+                    display: { xs: "block", md: "none" },
+                    zIndex: (theme) => theme.zIndex.drawer,
+                    "& .MuiDrawer-paper": drawerPaperSx,
+                }}
+            >
+                <StudioNavList />
+            </Drawer>
+
+            {/* Desktop: permanent rail — same Paper shell as before */}
+            <Paper
+                elevation={0}
+                sx={{
+                    display: { xs: "none", md: "block" },
+                    width: STUDIO_SIDEBAR_WIDTH_PX,
+                    height: "100vh",
+                    position: "fixed",
+                    left: 0,
+                    top: 0,
+                    overflowY: "auto",
+                    borderRadius: 0,
+                    borderRight: "1px solid",
+                    borderColor: "divider",
+                    paddingTop: `${STUDIO_HEADER_HEIGHT_PX}px`,
+                    bgcolor: "background.paper",
+                    backgroundImage: "none",
+                    zIndex: 1200,
+                }}
+            >
+                <StudioNavList />
+            </Paper>
+        </>
     );
 }
