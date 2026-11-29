@@ -27,15 +27,45 @@ jobs:
       - name: Install Vercel CLI
         run: pnpm add -g vercel
 
+      # Deploy from the monorepo root and link the real Vercel project
+      # `project-flo` (https://project-flo-five.vercel.app). Deploying from
+      # packages/frontend with --yes previously auto-linked a wrong project
+      # named `frontend` and then hit NEXT_NO_VERSION because that project's
+      # root/install layout did not match the pnpm workspace.
       - name: Deploy Frontend to Vercel
-        working-directory: ./packages/frontend
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # Optional: pin IDs when present (preferred over name lookup).
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          if [ "${{ github.event_name }}" == "push" ] && [ "${{ github.ref }}" == "refs/heads/master" ]; then
-            vercel deploy --prod --token $VERCEL_TOKEN --yes
+          set -euo pipefail
+
+          if [ -z "${VERCEL_TOKEN:-}" ]; then
+            echo "VERCEL_TOKEN secret is required" >&2
+            exit 1
+          fi
+
+          SCOPE_ARGS=()
+          if [ -n "${VERCEL_ORG_ID:-}" ]; then
+            echo "Using VERCEL_ORG_ID / VERCEL_PROJECT_ID from secrets"
           else
-            vercel deploy --token $VERCEL_TOKEN --yes
+            # Team that owns project-flo-five.vercel.app
+            SCOPE_ARGS=(--scope dans-projects-3af68515)
+          fi
+
+          if [ -n "${VERCEL_PROJECT_ID:-}" ] && [ -n "${VERCEL_ORG_ID:-}" ]; then
+            mkdir -p .vercel
+            printf '%s\n' "{\"orgId\":\"${VERCEL_ORG_ID}\",\"projectId\":\"${VERCEL_PROJECT_ID}\"}" > .vercel/project.json
+          else
+            # Link by project name used by project-flo-five.vercel.app
+            vercel link --yes --project project-flo "${SCOPE_ARGS[@]}" --token "$VERCEL_TOKEN"
+          fi
+
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/master" ]; then
+            vercel deploy --prod --yes --token "$VERCEL_TOKEN" "${SCOPE_ARGS[@]}"
+          else
+            vercel deploy --yes --token "$VERCEL_TOKEN" "${SCOPE_ARGS[@]}"
           fi
 
   deploy-backend:

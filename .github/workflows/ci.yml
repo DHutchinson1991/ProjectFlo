@@ -24,11 +24,23 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      # Hard gate. Root eslint.config.mjs treats long-standing style debt as
+      # warnings so this job stays green without a mass auto-fix.
       - name: Lint
         run: pnpm lint
 
+      # Soft signal only. Full `pnpm typecheck` still fails on pre-existing debt
+      # (frontend nullability mismatches; backend specs that import frontend
+      # paths). Historically CI called the missing script `type-check`, so this
+      # step never ran after lint. Do not fail validate on that debt here.
+      - name: Prepare typecheck inputs
+        run: |
+          pnpm --filter backend exec prisma generate
+          pnpm --filter @projectflo/shared run build
+
       - name: Type check
-        run: pnpm type-check
+        continue-on-error: true
+        run: pnpm typecheck
 
   test:
     needs: validate

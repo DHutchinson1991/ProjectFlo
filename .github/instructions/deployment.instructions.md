@@ -22,8 +22,16 @@ description: "Use when configuring deployments, CI/CD pipelines, build scripts, 
 
 | Workflow | Trigger | Steps |
 |----------|---------|-------|
-| `.github/workflows/ci.yml` | Push to `master`/`develop`, PRs | Lint → Type-check → Test → Build |
-| `.github/workflows/deploy.yml` | Push to `master` | Deploy frontend (Vercel) → Deploy backend (Render) |
+| `.github/workflows/ci.yml` | Push to `master`/`develop`, PRs | Lint (hard) → Typecheck (soft) → Test → Build |
+| `.github/workflows/deploy.yml` | Push/PR to `master` | Deploy frontend (Vercel `project-flo`) → Deploy backend (Render) |
+
+### Frontend Vercel project
+
+Production frontend is **`project-flo`** → https://project-flo-five.vercel.app (team `dans-projects-3af68515`).
+
+`deploy.yml` must link/deploy that project from the **monorepo root**. Deploying from `packages/frontend` with bare `vercel deploy --yes` auto-links a wrong project named `frontend` and fails with `NEXT_NO_VERSION`.
+
+Optional secrets (preferred when set): `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, plus `VERCEL_TOKEN`.
 
 ## Build commands
 
