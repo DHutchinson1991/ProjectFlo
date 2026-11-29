@@ -23,10 +23,13 @@ import {
     Settings as SettingsIcon,
     Logout as LogoutIcon,
     NotificationsNone as NotificationsNoneIcon,
+    Menu as MenuIcon,
+    Close as CloseIcon,
 } from "@mui/icons-material";
 import { useAuth } from "@/features/platform/auth";
 import { BrandSelector } from "@/features/platform/brand";
 import { apiClient } from "@/shared/api/client";
+import { useStudioNav } from "../StudioNavContext";
 
 type StudioNotice = {
     id: number;
@@ -146,6 +149,7 @@ export default function StudioHeader() {
     const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
     const { user, logout, isLoading } = useAuth();
     const router = useRouter();
+    const { mobileNavOpen, toggleMobileNav } = useStudioNav();
 
     const handleMenu = (event: React.MouseEvent<HTMLElement>) => {
         setAnchorEl(event.currentTarget);
@@ -220,13 +224,26 @@ export default function StudioHeader() {
             }}
         >
             <Toolbar sx={{ minHeight: 64 }}>
+                <IconButton
+                    color="inherit"
+                    aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+                    edge="start"
+                    onClick={toggleMobileNav}
+                    sx={{
+                        display: { xs: "inline-flex", md: "none" },
+                        mr: 1,
+                        color: "text.secondary",
+                    }}
+                >
+                    {mobileNavOpen ? <CloseIcon /> : <MenuIcon />}
+                </IconButton>
                 <Box sx={{ flexGrow: 0 }}>
                     <Typography
                         variant="h6"
                         component="div"
                         sx={{
                             fontWeight: 600,
-                            fontSize: "1.375rem",
+                            fontSize: { xs: "1.125rem", sm: "1.375rem" },
                             display: "flex",
                             alignItems: "center",
                             gap: 0.5,
@@ -258,7 +275,7 @@ export default function StudioHeader() {
                 </Box>
 
                 {/* Brand Selector */}
-                <Box sx={{ flexGrow: 1, display: "flex", justifyContent: "center", mx: 3 }}>
+                <Box sx={{ flexGrow: 1, display: "flex", justifyContent: "center", mx: { xs: 1, sm: 3 }, minWidth: 0 }}>
                     <BrandSelector />
                 </Box>
 
@@ -374,7 +391,13 @@ export default function StudioHeader() {
                                 aria-controls="menu-appbar"
                                 aria-haspopup="true"
                             >
-                                <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+                                <Box
+                                    sx={{
+                                        display: { xs: "none", sm: "flex" },
+                                        flexDirection: "column",
+                                        alignItems: "flex-end",
+                                    }}
+                                >
                                     <Typography
                                         variant="body2"
                                         sx={{

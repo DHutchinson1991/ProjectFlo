@@ -38,6 +38,7 @@ import type {
   DayBlueprintDay,
 } from '../types';
 import { getApiBaseUrl } from '@/shared/api/client';
+import { STUDIO_SIDEBAR_WIDTH_PX } from '@/features/platform/studio-layout';
 
 interface Props {
   blueprintId: number;
@@ -52,15 +53,12 @@ interface Props {
   generateDisabled?: boolean;
 }
 
-/** Matches `StudioSidebar` width and `(studio)/layout.tsx` main `marginLeft`. */
-const STUDIO_NAV_RAIL_PX = 280;
-
 /** Matches the package Blueprint tab's activity rail `width: { lg: '26%' }`. */
 const ACTIVITIES_RAIL_FRACTION = 0.26;
 
 /** Studio content inner width (nav + symmetric page padding from layout `p: 3`). */
 function studioContentInnerWidth(theme: { spacing: (v: number) => string }): string {
-  return `calc(100vw - ${STUDIO_NAV_RAIL_PX}px - ${theme.spacing(3)} - ${theme.spacing(3)})`;
+  return `calc(100vw - ${STUDIO_SIDEBAR_WIDTH_PX}px - ${theme.spacing(3)} - ${theme.spacing(3)})`;
 }
 
 function activitiesRailStripWidth(theme: { spacing: (v: number) => string }): string {
@@ -68,7 +66,7 @@ function activitiesRailStripWidth(theme: { spacing: (v: number) => string }): st
 }
 
 function activitiesRailStripLeft(theme: { spacing: (v: number) => string }): string {
-  return `calc(${STUDIO_NAV_RAIL_PX}px + ${theme.spacing(3)})`;
+  return `calc(${STUDIO_SIDEBAR_WIDTH_PX}px + ${theme.spacing(3)})`;
 }
 
 function formatDurationMs(ms: number): string {
