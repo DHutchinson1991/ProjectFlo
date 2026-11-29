@@ -27,11 +27,18 @@ description: "Use when configuring deployments, CI/CD pipelines, build scripts, 
 
 ### Frontend Vercel project
 
-Production frontend is **`project-flo`** → https://project-flo-five.vercel.app (team `dans-projects-3af68515`).
+Production frontend is **`project-flo`** → https://project-flo-five.vercel.app.
 
-`deploy.yml` must link/deploy that project from the **monorepo root**. Deploying from `packages/frontend` with bare `vercel deploy --yes` auto-links a wrong project named `frontend` and fails with `NEXT_NO_VERSION`.
+| | |
+|--|--|
+| Team slug | `dans-projects-3af68515` |
+| Org ID | `team_2oNUVd5sVAXW5hx8fne3MSxz` |
+| Project ID | `prj_41eYwpK4GKPwB42B252xbUbRICh6` |
+| Root Directory | `packages/frontend` |
 
-Optional secrets (preferred when set): `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, plus `VERCEL_TOKEN`.
+`deploy.yml` deploys from the **monorepo root** with both org and project IDs set (CLI requires both together). Deploying from `packages/frontend` with bare `vercel deploy --yes` auto-links a wrong project named `frontend` and fails with `NEXT_NO_VERSION`.
+
+Secrets: `VERCEL_TOKEN` required; `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` optional overrides (workflow falls back to the IDs above).
 
 ## Build commands
 

@@ -27,15 +27,16 @@ jobs:
       - name: Install Vercel CLI
         run: pnpm add -g vercel
 
-      # Deploy from the monorepo root and link the real Vercel project
-      # `project-flo` (https://project-flo-five.vercel.app). Deploying from
-      # packages/frontend with --yes previously auto-linked a wrong project
-      # named `frontend` and then hit NEXT_NO_VERSION because that project's
-      # root/install layout did not match the pnpm workspace.
+      # Deploy from the monorepo root to the real Vercel project `project-flo`
+      # (https://project-flo-five.vercel.app). Deploying from packages/frontend
+      # with --yes previously auto-linked a wrong project named `frontend` and
+      # then hit NEXT_NO_VERSION. The GitHub→Vercel integration for this repo
+      # uses Root Directory `packages/frontend` on project-flo.
       - name: Deploy Frontend to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          # Optional: pin IDs when present (preferred over name lookup).
+          # Repo may have only PROJECT_ID set; both are required together.
+          # Fallbacks are the public IDs for dans-projects-3af68515/project-flo.
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
@@ -46,26 +47,25 @@ jobs:
             exit 1
           fi
 
-          SCOPE_ARGS=()
-          if [ -n "${VERCEL_ORG_ID:-}" ]; then
-            echo "Using VERCEL_ORG_ID / VERCEL_PROJECT_ID from secrets"
-          else
-            # Team that owns project-flo-five.vercel.app
-            SCOPE_ARGS=(--scope dans-projects-3af68515)
-          fi
+          # Public IDs for project-flo (visible in Vercel dashboard / PR comments).
+          DEFAULT_ORG_ID="team_2oNUVd5sVAXW5hx8fne3MSxz"
+          DEFAULT_PROJECT_ID="prj_41eYwpK4GKPwB42B252xbUbRICh6"
 
-          if [ -n "${VERCEL_PROJECT_ID:-}" ] && [ -n "${VERCEL_ORG_ID:-}" ]; then
-            mkdir -p .vercel
-            printf '%s\n' "{\"orgId\":\"${VERCEL_ORG_ID}\",\"projectId\":\"${VERCEL_PROJECT_ID}\"}" > .vercel/project.json
-          else
-            # Link by project name used by project-flo-five.vercel.app
-            vercel link --yes --project project-flo "${SCOPE_ARGS[@]}" --token "$VERCEL_TOKEN"
-          fi
+          ORG_ID="${VERCEL_ORG_ID:-$DEFAULT_ORG_ID}"
+          PROJECT_ID="${VERCEL_PROJECT_ID:-$DEFAULT_PROJECT_ID}"
+
+          # Vercel CLI requires both env vars together, or neither.
+          export VERCEL_ORG_ID="$ORG_ID"
+          export VERCEL_PROJECT_ID="$PROJECT_ID"
+
+          mkdir -p .vercel
+          printf '%s\n' "{\"orgId\":\"${ORG_ID}\",\"projectId\":\"${PROJECT_ID}\"}" > .vercel/project.json
+          echo "Deploying dans-projects-3af68515/project-flo (org=${ORG_ID} project=${PROJECT_ID})"
 
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/master" ]; then
-            vercel deploy --prod --yes --token "$VERCEL_TOKEN" "${SCOPE_ARGS[@]}"
+            vercel deploy --prod --yes --token "$VERCEL_TOKEN" --scope dans-projects-3af68515
           else
-            vercel deploy --yes --token "$VERCEL_TOKEN" "${SCOPE_ARGS[@]}"
+            vercel deploy --yes --token "$VERCEL_TOKEN" --scope dans-projects-3af68515
           fi
 
   deploy-backend:

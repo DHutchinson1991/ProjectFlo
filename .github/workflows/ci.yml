@@ -60,6 +60,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
+      # Jest typechecks against Prisma Client; without generate, suites fail
+      # compile-time on missing PrismaService delegates (pre-existing CI gap
+      # that only surfaced once validate started passing).
+      - name: Generate Prisma client
+        run: pnpm --filter backend exec prisma generate
+
       - name: Run tests
         run: pnpm test
 
