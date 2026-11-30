@@ -163,6 +163,7 @@ export default function ProjectListScreen() {
                             label: 'Event Date',
                             width: 130,
                             headerIcon: <EventIcon />,
+                            mobileLabel: 'Event',
                             render: (project) => (
                                 <Typography variant="body2" color={project.wedding_date ? 'text.primary' : 'text.secondary'}>
                                     {project.wedding_date
@@ -176,6 +177,7 @@ export default function ProjectListScreen() {
                             label: 'Phase',
                             width: 160,
                             headerIcon: <PhaseIcon />,
+                            mobileRole: 'status',
                             render: (project) => {
                                 const config = PHASE_CONFIG_MAP.get(project.phase);
                                 return (
@@ -197,6 +199,7 @@ export default function ProjectListScreen() {
                             label: 'Status',
                             width: 110,
                             headerIcon: <StatusIcon />,
+                            mobileRole: 'status',
                             render: (project) => (
                                 <Chip
                                     label={project.status.replace('_', ' ')}
@@ -215,6 +218,7 @@ export default function ProjectListScreen() {
                             label: 'Package',
                             flex: 1,
                             headerIcon: <PackageIcon />,
+                            mobileLabel: false,
                             render: (project) => (
                                 <Typography variant="body2" color={project.source_package ? 'text.primary' : 'text.secondary'}>
                                     {project.source_package?.name ?? '-'}
@@ -226,6 +230,7 @@ export default function ProjectListScreen() {
                             label: 'Created',
                             width: 110,
                             headerIcon: <AccessTime />,
+                            mobileLabel: 'Created',
                             render: (project) => (
                                 <Typography variant="body2">
                                     {new Date(project.created_at).toLocaleDateString()}
@@ -237,6 +242,7 @@ export default function ProjectListScreen() {
                             label: '',
                             width: 50,
                             align: 'right' as const,
+                            mobileRole: 'actions',
                             render: (project) => (
                                 <Box onClick={(e) => e.stopPropagation()}>
                                     <Tooltip title="Delete project">
