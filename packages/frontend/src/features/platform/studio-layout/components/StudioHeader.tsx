@@ -25,6 +25,7 @@ import {
     NotificationsNone as NotificationsNoneIcon,
     Menu as MenuIcon,
     Close as CloseIcon,
+    CalendarMonth as CalendarIcon,
 } from "@mui/icons-material";
 import { useAuth } from "@/features/platform/auth";
 import { BrandSelector } from "@/features/platform/brand";
@@ -85,7 +86,7 @@ function NotificationBell() {
                         load();
                     }}
                     aria-label="Notifications"
-                    sx={{ width: 40, height: 40 }}
+                    sx={{ width: 44, height: 44 }}
                 >
                     <Badge badgeContent={count} color="error" max={9}>
                         <NotificationsNoneIcon sx={{ color: "text.secondary" }} />
@@ -223,7 +224,13 @@ export default function StudioHeader() {
                 background: "background.paper",
             }}
         >
-            <Toolbar sx={{ minHeight: 64 }}>
+            <Toolbar
+                sx={{
+                    minHeight: { xs: 56, md: 64 },
+                    px: { xs: 1, sm: 2 },
+                    gap: { xs: 0.5, md: 1 },
+                }}
+            >
                 <IconButton
                     color="inherit"
                     aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
@@ -231,19 +238,21 @@ export default function StudioHeader() {
                     onClick={toggleMobileNav}
                     sx={{
                         display: { xs: "inline-flex", md: "none" },
-                        mr: 1,
+                        width: 44,
+                        height: 44,
                         color: "text.secondary",
                     }}
                 >
                     {mobileNavOpen ? <CloseIcon /> : <MenuIcon />}
                 </IconButton>
-                <Box sx={{ flexGrow: 0 }}>
+                {/* Wordmark: hide below md so hamburger + brand + essentials fit */}
+                <Box sx={{ flexGrow: 0, display: { xs: "none", md: "block" } }}>
                     <Typography
                         variant="h6"
                         component="div"
                         sx={{
                             fontWeight: 600,
-                            fontSize: { xs: "1.125rem", sm: "1.375rem" },
+                            fontSize: "1.375rem",
                             display: "flex",
                             alignItems: "center",
                             gap: 0.5,
@@ -274,25 +283,35 @@ export default function StudioHeader() {
                     </Typography>
                 </Box>
 
-                {/* Brand Selector */}
-                <Box sx={{ flexGrow: 1, display: "flex", justifyContent: "center", mx: { xs: 1, sm: 3 }, minWidth: 0 }}>
+                {/* Brand Selector — compact avatar-only below md */}
+                <Box
+                    sx={{
+                        flexGrow: 1,
+                        display: "flex",
+                        justifyContent: { xs: "flex-start", md: "center" },
+                        mx: { xs: 0.5, md: 3 },
+                        minWidth: 0,
+                    }}
+                >
                     <BrandSelector />
                 </Box>
 
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, md: 1 }, flexShrink: 0 }}>
                     <NotificationBell />
-                    {/* Calendar Button */}
+                    {/* Calendar: desktop toolbar; mobile via account menu */}
                     <Tooltip title="Go to Calendar" arrow>
                         <Box
                             onClick={handleNavigateToCalendar}
+                            role="button"
+                            aria-label="Go to Calendar"
                             sx={{
                                 position: "relative",
-                                width: 40,
-                                height: 40,
+                                width: 44,
+                                height: 44,
                                 cursor: "pointer",
                                 borderRadius: 2,
                                 transition: "all 0.2s ease",
-                                display: "flex",
+                                display: { xs: "none", md: "flex" },
                                 alignItems: "center",
                                 justifyContent: "center",
                                 "&:hover": {
@@ -377,10 +396,12 @@ export default function StudioHeader() {
                                 sx={{
                                     display: "flex",
                                     alignItems: "center",
-                                    gap: 1.5,
+                                    gap: { xs: 0, md: 1.5 },
                                     cursor: "pointer",
                                     borderRadius: 2,
-                                    padding: 1,
+                                    padding: { xs: 0.5, md: 1 },
+                                    minWidth: 44,
+                                    minHeight: 44,
                                     transition: "background-color 0.2s",
                                     "&:hover": {
                                         backgroundColor: "action.hover",
@@ -457,6 +478,16 @@ export default function StudioHeader() {
                             }
                         }}
                     >
+                        <MenuItem
+                            onClick={() => {
+                                handleClose();
+                                handleNavigateToCalendar();
+                            }}
+                            sx={{ display: { xs: "flex", md: "none" } }}
+                        >
+                            <CalendarIcon fontSize="small" sx={{ mr: 1.5 }} />
+                            Calendar
+                        </MenuItem>
                         <MenuItem onClick={handleNavigateToSettings}>
                             <SettingsIcon fontSize="small" sx={{ mr: 1.5 }} />
                             Settings

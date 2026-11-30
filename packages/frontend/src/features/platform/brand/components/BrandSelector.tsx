@@ -83,9 +83,19 @@ export function BrandSelector({
 
     if (isLoading) {
         return (
-            <Box sx={{ display: "flex", alignItems: "center", minWidth: 120 }}>
+            <Box
+                sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    minWidth: { xs: 44, md: 120 },
+                    height: 44,
+                }}
+            >
                 <CircularProgress size={20} />
-                <Typography variant="body2" sx={{ ml: 1 }}>
+                <Typography
+                    variant="body2"
+                    sx={{ ml: 1, display: { xs: "none", md: "inline" } }}
+                >
                     Loading...
                 </Typography>
             </Box>
@@ -94,7 +104,7 @@ export function BrandSelector({
 
     if (error) {
         return (
-            <Alert severity="error" sx={{ minWidth: 200 }}>
+            <Alert severity="error" sx={{ minWidth: { xs: 0, md: 200 }, py: 0.5 }}>
                 Failed to load brands
             </Alert>
         );
@@ -102,7 +112,7 @@ export function BrandSelector({
 
     if (!availableBrands || availableBrands.length === 0) {
         return (
-            <Alert severity="info" sx={{ minWidth: 200 }}>
+            <Alert severity="info" sx={{ minWidth: { xs: 0, md: 200 }, py: 0.5 }}>
                 No brands available
             </Alert>
         );
@@ -115,9 +125,17 @@ export function BrandSelector({
                 variant="outlined"
                 size={size}
                 endIcon={<ArrowDownIcon />}
+                aria-label={
+                    currentBrand
+                        ? `Current brand: ${currentBrand.name}`
+                        : "Select brand"
+                }
                 sx={{
-                    minWidth: 160,
-                    justifyContent: "space-between",
+                    minWidth: { xs: 44, md: 160 },
+                    width: { xs: 44, md: "auto" },
+                    height: 44,
+                    px: { xs: 0.75, md: 1.5 },
+                    justifyContent: { xs: "center", md: "space-between" },
                     textTransform: "none",
                     borderColor: "divider",
                     color: "text.primary",
@@ -127,7 +145,8 @@ export function BrandSelector({
                         bgcolor: "action.hover",
                     },
                     "& .MuiButton-endIcon": {
-                        marginLeft: "auto",
+                        marginLeft: { xs: 0, md: "auto" },
+                        display: { xs: "none", md: "inherit" },
                     },
                 }}
             >
@@ -143,6 +162,7 @@ export function BrandSelector({
                                     textOverflow: "ellipsis",
                                     whiteSpace: "nowrap",
                                     maxWidth: 100,
+                                    display: { xs: "none", md: "block" },
                                 }}
                             >
                                 {currentBrand.name}
@@ -151,7 +171,11 @@ export function BrandSelector({
                     ) : (
                         <>
                             <BusinessIcon sx={{ fontSize: 20, color: "text.secondary" }} />
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography
+                                variant="body2"
+                                color="text.secondary"
+                                sx={{ display: { xs: "none", md: "block" } }}
+                            >
                                 Select Brand
                             </Typography>
                         </>
