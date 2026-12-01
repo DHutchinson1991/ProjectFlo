@@ -3,14 +3,22 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Grid, Stack, Typography, Box, Chip, TextField, Button, Tooltip } from '@mui/material';
-import { Undo as UndoIcon } from '@mui/icons-material';
+import {
+    Box,
+    Button,
+    Stack,
+    TextField,
+    Tooltip,
+    Typography,
+} from '@mui/material';
+import {
+    Email as EmailIcon,
+    Phone as PhoneIcon,
+    Undo as UndoIcon,
+} from '@mui/icons-material';
 import type { Project } from '../../types/project.types';
-import { PHASE_CONFIG_MAP } from '../../constants/project-phases';
 import { useUpdateProject } from '../../hooks/useProjectMutations';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { inquiriesApi } from '@/features/workflow/inquiries/api';
-import { projectsApi, type BookingBrief, type BookedPlace } from '../../api';
+import { projectsApi } from '../../api';
 import { ConversationNotesPanel } from '../shared/ConversationNotesPanel';
 
 interface ProjectTabProps {
@@ -27,22 +35,22 @@ function dateInputValue(value: string | null | undefined): string {
 export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) {
     const router = useRouter();
     const updateProject = useUpdateProject();
-    const [weddingDate, setWeddingDate] = useState(() => dateInputValue(project.wedding_date));
+    const [eventDate, setEventDate] = useState(() => dateInputValue(project.wedding_date));
     const [guestCount, setGuestCount] = useState(project.guest_count ?? '');
     const [reverting, setReverting] = useState(false);
 
     useEffect(() => {
-        setWeddingDate(dateInputValue(project.wedding_date));
+        setEventDate(dateInputValue(project.wedding_date));
         setGuestCount(project.guest_count ?? '');
     }, [project.wedding_date, project.guest_count]);
 
-    async function saveWeddingDate(value: string) {
+    async function saveEventDate(value: string) {
         if (!value || value === dateInputValue(project.wedding_date)) return;
         try {
             await updateProject.mutateAsync({ id: project.id, data: { wedding_date: value } });
             await onRefresh();
         } catch {
-            setWeddingDate(dateInputValue(project.wedding_date));
+            setEventDate(dateInputValue(project.wedding_date));
         }
     }
 
@@ -60,39 +68,55 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
             setGuestCount(project.guest_count ?? '');
         }
     }
-    const column = useQuery({
-        queryKey: ['workflow', 'inquiries', project.inquiry_id, 'column'],
-        queryFn: () => inquiriesApi.getColumn(project.inquiry_id as number),
-        enabled: Boolean(project.inquiry_id),
-    });
-    const brief = readBrief(project.package_contents_snapshot);
-    const bringNewer = useMutation({
-        mutationFn: () => projectsApi.saveBookingBrief(project.id, { action: brief ? 'refresh' : 'capture' }),
-        onSuccess: () => onRefresh(),
-    });
+
     const contact = project.contact ?? project.client?.contact;
-    const tasks = [...(project.inquiry_tasks ?? []), ...(project.project_tasks ?? [])];
-    const completedTasks = tasks.filter((t) => t.status === 'Completed');
-    const totalTasks = tasks.length;
-    const phaseConfig = PHASE_CONFIG_MAP.get(project.phase);
+    const contactName = `${contact?.first_name ?? ''} ${contact?.last_name ?? ''}`.trim();
+
+    const financeItems = [
+        { label: 'Estimates', value: project.estimates?.length ?? 0 },
+        { label: 'Quotes', value: project.quotes?.length ?? 0 },
+        { label: 'Invoices', value: project.invoices?.length ?? 0 },
+        { label: 'Contracts', value: project.contracts?.length ?? 0 },
+    ];
+
+    const cardGap = { xs: 2, md: 2.5 } as const;
 
     return (
-        <Grid container spacing={3} columns={12}>
-            {/* Col 1 — Project Info */}
-            <Grid item xs={12} md={4}>
-                <Stack spacing={3}>
-                    <InfoCard title="Project Details">
-                        <InfoRow label="Project Name" value={project.project_name ?? '—'} />
-                        <InfoRow label="Event Type" value={project.event_type?.name ?? (project.event_category ? project.event_category.charAt(0).toUpperCase() + project.event_category.slice(1) : '—')} />
-                        <FieldRow label="Wedding Date">
+        <Box
+            sx={{
+                display: 'grid',
+                gap: cardGap,
+                // Phone: one column. Desktop: main + narrow rail — not three equal walls.
+                gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.65fr) minmax(260px, 0.9fr)' },
+                gridTemplateAreas: {
+                    xs: `
+                        "essentials"
+                        "people"
+                        "notes"
+                        "dates"
+                        "finance"
+                    `,
+                    md: `
+                        "essentials dates"
+                        "people finance"
+                        "notes notes"
+                    `,
+                },
+                alignItems: 'start',
+            }}
+        >
+            <Box sx={{ gridArea: 'essentials', minWidth: 0 }}>
+                <InfoCard title="Essentials">
+                    <Stack spacing={0.25}>
+                        <FieldRow label="Event date">
                             <TextField
                                 type="date"
                                 size="small"
-                                value={weddingDate}
-                                onChange={(event) => setWeddingDate(event.target.value)}
-                                onBlur={() => saveWeddingDate(weddingDate)}
+                                value={eventDate}
+                                onChange={(event) => setEventDate(event.target.value)}
+                                onBlur={() => saveEventDate(eventDate)}
                                 disabled={updateProject.isPending}
-                                inputProps={{ 'aria-label': 'Wedding date' }}
+                                inputProps={{ 'aria-label': 'Event date' }}
                                 sx={fieldSx}
                             />
                         </FieldRow>
@@ -113,14 +137,38 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                                 sx={fieldSx}
                             />
                         </FieldRow>
-                        <InfoRow label="Package" value={project.source_package?.name ?? '—'} />
                         {project.booking_date && (
                             <InfoRow
-                                label="Booking Date"
+                                label="Booked"
                                 value={new Date(project.booking_date).toLocaleDateString()}
                             />
                         )}
-                        {project.inquiry_id && (
+                    </Stack>
+
+                    {project.inquiry_id && (
+                        <Box
+                            sx={{
+                                mt: 1.75,
+                                pt: 1.5,
+                                borderTop: '1px solid rgba(148, 163, 184, 0.1)',
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                gap: 1.25,
+                            }}
+                        >
+                            <Typography
+                                component={Link}
+                                href={`/inquiries/${project.inquiry_id}`}
+                                sx={{
+                                    color: '#93c5fd',
+                                    fontSize: '0.78rem',
+                                    textDecoration: 'none',
+                                    '&:hover': { textDecoration: 'underline' },
+                                }}
+                            >
+                                Open inquiry #{project.inquiry_id}
+                            </Typography>
                             <Tooltip title="DEV: Revert this project back to an inquiry">
                                 <Button
                                     size="small"
@@ -130,7 +178,11 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                                     disabled={reverting}
                                     onClick={async () => {
                                         if (reverting || !project.inquiry_id) return;
-                                        if (!window.confirm('Revert this project to its inquiry? Schedule and booking state may be affected.')) {
+                                        if (
+                                            !window.confirm(
+                                                'Revert this project to its inquiry? Schedule and booking state may be affected.',
+                                            )
+                                        ) {
                                             return;
                                         }
                                         setReverting(true);
@@ -144,180 +196,215 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                                         }
                                     }}
                                     sx={{
-                                        mt: 1.5,
                                         fontSize: '0.7rem',
                                         textTransform: 'none',
                                         borderColor: 'rgba(245,158,11,0.4)',
                                         color: '#f59e0b',
+                                        ml: { xs: 0, sm: 'auto' },
                                     }}
                                 >
                                     {reverting ? 'Reverting…' : 'Revert to Inquiry'}
                                 </Button>
                             </Tooltip>
-                        )}
-                    </InfoCard>
-
-                    {project.inquiry_id && (
-                        <InfoCard title="From the inquiry">
-                            <Typography
-                                component={Link}
-                                href={`/inquiries/${project.inquiry_id}`}
-                                sx={{ color: '#93c5fd', fontSize: '0.8rem', display: 'inline-block', mb: 1, textDecoration: 'none' }}
-                            >
-                                Inquiry #{project.inquiry_id}
-                            </Typography>
-                            <Typography sx={{ color: '#e2e8f0', fontSize: '0.85rem', mb: 1 }}>
-                                {brief?.snapshot || column.data?.snapshot || 'No snapshot yet.'}
-                            </Typography>
-                            {brief ? (
-                                <>
-                                    <PlaceLine place={brief.ceremony} fallback="Ceremony not recorded" />
-                                    <PlaceLine
-                                        place={brief.reception}
-                                        fallback={brief.receptionState === 'same' ? 'Reception is the same place' : 'Reception not chosen'}
-                                    />
-                                    {brief.priorities.map((item) => (
-                                        <Typography key={item.label} sx={{ color: '#cbd5e1', fontSize: '0.8rem', mt: 0.5 }}>
-                                            {item.label}: {item.text}
-                                        </Typography>
-                                    ))}
-                                </>
-                            ) : column.data?.priorities.map((item) => (
-                                <Typography key={item.label} sx={{ color: '#cbd5e1', fontSize: '0.8rem', mt: 0.5 }}>
-                                    {item.label}: {item.text}
-                                </Typography>
-                            ))}
-                            {column.data?.agreedLocations.map((place, index) => {
-                                const address = place.address && place.name && place.address.toLowerCase().startsWith(place.name.toLowerCase())
-                                    ? place.address.slice(place.name.length).replace(/^,\s*/, '')
-                                    : place.address;
-                                return (
-                                    <InfoRow key={`${place.name}-${index}`} label="Schedule location" value={[place.name, address].filter(Boolean).join(', ') || '—'} />
-                                );
-                            })}
-                            <Button
-                                size="small"
-                                disabled={bringNewer.isPending}
-                                onClick={() => {
-                                    if (window.confirm('Replace the project description with the inquiry’s current customer information? The schedule and package stay as they are.')) {
-                                        bringNewer.mutate();
-                                    }
-                                }}
-                                sx={{ mt: 1.5, color: '#93c5fd', textTransform: 'none' }}
-                            >
-                                Bring newer customer information
-                            </Button>
-                        </InfoCard>
-                    )}
-
-                    <InfoCard title="Contact">
-                        <InfoRow label="Name" value={`${contact?.first_name ?? ''} ${contact?.last_name ?? ''}`.trim() || '—'} />
-                        <InfoRow label="Email" value={contact?.email ?? '—'} />
-                        {contact?.phone_number && <InfoRow label="Phone" value={contact.phone_number} />}
-                    </InfoCard>
-                </Stack>
-            </Grid>
-
-            {/* Col 2 — Phase & Status */}
-            <Grid item xs={12} md={4}>
-                <Stack spacing={3}>
-                    <InfoCard title="Status">
-                        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-                            <Chip
-                                label={project.status.replace('_', ' ')}
-                                size="small"
-                                sx={{ fontWeight: 600 }}
-                            />
-                            {phaseConfig && (
-                                <Chip
-                                    label={phaseConfig.name}
-                                    size="small"
-                                    sx={{
-                                        backgroundColor: phaseConfig.color + '20',
-                                        color: phaseConfig.color,
-                                        fontWeight: 600,
-                                    }}
-                                />
-                            )}
                         </Box>
-                        <InfoRow
-                            label="Tasks Progress"
-                            value={`${completedTasks.length} / ${totalTasks} completed`}
-                        />
-                    </InfoCard>
-
-                    {project.notes && (
-                        <InfoCard title="Conversation notes">
-                            <ConversationNotesPanel notes={project.notes} title="" dense />
-                        </InfoCard>
                     )}
-                </Stack>
-            </Grid>
+                </InfoCard>
+            </Box>
 
-            {/* Col 3 — Key Dates & Finance Summary */}
-            <Grid item xs={12} md={4}>
-                <Stack spacing={3}>
-                    <InfoCard title="Key Dates">
-                        {project.edit_start_date && (
-                            <InfoRow label="Edit Start" value={new Date(project.edit_start_date).toLocaleDateString()} />
-                        )}
-                        {project.delivery_date && (
-                            <InfoRow label="Delivery" value={new Date(project.delivery_date).toLocaleDateString()} />
-                        )}
-                        <InfoRow label="Created" value={new Date(project.created_at).toLocaleDateString()} />
-                    </InfoCard>
+            <Box sx={{ gridArea: 'people', minWidth: 0 }}>
+                <InfoCard title="People">
+                    {contactName || contact?.email ? (
+                        <Box
+                            sx={{
+                                display: 'flex',
+                                flexDirection: { xs: 'column', sm: 'row' },
+                                alignItems: { xs: 'stretch', sm: 'center' },
+                                justifyContent: 'space-between',
+                                gap: 1.25,
+                            }}
+                        >
+                            <Box sx={{ minWidth: 0 }}>
+                                <Typography
+                                    sx={{
+                                        color: '#f1f5f9',
+                                        fontSize: '0.95rem',
+                                        fontWeight: 600,
+                                        lineHeight: 1.3,
+                                    }}
+                                >
+                                    {contactName || 'Primary contact'}
+                                </Typography>
+                                <Typography
+                                    sx={{
+                                        color: '#64748b',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                        letterSpacing: '0.04em',
+                                        textTransform: 'uppercase',
+                                        mt: 0.35,
+                                    }}
+                                >
+                                    Primary contact
+                                </Typography>
+                                {contact?.email && (
+                                    <Typography
+                                        sx={{
+                                            color: '#94a3b8',
+                                            fontSize: '0.8rem',
+                                            mt: 0.75,
+                                            wordBreak: 'break-all',
+                                        }}
+                                    >
+                                        {contact.email}
+                                    </Typography>
+                                )}
+                            </Box>
+                            <Stack direction="row" spacing={0.75} sx={{ flexShrink: 0 }}>
+                                {contact?.email && (
+                                    <Tooltip title={contact.email}>
+                                        <Button
+                                            size="small"
+                                            href={`mailto:${contact.email}`}
+                                            startIcon={<EmailIcon sx={{ fontSize: 15 }} />}
+                                            sx={personActionSx}
+                                        >
+                                            Email
+                                        </Button>
+                                    </Tooltip>
+                                )}
+                                {contact?.phone_number && (
+                                    <Tooltip title={contact.phone_number}>
+                                        <Button
+                                            size="small"
+                                            href={`tel:${contact.phone_number}`}
+                                            startIcon={<PhoneIcon sx={{ fontSize: 15 }} />}
+                                            sx={personActionSx}
+                                        >
+                                            Call
+                                        </Button>
+                                    </Tooltip>
+                                )}
+                            </Stack>
+                        </Box>
+                    ) : (
+                        <Typography sx={{ color: '#94a3b8', fontSize: '0.85rem' }}>
+                            No primary contact on this project yet.
+                        </Typography>
+                    )}
+                    <Typography sx={{ color: '#64748b', fontSize: '0.75rem', mt: 1.5, lineHeight: 1.45 }}>
+                        Household and secondary contacts live under Customers.
+                    </Typography>
+                </InfoCard>
+            </Box>
 
-                    <InfoCard title="Finance Summary">
-                        <InfoRow label="Estimates" value={`${project.estimates?.length ?? 0}`} />
-                        <InfoRow label="Quotes" value={`${project.quotes?.length ?? 0}`} />
-                        <InfoRow label="Invoices" value={`${project.invoices?.length ?? 0}`} />
-                        <InfoRow label="Contracts" value={`${project.contracts?.length ?? 0}`} />
+            <Box sx={{ gridArea: 'notes', minWidth: 0 }}>
+                {project.notes ? (
+                    <InfoCard title="Conversation notes">
+                        <ConversationNotesPanel notes={project.notes} title="" dense />
                     </InfoCard>
-                </Stack>
-            </Grid>
-        </Grid>
+                ) : (
+                    <InfoCard title="Conversation notes">
+                        <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>
+                            No conversation notes yet.
+                        </Typography>
+                    </InfoCard>
+                )}
+            </Box>
+
+            <Box sx={{ gridArea: 'dates', minWidth: 0 }}>
+                <InfoCard title="Key dates">
+                    {project.edit_start_date && (
+                        <InfoRow
+                            label="Edit start"
+                            value={new Date(project.edit_start_date).toLocaleDateString()}
+                        />
+                    )}
+                    {project.delivery_date && (
+                        <InfoRow
+                            label="Delivery"
+                            value={new Date(project.delivery_date).toLocaleDateString()}
+                        />
+                    )}
+                    <InfoRow label="Created" value={new Date(project.created_at).toLocaleDateString()} />
+                </InfoCard>
+            </Box>
+
+            <Box sx={{ gridArea: 'finance', minWidth: 0 }}>
+                <InfoCard title="Finance">
+                    <Box
+                        sx={{
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: 1,
+                        }}
+                    >
+                        {financeItems.map((item) => (
+                            <Box
+                                key={item.label}
+                                sx={{
+                                    px: 1.25,
+                                    py: 1,
+                                    borderRadius: 1.5,
+                                    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+                                    border: '1px solid rgba(148, 163, 184, 0.08)',
+                                }}
+                            >
+                                <Typography
+                                    sx={{
+                                        color: '#64748b',
+                                        fontSize: '0.68rem',
+                                        fontWeight: 600,
+                                        letterSpacing: '0.04em',
+                                        textTransform: 'uppercase',
+                                    }}
+                                >
+                                    {item.label}
+                                </Typography>
+                                <Typography
+                                    sx={{
+                                        color: '#e2e8f0',
+                                        fontSize: '1.05rem',
+                                        fontWeight: 700,
+                                        mt: 0.35,
+                                        lineHeight: 1.1,
+                                    }}
+                                >
+                                    {item.value}
+                                </Typography>
+                            </Box>
+                        ))}
+                    </Box>
+                    <Typography sx={{ color: '#64748b', fontSize: '0.72rem', mt: 1.25 }}>
+                        Counts only — open Proposal / finance flows for detail.
+                    </Typography>
+                </InfoCard>
+            </Box>
+        </Box>
     );
 }
 
 /* ---- Shared sub-components ---- */
 
-function readBrief(snapshot: Project['package_contents_snapshot']): BookingBrief | null {
-    const raw = (snapshot as { booking_brief?: BookingBrief } | null)?.booking_brief;
-    if (!raw || typeof raw.snapshot !== 'string') return null;
-    return raw;
-}
-
-function PlaceLine({ place, fallback }: { place: BookedPlace | null; fallback: string }) {
-    if (!place?.name) {
-        return <Typography sx={{ color: '#94a3b8', fontSize: '0.8rem', mb: 0.75 }}>{fallback}</Typography>;
-    }
-    const certainty = [place.label, place.identityNote].filter(Boolean).join('. ');
-    const address = place.address && place.name && place.address.toLowerCase().startsWith(place.name.toLowerCase())
-        ? place.address.slice(place.name.length).replace(/^,\s*/, '')
-        : place.address;
-    return (
-        <Box sx={{ mb: 0.75 }}>
-            <Typography sx={{ color: '#64748b', fontSize: '0.75rem' }}>
-                {place.role === 'ceremony' ? 'Ceremony' : 'Reception'}{certainty ? ` · ${certainty}` : ''}
-            </Typography>
-            <Typography sx={{ color: '#e2e8f0', fontSize: '0.85rem' }}>
-                {[place.name, address].filter(Boolean).join(', ')}
-            </Typography>
-        </Box>
-    );
-}
-
 function InfoCard({ title, children }: { title: string; children: React.ReactNode }) {
     return (
         <Box
             sx={{
-                p: 2.5,
+                p: { xs: 2, md: 2.5 },
                 borderRadius: 2,
                 backgroundColor: 'rgba(30, 41, 59, 0.6)',
                 border: '1px solid rgba(148, 163, 184, 0.08)',
             }}
         >
-            <Typography sx={{ fontSize: '0.85rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', mb: 1.5 }}>
+            <Typography
+                sx={{
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: '#94a3b8',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.06em',
+                    mb: 1.5,
+                }}
+            >
                 {title}
             </Typography>
             {children}
@@ -326,7 +413,8 @@ function InfoCard({ title, children }: { title: string; children: React.ReactNod
 }
 
 const fieldSx = {
-    width: 168,
+    width: { xs: '100%', sm: 168 },
+    maxWidth: 220,
     '& .MuiInputBase-input': {
         color: '#e2e8f0',
         fontSize: '0.85rem',
@@ -338,9 +426,31 @@ const fieldSx = {
     '& input': { colorScheme: 'dark' },
 };
 
+const personActionSx = {
+    color: '#93c5fd',
+    textTransform: 'none' as const,
+    fontSize: '0.78rem',
+    border: '1px solid rgba(147, 197, 253, 0.22)',
+    px: 1.25,
+    minWidth: 0,
+    '&:hover': {
+        borderColor: 'rgba(147, 197, 253, 0.45)',
+        backgroundColor: 'rgba(59, 130, 246, 0.08)',
+    },
+};
+
 function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
     return (
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, py: 0.75 }}>
+        <Box
+            sx={{
+                display: 'flex',
+                flexDirection: { xs: 'column', sm: 'row' },
+                justifyContent: 'space-between',
+                alignItems: { xs: 'stretch', sm: 'center' },
+                gap: { xs: 0.5, sm: 1 },
+                py: 0.85,
+            }}
+        >
             <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>{label}</Typography>
             {children}
         </Box>
@@ -349,9 +459,18 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 
 function InfoRow({ label, value }: { label: string; value: string }) {
     return (
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.75 }}>
+        <Box
+            sx={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 1,
+                py: 0.75,
+            }}
+        >
             <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>{label}</Typography>
-            <Typography sx={{ color: '#e2e8f0', fontSize: '0.85rem', fontWeight: 500 }}>{value}</Typography>
+            <Typography sx={{ color: '#e2e8f0', fontSize: '0.85rem', fontWeight: 500, textAlign: 'right' }}>
+                {value}
+            </Typography>
         </Box>
     );
 }
