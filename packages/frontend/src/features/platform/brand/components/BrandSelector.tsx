@@ -87,15 +87,12 @@ export function BrandSelector({
                 sx={{
                     display: "flex",
                     alignItems: "center",
-                    minWidth: { xs: 44, md: 120 },
+                    minWidth: { xs: 96, md: 120 },
                     height: 44,
                 }}
             >
                 <CircularProgress size={20} />
-                <Typography
-                    variant="body2"
-                    sx={{ ml: 1, display: { xs: "none", md: "inline" } }}
-                >
+                <Typography variant="body2" sx={{ ml: 1 }}>
                     Loading...
                 </Typography>
             </Box>
@@ -104,7 +101,7 @@ export function BrandSelector({
 
     if (error) {
         return (
-            <Alert severity="error" sx={{ minWidth: { xs: 0, md: 200 }, py: 0.5 }}>
+            <Alert severity="error" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
                 Failed to load brands
             </Alert>
         );
@@ -112,14 +109,14 @@ export function BrandSelector({
 
     if (!availableBrands || availableBrands.length === 0) {
         return (
-            <Alert severity="info" sx={{ minWidth: { xs: 0, md: 200 }, py: 0.5 }}>
+            <Alert severity="info" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
                 No brands available
             </Alert>
         );
     }
 
     return (
-        <Box className={className}>
+        <Box className={className} sx={{ minWidth: 0, maxWidth: "100%" }}>
             <Button
                 onClick={handleClick}
                 variant="outlined"
@@ -131,11 +128,11 @@ export function BrandSelector({
                         : "Select brand"
                 }
                 sx={{
-                    minWidth: { xs: 44, md: 160 },
-                    width: { xs: 44, md: "auto" },
+                    minWidth: 0,
+                    maxWidth: "100%",
                     height: 44,
-                    px: { xs: 0.75, md: 1.5 },
-                    justifyContent: { xs: "center", md: "space-between" },
+                    px: { xs: 1, md: 1.5 },
+                    justifyContent: "space-between",
                     textTransform: "none",
                     borderColor: "divider",
                     color: "text.primary",
@@ -145,8 +142,8 @@ export function BrandSelector({
                         bgcolor: "action.hover",
                     },
                     "& .MuiButton-endIcon": {
-                        marginLeft: { xs: 0, md: "auto" },
-                        display: { xs: "none", md: "inherit" },
+                        marginLeft: 0.5,
+                        flexShrink: 0,
                     },
                 }}
             >
@@ -161,8 +158,7 @@ export function BrandSelector({
                                     overflow: "hidden",
                                     textOverflow: "ellipsis",
                                     whiteSpace: "nowrap",
-                                    maxWidth: 100,
-                                    display: { xs: "none", md: "block" },
+                                    maxWidth: { xs: 112, sm: 140, md: 160 },
                                 }}
                             >
                                 {currentBrand.name}
@@ -170,11 +166,15 @@ export function BrandSelector({
                         </>
                     ) : (
                         <>
-                            <BusinessIcon sx={{ fontSize: 20, color: "text.secondary" }} />
+                            <BusinessIcon sx={{ fontSize: 20, color: "text.secondary", flexShrink: 0 }} />
                             <Typography
                                 variant="body2"
                                 color="text.secondary"
-                                sx={{ display: { xs: "none", md: "block" } }}
+                                sx={{
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                }}
                             >
                                 Select Brand
                             </Typography>
