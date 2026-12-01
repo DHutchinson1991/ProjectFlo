@@ -12,6 +12,7 @@ import {
 import type { InquiryWizardSubmission } from '@/features/workflow/inquiry-wizard';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import type { Inquiry } from '@/features/workflow/inquiries/types';
+import { ConversationNotesPanel } from '../shared/ConversationNotesPanel';
 
 interface ProjectDiscoveryTabProps {
     project: Project;
@@ -112,6 +113,7 @@ export function ProjectDiscoveryTab({ project }: ProjectDiscoveryTabProps) {
     }
 
     if (submission) {
+        const conversationNotes = project.notes?.trim() || '';
         return (
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', width: '100%' }}>
                 <Box sx={{ flex: '0 0 34%', minWidth: 0 }}>
@@ -128,6 +130,18 @@ export function ProjectDiscoveryTab({ project }: ProjectDiscoveryTabProps) {
                                 Read-only — Discovery data from inquiry #{project.inquiry_id}
                             </Typography>
                         </Box>
+                        {conversationNotes ? (
+                            <Box
+                                sx={{
+                                    p: 2,
+                                    borderRadius: 2,
+                                    backgroundColor: 'rgba(30, 41, 59, 0.4)',
+                                    border: '1px solid rgba(148, 163, 184, 0.12)',
+                                }}
+                            >
+                                <ConversationNotesPanel notes={conversationNotes} />
+                            </Box>
+                        ) : null}
                         <DiscoveryTranscriptCard
                             submission={submission}
                             onRefreshSubmission={fetchDiscovery}
@@ -218,10 +232,8 @@ function DiscoveryBrief({
                         </Panel>
                     ) : null}
                     {notes ? (
-                        <Panel title="Notes">
-                            <Typography sx={{ color: '#cbd5e1', fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>
-                                {notes}
-                            </Typography>
+                        <Panel title="Conversation notes">
+                            <ConversationNotesPanel notes={notes} title="" dense />
                         </Panel>
                     ) : null}
                 </Stack>

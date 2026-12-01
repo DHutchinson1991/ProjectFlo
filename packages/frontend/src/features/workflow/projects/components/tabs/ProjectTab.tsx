@@ -11,6 +11,7 @@ import { useUpdateProject } from '../../hooks/useProjectMutations';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { inquiriesApi } from '@/features/workflow/inquiries/api';
 import { projectsApi, type BookingBrief, type BookedPlace } from '../../api';
+import { ConversationNotesPanel } from '../shared/ConversationNotesPanel';
 
 interface ProjectTabProps {
     project: Project;
@@ -246,10 +247,8 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                     </InfoCard>
 
                     {project.notes && (
-                        <InfoCard title="Notes">
-                            <Typography sx={{ color: '#cbd5e1', fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>
-                                {project.notes}
-                            </Typography>
+                        <InfoCard title="Conversation notes">
+                            <ConversationNotesPanel notes={project.notes} title="" dense />
                         </InfoCard>
                     )}
                 </Stack>
