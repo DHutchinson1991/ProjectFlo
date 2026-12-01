@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Grid, Stack, Typography, Box, Chip, TextField, Button } from '@mui/material';
+import { useRouter } from 'next/navigation';
+import { Grid, Stack, Typography, Box, Chip, TextField, Button, Tooltip } from '@mui/material';
+import { Undo as UndoIcon } from '@mui/icons-material';
 import type { Project } from '../../types/project.types';
 import { PHASE_CONFIG_MAP } from '../../constants/project-phases';
 import { useUpdateProject } from '../../hooks/useProjectMutations';
@@ -13,6 +15,7 @@ import { projectsApi, type BookingBrief, type BookedPlace } from '../../api';
 interface ProjectTabProps {
     project: Project;
     onRefresh: () => Promise<void>;
+    onSnackbar?: (msg: string, severity?: 'success' | 'error') => void;
 }
 
 function dateInputValue(value: string | null | undefined): string {
@@ -20,10 +23,12 @@ function dateInputValue(value: string | null | undefined): string {
     return value.slice(0, 10);
 }
 
-export function ProjectTab({ project, onRefresh }: ProjectTabProps) {
+export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) {
+    const router = useRouter();
     const updateProject = useUpdateProject();
     const [weddingDate, setWeddingDate] = useState(() => dateInputValue(project.wedding_date));
     const [guestCount, setGuestCount] = useState(project.guest_count ?? '');
+    const [reverting, setReverting] = useState(false);
 
     useEffect(() => {
         setWeddingDate(dateInputValue(project.wedding_date));
@@ -113,6 +118,41 @@ export function ProjectTab({ project, onRefresh }: ProjectTabProps) {
                                 label="Booking Date"
                                 value={new Date(project.booking_date).toLocaleDateString()}
                             />
+                        )}
+                        {project.inquiry_id && (
+                            <Tooltip title="DEV: Revert this project back to an inquiry">
+                                <Button
+                                    size="small"
+                                    variant="outlined"
+                                    color="warning"
+                                    startIcon={<UndoIcon sx={{ fontSize: 14 }} />}
+                                    disabled={reverting}
+                                    onClick={async () => {
+                                        if (reverting || !project.inquiry_id) return;
+                                        if (!window.confirm('Revert this project to its inquiry? Schedule and booking state may be affected.')) {
+                                            return;
+                                        }
+                                        setReverting(true);
+                                        try {
+                                            const { inquiryId } = await projectsApi.revertToInquiry(project.id);
+                                            onSnackbar?.('Reverted to inquiry');
+                                            router.push(`/inquiries/${inquiryId}`);
+                                        } catch {
+                                            onSnackbar?.('Failed to revert', 'error');
+                                            setReverting(false);
+                                        }
+                                    }}
+                                    sx={{
+                                        mt: 1.5,
+                                        fontSize: '0.7rem',
+                                        textTransform: 'none',
+                                        borderColor: 'rgba(245,158,11,0.4)',
+                                        color: '#f59e0b',
+                                    }}
+                                >
+                                    {reverting ? 'Reverting…' : 'Revert to Inquiry'}
+                                </Button>
+                            </Tooltip>
                         )}
                     </InfoCard>
 
