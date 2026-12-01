@@ -57,7 +57,7 @@ const STORY_SIGNALS: StorySignal[] = [
     { key: 'couple_dynamic', label: 'Dynamic', icon: EmojiEmotionsOutlined, type: 'single', colors: { 'Both engaged': '#10b981', 'One leading': '#f59e0b', 'One quiet': '#64748b' } },
     { key: 'communication_style', label: 'Comms Style', icon: MovieFilterOutlined, type: 'single', colors: { Storytellers: '#a855f7', 'Detail-oriented': '#3b82f6', 'Big picture': '#f59e0b', Visual: '#06b6d4' } },
     { key: 'emotional_temperature', label: 'Emotional Tone', icon: LocalFireDepartment, type: 'single', colors: { 'Excited & chatty': '#10b981', 'Polite & reserved': '#3b82f6', Nervous: '#f59e0b' } },
-    { key: 'wedding_vibe', label: 'Wedding Vibe', icon: StarOutline, type: 'list' },
+    { key: 'wedding_vibe', label: 'Event Vibe', icon: StarOutline, type: 'list' },
     { key: 'vision_clarity', label: 'Vision Clarity', icon: ThumbUpAlt, type: 'single', colors: { 'Crystal clear': '#10b981', Forming: '#f59e0b', Uncertain: '#64748b' } },
     { key: 'excitement', label: 'Excitement', icon: LocalFireDepartment, type: 'single', colors: { High: '#10b981', Moderate: '#f59e0b', Low: '#ef4444' } },
     { key: 'style_match', label: 'Style Match', icon: MovieFilterOutlined, type: 'single', colors: { 'Perfect fit': '#10b981', Adaptable: '#f59e0b', Mismatch: '#ef4444' } },

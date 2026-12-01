@@ -102,7 +102,7 @@ const PHASE_WIDGETS: PhaseConfig[] = [
             },
             {
                 key: 'wedding_vibe',
-                label: 'Wedding Vibe',
+                label: 'Event Vibe',
                 type: 'multi-chip',
                 options: ['Romantic', 'Party', 'Intimate', 'Grand', 'Adventurous', 'Traditional', 'Relaxed', 'Elegant'],
             },
