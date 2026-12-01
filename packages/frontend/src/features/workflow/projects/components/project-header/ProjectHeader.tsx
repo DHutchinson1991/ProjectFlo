@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
     Box,
     Typography,
@@ -12,6 +13,7 @@ import {
     Email as EmailIcon,
     Phone as PhoneIcon,
     ContentCopy as CopyIcon,
+    Inventory2Outlined as PackageIcon,
 } from '@mui/icons-material';
 import type { Project } from '../../types/project.types';
 import { ProjectStatus } from '../../types/project.types';
@@ -65,13 +67,13 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
         }
     };
 
-    const metaItems: Array<{ label: string; value: string; color?: string; truncate?: boolean }> = [];
+    const packageId = project.source_package?.id ?? project.source_package_id ?? null;
+    const packageName = project.source_package?.name ?? null;
+
+    const metaItems: Array<{ label: string; value: string; color?: string }> = [];
     if (weddingDate) metaItems.push({ label: 'Event', value: weddingDate });
     if (phaseConfig) metaItems.push({ label: 'Phase', value: phaseConfig.name, color: phaseConfig.color });
     if (eventTypeLabel) metaItems.push({ label: 'Type', value: eventTypeLabel });
-    if (project.source_package) {
-        metaItems.push({ label: 'Package', value: project.source_package.name, truncate: true });
-    }
 
     return (
         <Box
@@ -226,46 +228,78 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
                 )}
             </Box>
 
-            {/* Compact meta strip — single horizontal row (scrolls on narrow phones) */}
-            {metaItems.length > 0 && (
+            {/* Compact meta strip — Event / Phase / Type share space; package is an icon only */}
+            {(metaItems.length > 0 || packageId) && (
                 <Box
                     sx={{
                         display: 'flex',
-                        alignItems: 'stretch',
+                        alignItems: 'center',
                         flexWrap: 'nowrap',
                         gap: 0,
                         px: { xs: 1.5, md: 2.5 },
                         pb: 1,
-                        overflowX: 'auto',
-                        WebkitOverflowScrolling: 'touch',
-                        scrollbarWidth: 'none',
-                        '&::-webkit-scrollbar': { display: 'none' },
+                        minWidth: 0,
                     }}
                 >
-                    {metaItems.map((item, index) => (
-                        <Box
-                            key={item.label}
-                            sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                flex: '0 0 auto',
-                                pr: index === metaItems.length - 1 ? 0 : { xs: 1.1, md: 2 },
-                                mr: index === metaItems.length - 1 ? 0 : { xs: 1.1, md: 2 },
-                                borderRight:
-                                    index === metaItems.length - 1
-                                        ? 'none'
-                                        : '1px solid rgba(148, 163, 184, 0.12)',
-                                minWidth: 0,
-                            }}
-                        >
-                            <MetricField
-                                label={item.label}
-                                value={item.value}
-                                color={item.color}
-                                truncate={item.truncate}
-                            />
-                        </Box>
-                    ))}
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'stretch',
+                            flex: '1 1 auto',
+                            minWidth: 0,
+                            gap: 0,
+                        }}
+                    >
+                        {metaItems.map((item, index) => (
+                            <Box
+                                key={item.label}
+                                sx={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    flex: '1 1 0',
+                                    minWidth: 0,
+                                    pr: index === metaItems.length - 1 ? 0 : { xs: 1.1, md: 2 },
+                                    mr: index === metaItems.length - 1 ? 0 : { xs: 1.1, md: 2 },
+                                    borderRight:
+                                        index === metaItems.length - 1
+                                            ? 'none'
+                                            : '1px solid rgba(148, 163, 184, 0.12)',
+                                }}
+                            >
+                                <MetricField
+                                    label={item.label}
+                                    value={item.value}
+                                    color={item.color}
+                                />
+                            </Box>
+                        ))}
+                    </Box>
+
+                    {packageId != null && (
+                        <Tooltip title={packageName ? `Open package: ${packageName}` : 'Open package'}>
+                            <IconButton
+                                component={Link}
+                                href={`/packages/${packageId}`}
+                                size="small"
+                                aria-label={packageName ? `Open package ${packageName}` : 'Open package'}
+                                sx={{
+                                    ml: { xs: 1, md: 1.5 },
+                                    flexShrink: 0,
+                                    color: '#93c5fd',
+                                    border: '1px solid rgba(147, 197, 253, 0.22)',
+                                    borderRadius: 1.5,
+                                    width: 34,
+                                    height: 34,
+                                    '&:hover': {
+                                        borderColor: 'rgba(147, 197, 253, 0.45)',
+                                        backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                                    },
+                                }}
+                            >
+                                <PackageIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                        </Tooltip>
+                    )}
                 </Box>
             )}
 
@@ -311,15 +345,13 @@ function MetricField({
     label,
     value,
     color,
-    truncate = false,
 }: {
     label: string;
     value: string;
     color?: string;
-    truncate?: boolean;
 }) {
     return (
-        <Box sx={{ minWidth: 0, ...(truncate ? { maxWidth: { xs: 160, md: 280 } } : null) }}>
+        <Box sx={{ minWidth: 0, width: '100%' }}>
             <Typography
                 sx={{
                     color: '#64748b',
@@ -341,9 +373,8 @@ function MetricField({
                     fontWeight: 600,
                     lineHeight: 1.2,
                     whiteSpace: 'nowrap',
-                    ...(truncate
-                        ? { overflow: 'hidden', textOverflow: 'ellipsis' }
-                        : null),
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                 }}
             >
                 {value}

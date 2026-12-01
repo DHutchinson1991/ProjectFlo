@@ -6,8 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
     Box,
     Button,
-    Chip,
-    LinearProgress,
     Stack,
     TextField,
     Tooltip,
@@ -19,7 +17,6 @@ import {
     Undo as UndoIcon,
 } from '@mui/icons-material';
 import type { Project } from '../../types/project.types';
-import { PHASE_CONFIG_MAP } from '../../constants/project-phases';
 import { useUpdateProject } from '../../hooks/useProjectMutations';
 import { projectsApi } from '../../api';
 import { ConversationNotesPanel } from '../shared/ConversationNotesPanel';
@@ -74,11 +71,6 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
 
     const contact = project.contact ?? project.client?.contact;
     const contactName = `${contact?.first_name ?? ''} ${contact?.last_name ?? ''}`.trim();
-    const tasks = [...(project.inquiry_tasks ?? []), ...(project.project_tasks ?? [])];
-    const completedTasks = tasks.filter((t) => t.status === 'Completed');
-    const totalTasks = tasks.length;
-    const taskPct = totalTasks > 0 ? Math.round((completedTasks.length / totalTasks) * 100) : 0;
-    const phaseConfig = PHASE_CONFIG_MAP.get(project.phase);
 
     const financeItems = [
         { label: 'Estimates', value: project.estimates?.length ?? 0 },
@@ -100,15 +92,14 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                     xs: `
                         "essentials"
                         "people"
-                        "progress"
                         "notes"
                         "dates"
                         "finance"
                     `,
                     md: `
-                        "essentials progress"
-                        "people dates"
-                        "notes finance"
+                        "essentials dates"
+                        "people finance"
+                        "notes notes"
                     `,
                 },
                 alignItems: 'start',
@@ -303,48 +294,6 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                     <Typography sx={{ color: '#64748b', fontSize: '0.75rem', mt: 1.5, lineHeight: 1.45 }}>
                         Household and secondary contacts live under Customers.
                     </Typography>
-                </InfoCard>
-            </Box>
-
-            <Box sx={{ gridArea: 'progress', minWidth: 0 }}>
-                <InfoCard title="Progress">
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
-                        <Chip
-                            label={project.status.replace('_', ' ')}
-                            size="small"
-                            sx={{ fontWeight: 600, textTransform: 'capitalize' }}
-                        />
-                        {phaseConfig && (
-                            <Chip
-                                label={phaseConfig.name}
-                                size="small"
-                                sx={{
-                                    backgroundColor: phaseConfig.color + '20',
-                                    color: phaseConfig.color,
-                                    fontWeight: 600,
-                                }}
-                            />
-                        )}
-                    </Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.75 }}>
-                        <Typography sx={{ color: '#64748b', fontSize: '0.8rem' }}>Tasks</Typography>
-                        <Typography sx={{ color: '#e2e8f0', fontSize: '0.8rem', fontWeight: 600 }}>
-                            {completedTasks.length} / {totalTasks}
-                        </Typography>
-                    </Box>
-                    <LinearProgress
-                        variant="determinate"
-                        value={taskPct}
-                        sx={{
-                            height: 6,
-                            borderRadius: 999,
-                            backgroundColor: 'rgba(148, 163, 184, 0.12)',
-                            '& .MuiLinearProgress-bar': {
-                                borderRadius: 999,
-                                backgroundColor: '#3b82f6',
-                            },
-                        }}
-                    />
                 </InfoCard>
             </Box>
 
