@@ -263,7 +263,7 @@ export function ClientsListScreen() {
     };
 
     return (
-        <Box sx={{ p: 3 }}>
+        <Box>
             {/* Header */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>
@@ -284,7 +284,14 @@ export function ClientsListScreen() {
 
             {/* Clients Table */}
             <Card>
-                <CardContent>
+                <CardContent
+                    sx={{
+                        // Layout already pads the page; keep a small card inset on phone, not a second full gutter
+                        px: { xs: 1.25, md: 2 },
+                        py: { xs: 1.5, md: 2 },
+                        '&:last-child': { pb: { xs: 1.5, md: 2 } },
+                    }}
+                >
                     <Typography variant="h6" sx={{ mb: 2, fontWeight: 500 }}>
                         All customers
                     </Typography>

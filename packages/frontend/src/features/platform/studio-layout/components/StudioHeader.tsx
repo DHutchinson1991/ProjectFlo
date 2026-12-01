@@ -25,7 +25,6 @@ import {
     NotificationsNone as NotificationsNoneIcon,
     Menu as MenuIcon,
     Close as CloseIcon,
-    CalendarMonth as CalendarIcon,
 } from "@mui/icons-material";
 import { useAuth } from "@/features/platform/auth";
 import { BrandSelector } from "@/features/platform/brand";
@@ -245,7 +244,7 @@ export default function StudioHeader() {
                 >
                     {mobileNavOpen ? <CloseIcon /> : <MenuIcon />}
                 </IconButton>
-                {/* Wordmark: hide below md so hamburger + brand + essentials fit */}
+                {/* Wordmark: hide below md so brand name + calendar stay primary */}
                 <Box sx={{ flexGrow: 0, display: { xs: "none", md: "block" } }}>
                     <Typography
                         variant="h6"
@@ -283,7 +282,7 @@ export default function StudioHeader() {
                     </Typography>
                 </Box>
 
-                {/* Brand Selector — compact avatar-only below md */}
+                {/* Brand Selector — name visible at all widths */}
                 <Box
                     sx={{
                         flexGrow: 1,
@@ -298,7 +297,6 @@ export default function StudioHeader() {
 
                 <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, md: 1 }, flexShrink: 0 }}>
                     <NotificationBell />
-                    {/* Calendar: desktop toolbar; mobile via account menu */}
                     <Tooltip title="Go to Calendar" arrow>
                         <Box
                             onClick={handleNavigateToCalendar}
@@ -311,7 +309,7 @@ export default function StudioHeader() {
                                 cursor: "pointer",
                                 borderRadius: 2,
                                 transition: "all 0.2s ease",
-                                display: { xs: "none", md: "flex" },
+                                display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
                                 "&:hover": {
@@ -478,16 +476,6 @@ export default function StudioHeader() {
                             }
                         }}
                     >
-                        <MenuItem
-                            onClick={() => {
-                                handleClose();
-                                handleNavigateToCalendar();
-                            }}
-                            sx={{ display: { xs: "flex", md: "none" } }}
-                        >
-                            <CalendarIcon fontSize="small" sx={{ mr: 1.5 }} />
-                            Calendar
-                        </MenuItem>
                         <MenuItem onClick={handleNavigateToSettings}>
                             <SettingsIcon fontSize="small" sx={{ mr: 1.5 }} />
                             Settings

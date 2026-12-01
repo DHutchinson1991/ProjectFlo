@@ -268,7 +268,7 @@ export function StudioTable<T>({
                     onRowHover ? () => onRowHover(null, idx) : undefined
                   }
                   sx={{
-                    px: 1.75,
+                    px: { xs: 1.25, sm: 1.5 },
                     py: 1.25,
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
                     borderLeft: `3px solid ${accentColor}`,
