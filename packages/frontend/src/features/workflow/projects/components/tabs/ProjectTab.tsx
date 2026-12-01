@@ -87,17 +87,34 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
         { label: 'Contracts', value: project.contracts?.length ?? 0 },
     ];
 
+    const cardGap = { xs: 2, md: 2.5 } as const;
+
     return (
         <Box
             sx={{
                 display: 'grid',
-                gap: { xs: 2, md: 2.5 },
+                gap: cardGap,
                 // Phone: one column. Desktop: main + narrow rail — not three equal walls.
                 gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.65fr) minmax(260px, 0.9fr)' },
+                gridTemplateAreas: {
+                    xs: `
+                        "essentials"
+                        "people"
+                        "progress"
+                        "notes"
+                        "dates"
+                        "finance"
+                    `,
+                    md: `
+                        "essentials progress"
+                        "people dates"
+                        "notes finance"
+                    `,
+                },
                 alignItems: 'start',
             }}
         >
-            <Stack spacing={{ xs: 2, md: 2.5 }} sx={{ minWidth: 0 }}>
+            <Box sx={{ gridArea: 'essentials', minWidth: 0 }}>
                 <InfoCard title="Essentials">
                     <Stack spacing={0.25}>
                         <FieldRow label="Event date">
@@ -201,7 +218,9 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                         </Box>
                     )}
                 </InfoCard>
+            </Box>
 
+            <Box sx={{ gridArea: 'people', minWidth: 0 }}>
                 <InfoCard title="People">
                     {contactName || contact?.email ? (
                         <Box
@@ -282,24 +301,12 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                         </Typography>
                     )}
                     <Typography sx={{ color: '#64748b', fontSize: '0.75rem', mt: 1.5, lineHeight: 1.45 }}>
-                        Household and secondary contacts live under Customers — not as an inquiry dump on this tab.
+                        Household and secondary contacts live under Customers.
                     </Typography>
                 </InfoCard>
+            </Box>
 
-                {project.notes ? (
-                    <InfoCard title="Conversation notes">
-                        <ConversationNotesPanel notes={project.notes} title="" dense />
-                    </InfoCard>
-                ) : (
-                    <InfoCard title="Conversation notes">
-                        <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>
-                            No conversation notes yet.
-                        </Typography>
-                    </InfoCard>
-                )}
-            </Stack>
-
-            <Stack spacing={{ xs: 2, md: 2.5 }} sx={{ minWidth: 0 }}>
+            <Box sx={{ gridArea: 'progress', minWidth: 0 }}>
                 <InfoCard title="Progress">
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
                         <Chip
@@ -339,7 +346,23 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                         }}
                     />
                 </InfoCard>
+            </Box>
 
+            <Box sx={{ gridArea: 'notes', minWidth: 0 }}>
+                {project.notes ? (
+                    <InfoCard title="Conversation notes">
+                        <ConversationNotesPanel notes={project.notes} title="" dense />
+                    </InfoCard>
+                ) : (
+                    <InfoCard title="Conversation notes">
+                        <Typography sx={{ color: '#64748b', fontSize: '0.85rem' }}>
+                            No conversation notes yet.
+                        </Typography>
+                    </InfoCard>
+                )}
+            </Box>
+
+            <Box sx={{ gridArea: 'dates', minWidth: 0 }}>
                 <InfoCard title="Key dates">
                     {project.edit_start_date && (
                         <InfoRow
@@ -355,7 +378,9 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                     )}
                     <InfoRow label="Created" value={new Date(project.created_at).toLocaleDateString()} />
                 </InfoCard>
+            </Box>
 
+            <Box sx={{ gridArea: 'finance', minWidth: 0 }}>
                 <InfoCard title="Finance">
                     <Box
                         sx={{
@@ -404,7 +429,7 @@ export function ProjectTab({ project, onRefresh, onSnackbar }: ProjectTabProps) 
                         Counts only — open Proposal / finance flows for detail.
                     </Typography>
                 </InfoCard>
-            </Stack>
+            </Box>
         </Box>
     );
 }
