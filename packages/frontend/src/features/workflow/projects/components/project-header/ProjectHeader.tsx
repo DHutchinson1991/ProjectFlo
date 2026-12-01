@@ -1,25 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React from 'react';
 import {
     Box,
     Typography,
     Chip,
     IconButton,
     Tooltip,
-    Button,
 } from '@mui/material';
 import {
     Email as EmailIcon,
     Phone as PhoneIcon,
     ContentCopy as CopyIcon,
-    Undo as UndoIcon,
 } from '@mui/icons-material';
 import type { Project } from '../../types/project.types';
 import { ProjectStatus } from '../../types/project.types';
 import { PROJECT_PHASE_TABS, PHASE_CONFIG_MAP } from '../../constants/project-phases';
-import { projectsApi } from '../../api';
 import { sectionColors } from '@/shared/theme/tokens';
 
 interface ProjectHeaderProps {
@@ -36,8 +32,6 @@ const STATUS_COLORS: Record<ProjectStatus, string> = {
 };
 
 export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
-    const router = useRouter();
-    const [reverting, setReverting] = useState(false);
     const contact = project.contact ?? project.client?.contact;
     const firstName = contact?.first_name ?? '';
     const lastName = contact?.last_name ?? '';
@@ -57,10 +51,6 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
         })
         : null;
 
-    const daysToEvent = project.wedding_date
-        ? Math.ceil((new Date(project.wedding_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-        : null;
-
     const eventTypeLabel =
         project.event_type?.name ??
         (project.event_category
@@ -75,31 +65,13 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
         }
     };
 
-    const handleRevert = async () => {
-        if (reverting || !project.inquiry_id) return;
-        setReverting(true);
-        try {
-            const { inquiryId } = await projectsApi.revertToInquiry(project.id);
-            onSnackbar('Reverted to inquiry');
-            router.push(`/inquiries/${inquiryId}`);
-        } catch {
-            onSnackbar('Failed to revert', 'error');
-            setReverting(false);
-        }
-    };
-
-    const metaItems: Array<{ label: string; value: string; color?: string }> = [];
+    const metaItems: Array<{ label: string; value: string; color?: string; truncate?: boolean }> = [];
     if (weddingDate) metaItems.push({ label: 'Event', value: weddingDate });
-    if (daysToEvent !== null) {
-        metaItems.push({
-            label: 'Countdown',
-            value: daysToEvent > 0 ? `${daysToEvent}d` : daysToEvent === 0 ? 'Today' : 'Past',
-            color: daysToEvent <= 7 ? '#ef4444' : daysToEvent <= 30 ? '#f59e0b' : '#10b981',
-        });
-    }
     if (phaseConfig) metaItems.push({ label: 'Phase', value: phaseConfig.name, color: phaseConfig.color });
     if (eventTypeLabel) metaItems.push({ label: 'Type', value: eventTypeLabel });
-    if (project.source_package) metaItems.push({ label: 'Package', value: project.source_package.name });
+    if (project.source_package) {
+        metaItems.push({ label: 'Package', value: project.source_package.name, truncate: true });
+    }
 
     return (
         <Box
@@ -232,61 +204,8 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
                     </Box>
                 </Box>
 
-                <Box
-                    sx={{
-                        display: 'flex',
-                        gap: 0.75,
-                        alignItems: 'center',
-                        flexShrink: 0,
-                        ml: { xs: 0, sm: 'auto' },
-                    }}
-                >
-                    {project.inquiry_id && (
-                        <>
-                            {/* Compact icon control on phone; labeled button from sm up */}
-                            <Tooltip title="DEV: Revert to inquiry">
-                                <IconButton
-                                    size="small"
-                                    onClick={handleRevert}
-                                    disabled={reverting}
-                                    aria-label="Revert to inquiry"
-                                    sx={{
-                                        display: { xs: 'inline-flex', sm: 'none' },
-                                        color: '#f59e0b',
-                                        border: '1px solid rgba(245,158,11,0.35)',
-                                        borderRadius: 1.5,
-                                        width: 32,
-                                        height: 32,
-                                    }}
-                                >
-                                    <UndoIcon sx={{ fontSize: 16 }} />
-                                </IconButton>
-                            </Tooltip>
-                            <Tooltip title="DEV: Revert to inquiry">
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    color="warning"
-                                    startIcon={<UndoIcon sx={{ fontSize: 14 }} />}
-                                    onClick={handleRevert}
-                                    disabled={reverting}
-                                    sx={{
-                                        display: { xs: 'none', sm: 'inline-flex' },
-                                        fontSize: '0.7rem',
-                                        textTransform: 'none',
-                                        py: 0.35,
-                                        px: 1.25,
-                                        minHeight: 30,
-                                        borderColor: 'rgba(245,158,11,0.4)',
-                                        color: '#f59e0b',
-                                    }}
-                                >
-                                    {reverting ? 'Reverting…' : 'Revert to Inquiry'}
-                                </Button>
-                            </Tooltip>
-                        </>
-                    )}
-                    {project.portal_token && (
+                {project.portal_token && (
+                    <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', flexShrink: 0, ml: 'auto' }}>
                         <Tooltip title="Copy client portal link">
                             <IconButton
                                 size="small"
@@ -303,8 +222,8 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
                                 <CopyIcon sx={{ fontSize: 15 }} />
                             </IconButton>
                         </Tooltip>
-                    )}
-                </Box>
+                    </Box>
+                )}
             </Box>
 
             {/* Compact meta strip — single horizontal row (scrolls on narrow phones) */}
@@ -339,7 +258,12 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
                                 minWidth: 0,
                             }}
                         >
-                            <MetricField label={item.label} value={item.value} color={item.color} />
+                            <MetricField
+                                label={item.label}
+                                value={item.value}
+                                color={item.color}
+                                truncate={item.truncate}
+                            />
                         </Box>
                     ))}
                 </Box>
@@ -383,9 +307,19 @@ export function ProjectHeader({ project, onSnackbar }: ProjectHeaderProps) {
     );
 }
 
-function MetricField({ label, value, color }: { label: string; value: string; color?: string }) {
+function MetricField({
+    label,
+    value,
+    color,
+    truncate = false,
+}: {
+    label: string;
+    value: string;
+    color?: string;
+    truncate?: boolean;
+}) {
     return (
-        <Box sx={{ minWidth: 0, maxWidth: { xs: 160, md: 'none' } }}>
+        <Box sx={{ minWidth: 0, ...(truncate ? { maxWidth: { xs: 160, md: 280 } } : null) }}>
             <Typography
                 sx={{
                     color: '#64748b',
@@ -407,8 +341,9 @@ function MetricField({ label, value, color }: { label: string; value: string; co
                     fontWeight: 600,
                     lineHeight: 1.2,
                     whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
+                    ...(truncate
+                        ? { overflow: 'hidden', textOverflow: 'ellipsis' }
+                        : null),
                 }}
             >
                 {value}

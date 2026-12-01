@@ -175,7 +175,7 @@ export default function ProjectDetailScreen() {
 
             {/* --- TAB CONTENT --- */}
             {activeTab === 'project' && (
-                <ProjectTab project={project} onRefresh={handleRefresh} />
+                <ProjectTab project={project} onRefresh={handleRefresh} onSnackbar={handleSnackbar} />
             )}
 
             {activeTab === 'discovery' && (
