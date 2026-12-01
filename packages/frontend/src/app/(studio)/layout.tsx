@@ -56,7 +56,8 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
                         <Box
                             sx={{
                                 flexGrow: 1,
-                                p: isFullBleedStudioPage ? 0 : 3,
+                                // Tighter horizontal inset on phone so StudioTable cards use more width
+                                p: isFullBleedStudioPage ? 0 : { xs: 1.5, md: 3 },
                                 pb: 0,
                                 overflow: isFullBleedStudioPage ? "hidden" : "visible",
                                 minHeight: "calc(100dvh - 64px)",

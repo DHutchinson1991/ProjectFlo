@@ -18,6 +18,8 @@ Below `md`, the sidebar is hidden by default. The header hamburger opens it as a
 
 Below `md`, the ProjectFlo Studio wordmark is hidden so the brand name stays visible in the header with the calendar control, notifications, and account avatar. Touch targets are ≥44px.
 
+Main content padding is tighter on phone (`xs: 1.5`, `md: 3`) so shared StudioTable mobile cards use more horizontal width without going edge-flush.
+
 No api/, hooks/, or types/ needed unless the layout gains data-fetching responsibilities (e.g., unread notification counts, dynamic menu items).
 
 ## Related modules
