@@ -428,8 +428,9 @@ export default function InquiriesListScreen() {
                             label: 'Email',
                             flex: 1.5,
                             headerIcon: <EmailIcon />,
+                            mobileLabel: false,
                             render: (inquiry) => (
-                                <Typography variant="body2" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                <Typography variant="body2" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={inquiry.contact.email || undefined}>
                                     {inquiry.contact.email || '-'}
                                 </Typography>
                             ),
@@ -439,6 +440,7 @@ export default function InquiriesListScreen() {
                             label: 'Pipeline Stage',
                             width: 150,
                             headerIcon: <PipelineIcon />,
+                            mobileRole: 'status',
                             render: (inquiry) => {
                                 const stageConfig = getStageConfig(inquiry.pipeline_stage, pipelineStages);
                                 return (
@@ -458,6 +460,7 @@ export default function InquiriesListScreen() {
                             key: 'status',
                             label: 'Status',
                             width: 120,
+                            mobileRole: 'status',
                             render: (inquiry) => (
                                 <Chip
                                     label={(inquiry.status || 'New').replace(/_/g, ' ')}
@@ -471,6 +474,7 @@ export default function InquiriesListScreen() {
                             label: 'Event Date',
                             width: 130,
                             headerIcon: <EventIcon />,
+                            mobileLabel: 'Event',
                             render: (inquiry) => (
                                 <Box>
                                     <Typography variant="body2" color={inquiry.event_date ? 'text.primary' : 'text.secondary'}>
@@ -488,6 +492,7 @@ export default function InquiriesListScreen() {
                             key: 'guests',
                             label: 'Guests',
                             width: 110,
+                            mobileLabel: 'Guests',
                             render: (inquiry) => (
                                 <Typography variant="body2" color={inquiry.guest_count ? 'text.primary' : 'text.secondary'}>
                                     {inquiry.guest_count || '-'}
@@ -499,6 +504,7 @@ export default function InquiriesListScreen() {
                             label: 'Package',
                             flex: 1,
                             headerIcon: <PackageIcon />,
+                            mobileLabel: false,
                             render: (inquiry) => (
                                 <Typography variant="body2" color={inquiry.selected_package || inquiry.package_contents_snapshot?.package_name ? 'text.primary' : 'text.secondary'}>
                                     {inquiry.selected_package?.name || inquiry.package_contents_snapshot?.package_name || '-'}
@@ -510,6 +516,7 @@ export default function InquiriesListScreen() {
                             label: 'Price',
                             width: 110,
                             headerIcon: <AttachMoney />,
+                            mobileLabel: false,
                             render: (inquiry) => {
                                 const packagePrice = getInquiryPrice(inquiry);
                                 return (
@@ -524,11 +531,12 @@ export default function InquiriesListScreen() {
                             label: 'Venue',
                             flex: 1,
                             headerIcon: <PlaceIcon />,
+                            mobileLabel: false,
                             render: (inquiry) =>
                                 inquiry.venue_details ? (
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                        <PlaceIcon sx={{ fontSize: 14, color: 'rgba(255,255,255,0.3)' }} />
-                                        <Typography variant="body2">{inquiry.venue_details}</Typography>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                                        <PlaceIcon sx={{ fontSize: 14, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
+                                        <Typography variant="body2" noWrap>{inquiry.venue_details}</Typography>
                                     </Box>
                                 ) : (
                                     <Typography variant="body2" color="text.secondary">-</Typography>
@@ -539,6 +547,7 @@ export default function InquiriesListScreen() {
                             label: 'Lead Producer',
                             width: 140,
                             headerIcon: <PersonIcon />,
+                            mobileLabel: 'Producer',
                             render: (inquiry) =>
                                 inquiry.lead_producer_name ? (
                                     <Chip
@@ -560,6 +569,7 @@ export default function InquiriesListScreen() {
                             label: 'Date of Inquiry',
                             width: 120,
                             headerIcon: <AccessTime />,
+                            mobileLabel: 'Inquired',
                             render: (inquiry) => (
                                 <Typography variant="body2">{new Date(inquiry.created_at).toLocaleDateString()}</Typography>
                             ),
@@ -569,6 +579,7 @@ export default function InquiriesListScreen() {
                             label: '',
                             width: 60,
                             align: 'right',
+                            mobileRole: 'actions',
                             render: (inquiry) => (
                                 <Box onClick={e => e.stopPropagation()}>
                                     <Tooltip title="Delete inquiry">

@@ -29,7 +29,11 @@ export { default as VenueMapDefault } from "./VenueMap";
 export { WorkflowCard } from "./WorkflowCard";
 
 export { StudioTable } from "./StudioTable";
-export type { StudioTableProps, StudioColumn } from "./StudioTable";
+export type {
+  StudioTableProps,
+  StudioColumn,
+  StudioColumnMobileRole,
+} from "./StudioTable";
 
 export { PackageTimeline } from "./PackageTimeline";
 export type { PackageTimelineActivity, PackageTimelineDay, PackageTimelineProps } from "./PackageTimeline";

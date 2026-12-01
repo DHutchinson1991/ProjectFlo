@@ -317,34 +317,34 @@ export function ClientsListScreen() {
                                         const relationship = relationshipLabel(client.contact.type);
                                         return (
                                         <Box>
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                                                <Typography variant="body2" sx={{ fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                     {contactLabel(client)}
                                                 </Typography>
                                                 {relationship ? (
-                                                    <Chip label={relationship} size="small" variant="outlined" />
+                                                    <Chip label={relationship} size="small" variant="outlined" sx={{ flexShrink: 0 }} />
                                                 ) : null}
                                             </Box>
                                             {client.contact.email && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                                                    <EmailIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }} />
-                                                    <Typography variant="caption" color="text.secondary">
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.35, minWidth: 0 }}>
+                                                    <EmailIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
+                                                    <Typography variant="caption" color="text.secondary" noWrap title={client.contact.email}>
                                                         {client.contact.email}
                                                     </Typography>
                                                 </Box>
                                             )}
                                             {client.contact.phone_number && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                                                    <PhoneIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }} />
-                                                    <Typography variant="caption" color="text.secondary">
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.2, minWidth: 0 }}>
+                                                    <PhoneIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
+                                                    <Typography variant="caption" color="text.secondary" noWrap>
                                                         {client.contact.phone_number}
                                                     </Typography>
                                                 </Box>
                                             )}
                                             {client.contact.company_name && (
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25 }}>
-                                                    <BusinessIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }} />
-                                                    <Typography variant="caption" color="text.secondary">
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.2, minWidth: 0 }}>
+                                                    <BusinessIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
+                                                    <Typography variant="caption" color="text.secondary" noWrap>
                                                         {client.contact.company_name}
                                                     </Typography>
                                                 </Box>
@@ -358,6 +358,7 @@ export function ClientsListScreen() {
                                     label: 'Latest Project',
                                     flex: 2,
                                     headerIcon: <ProjectIcon />,
+                                    mobileLabel: false,
                                     render: (client) => {
                                         const recordLinkSx = {
                                             textDecoration: 'none',
@@ -414,6 +415,7 @@ export function ClientsListScreen() {
                                     width: 130,
                                     headerIcon: <CountIcon />,
                                     align: 'center',
+                                    mobileLabel: 'Projects',
                                     render: (client) => (
                                         <Typography variant="body2" color="text.secondary">
                                             {client.project_count ?? '—'}
@@ -425,6 +427,7 @@ export function ClientsListScreen() {
                                     label: 'Actions',
                                     width: 140,
                                     align: 'center',
+                                    mobileRole: 'actions',
                                     render: (client) => (
                                         <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
                                             <IconButton

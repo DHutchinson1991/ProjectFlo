@@ -11,6 +11,8 @@ import { alpha } from "@mui/material/styles";
 
 /* ── Types ─────────────────────────────────────────────────── */
 
+export type StudioColumnMobileRole = "primary" | "status" | "meta" | "actions";
+
 export interface StudioColumn<T> {
   /** Unique key for the column */
   key: string;
@@ -31,6 +33,20 @@ export interface StudioColumn<T> {
    * Useful for redundant fields already shown in the primary column.
    */
   hideOnMobile?: boolean;
+  /**
+   * Role in the mobile card layout. Defaults:
+   * - first visible column → primary
+   * - key `actions` → actions
+   * - status / phase / pipeline keys → status
+   * - else → meta
+   */
+  mobileRole?: StudioColumnMobileRole;
+  /**
+   * Quiet field label on mobile meta rows (never ALL-CAPS).
+   * Default: no label (value alone). Pass true for sentence-case
+   * column label, or a string for a custom quiet label.
+   */
+  mobileLabel?: boolean | string;
 }
 
 export interface StudioTableProps<T> {
@@ -66,6 +82,103 @@ const labelSx = {
   userSelect: "none" as const,
 };
 
+const STATUS_KEY_RE =
+  /^(status|phase|pipeline_stage|condition|availability_status)$/i;
+
+function resolveMobileRole<T>(
+  col: StudioColumn<T>,
+  indexAmongVisible: number,
+): StudioColumnMobileRole {
+  if (col.mobileRole) return col.mobileRole;
+  if (col.key === "actions") return "actions";
+  if (STATUS_KEY_RE.test(col.key)) return "status";
+  if (indexAmongVisible === 0) return "primary";
+  return "meta";
+}
+
+function resolveMetaLabel<T>(col: StudioColumn<T>): string | null {
+  if (col.mobileLabel === false || col.mobileLabel == null) return null;
+  if (typeof col.mobileLabel === "string") {
+    const custom = col.mobileLabel.trim();
+    return custom.length > 0 ? custom : null;
+  }
+  const base = col.label?.trim();
+  if (!base) return null;
+  // Sentence case — drop ALL-CAPS table-header noise on mobile.
+  return base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+}
+
+const primaryMobileSx = {
+  minWidth: 0,
+  flex: 1,
+  "& .MuiTypography-subtitle2, & .MuiTypography-body2:first-of-type": {
+    color: "rgba(255,255,255,0.92)",
+    fontWeight: 600,
+    lineHeight: 1.35,
+  },
+  // Secondary lines under the name: quieter + truncated (long emails).
+  "& .MuiTypography-caption, & .MuiTypography-body2:not(:first-of-type)": {
+    color: "rgba(255,255,255,0.42)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    maxWidth: "100%",
+    display: "block",
+  },
+  "& .MuiBox-root": {
+    minWidth: 0,
+    maxWidth: "100%",
+  },
+  "& .MuiBox-root .MuiTypography-caption, & .MuiBox-root .MuiTypography-body2": {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  "& .MuiChip-root": {
+    height: 22,
+    fontSize: "0.65rem",
+    flexShrink: 0,
+  },
+} as const;
+
+const metaValueSx = {
+  minWidth: 0,
+  color: "rgba(255,255,255,0.55)",
+  "& .MuiTypography-root": {
+    color: "inherit",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    maxWidth: "100%",
+  },
+  "& a, & .MuiLink-root": {
+    color: "primary.main",
+    fontWeight: 500,
+  },
+} as const;
+
+const actionsMobileSx = {
+  display: "flex",
+  justifyContent: "flex-end",
+  alignItems: "center",
+  flexWrap: "wrap" as const,
+  gap: 0.25,
+  mt: 1,
+  pt: 0.75,
+  borderTop: "1px solid rgba(255,255,255,0.06)",
+  "& .MuiIconButton-root": {
+    width: 40,
+    height: 40,
+  },
+  "& > .MuiBox-root": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    gap: 0.25,
+  },
+} as const;
+
 /* ── Component ─────────────────────────────────────────────── */
 
 export function StudioTable<T>({
@@ -83,8 +196,30 @@ export function StudioTable<T>({
     .map((c) => (c.width ? `${c.width}px` : `${c.flex ?? 1}fr`))
     .join(" ");
 
-  const [primaryCol, ...restCols] = columns;
-  const mobileDetailCols = restCols.filter((c) => !c.hideOnMobile);
+  const mobileColumns = columns.filter((c) => !c.hideOnMobile);
+  const roleBuckets = mobileColumns.reduce(
+    (acc, col, idx) => {
+      const role = resolveMobileRole(col, idx);
+      acc[role].push(col);
+      return acc;
+    },
+    {
+      primary: [] as StudioColumn<T>[],
+      status: [] as StudioColumn<T>[],
+      meta: [] as StudioColumn<T>[],
+      actions: [] as StudioColumn<T>[],
+    },
+  );
+
+  // If no explicit primary (e.g. first col marked status), fall back to first meta/status.
+  const primaryCol =
+    roleBuckets.primary[0] ??
+    roleBuckets.meta[0] ??
+    roleBuckets.status[0] ??
+    null;
+  const statusCols = roleBuckets.status.filter((c) => c !== primaryCol);
+  const metaCols = roleBuckets.meta.filter((c) => c !== primaryCol);
+  const actionsCol = roleBuckets.actions[0] ?? null;
 
   const emptyState = (
     <Box
@@ -119,6 +254,9 @@ export function StudioTable<T>({
               const accentColor = getRowAccentColor
                 ? getRowAccentColor(row)
                 : sectionColor;
+              const hasMeta = metaCols.length > 0;
+              const hasActions = Boolean(actionsCol);
+
               return (
                 <Box
                   key={getRowKey(row, idx)}
@@ -130,8 +268,8 @@ export function StudioTable<T>({
                     onRowHover ? () => onRowHover(null, idx) : undefined
                   }
                   sx={{
-                    px: 2,
-                    py: 1.5,
+                    px: 1.75,
+                    py: 1.25,
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
                     borderLeft: `3px solid ${accentColor}`,
                     cursor: onRowClick ? "pointer" : "default",
@@ -144,69 +282,91 @@ export function StudioTable<T>({
                     "&:last-child": { borderBottom: "none" },
                   }}
                 >
-                  {primaryCol && (
-                    <Box
-                      sx={{
-                        mb: mobileDetailCols.length > 0 ? 1.25 : 0,
-                        "& .MuiTypography-subtitle2, & .MuiTypography-body2:first-of-type":
-                          {
-                            color: "rgba(255,255,255,0.88)",
-                            fontWeight: 600,
-                          },
-                      }}
-                    >
-                      {primaryCol.render(row, idx)}
-                    </Box>
-                  )}
+                  {/* Header: name + status */}
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      gap: 1,
+                      minWidth: 0,
+                      mb: hasMeta || hasActions ? 0.75 : 0,
+                    }}
+                  >
+                    {primaryCol ? (
+                      <Box sx={primaryMobileSx}>
+                        {primaryCol.render(row, idx)}
+                      </Box>
+                    ) : null}
 
-                  {mobileDetailCols.length > 0 && (
+                    {statusCols.length > 0 ? (
+                      <Box
+                        sx={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "flex-end",
+                          gap: 0.5,
+                          flexShrink: 0,
+                          maxWidth: "46%",
+                          "& .MuiChip-root": {
+                            height: 22,
+                            fontSize: "0.65rem",
+                            maxWidth: "100%",
+                          },
+                        }}
+                      >
+                        {statusCols.map((col) => (
+                          <Box key={col.key}>{col.render(row, idx)}</Box>
+                        ))}
+                      </Box>
+                    ) : null}
+                  </Box>
+
+                  {/* Secondary meta — quiet, grouped, no ALL-CAPS labels */}
+                  {hasMeta ? (
                     <Box
                       sx={{
                         display: "flex",
                         flexDirection: "column",
-                        gap: 1,
+                        gap: 0.65,
+                        minWidth: 0,
                       }}
                     >
-                      {mobileDetailCols.map((col) => (
-                        <Box
-                          key={col.key}
-                          sx={{
-                            display: "flex",
-                            alignItems: "flex-start",
-                            justifyContent: "space-between",
-                            gap: 2,
-                            minWidth: 0,
-                          }}
-                        >
-                          <Typography
-                            component="span"
-                            sx={{
-                              ...labelSx,
-                              pt: 0.5,
-                              flexShrink: 0,
-                              maxWidth: "40%",
-                            }}
-                          >
-                            {col.label}
-                          </Typography>
-                          <Box
-                            sx={{
-                              textAlign: "right",
-                              minWidth: 0,
-                              flex: 1,
-                              overflow: "hidden",
-                              "& .MuiTypography-root": {
-                                whiteSpace: "normal",
-                                wordBreak: "break-word",
-                              },
-                            }}
-                          >
-                            {col.render(row, idx)}
+                      {metaCols.map((col) => {
+                        const quietLabel = resolveMetaLabel(col);
+                        return (
+                          <Box key={col.key} sx={{ minWidth: 0 }}>
+                            {quietLabel ? (
+                              <Typography
+                                component="div"
+                                sx={{
+                                  fontSize: "0.625rem",
+                                  fontWeight: 500,
+                                  letterSpacing: "0.02em",
+                                  color: "rgba(255,255,255,0.28)",
+                                  mb: 0.15,
+                                  lineHeight: 1.2,
+                                }}
+                              >
+                                {quietLabel}
+                              </Typography>
+                            ) : null}
+                            <Box sx={metaValueSx}>{col.render(row, idx)}</Box>
                           </Box>
-                        </Box>
-                      ))}
+                        );
+                      })}
                     </Box>
-                  )}
+                  ) : null}
+
+                  {/* Actions — trailing row, tap-friendly, not competing with content */}
+                  {actionsCol ? (
+                    <Box
+                      sx={actionsMobileSx}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {actionsCol.render(row, idx)}
+                    </Box>
+                  ) : null}
                 </Box>
               );
             })}

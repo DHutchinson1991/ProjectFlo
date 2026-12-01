@@ -12,7 +12,7 @@ Reusable UI primitives. Structural rules and naming conventions in `frontend-arc
 | `Loading/` | Spinner loading indicator | platform/auth, workflow |
 | `PageHeader/` | Page title + breadcrumb wrapper | multiple screens |
 | `StatusChip/` | Status badge auto-colored from `statusColors` | content, workflow |
-| `StudioTable/` | Shared studio list table; stacked labeled cards below `md`, grid table on `md+` | workflow (clients, inquiries, projects, crew, locations, equipment) |
+| `StudioTable/` | Shared studio list table; mobile cards (name + status, quiet meta, trailing actions) below `md`, grid table on `md+` | workflow (clients, inquiries, projects, crew, locations, equipment) |
 | `VenueMap/` | Map display component | workflow/locations |
 
 All components re-exported from `index.ts`. Import as `import { ComponentName } from '@/shared/ui'`.
