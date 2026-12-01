@@ -115,8 +115,16 @@ export function ProjectDiscoveryTab({ project }: ProjectDiscoveryTabProps) {
     if (submission) {
         const conversationNotes = project.notes?.trim() || '';
         return (
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', width: '100%' }}>
-                <Box sx={{ flex: '0 0 34%', minWidth: 0 }}>
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexDirection: { xs: 'column', md: 'row' },
+                    gap: 2,
+                    alignItems: 'stretch',
+                    width: '100%',
+                }}
+            >
+                <Box sx={{ flex: { xs: '1 1 auto', md: '0 0 34%' }, minWidth: 0, width: { xs: '100%', md: 'auto' } }}>
                     <Stack spacing={2}>
                         <Box
                             sx={{
@@ -148,10 +156,10 @@ export function ProjectDiscoveryTab({ project }: ProjectDiscoveryTabProps) {
                         />
                     </Stack>
                 </Box>
-                <Box sx={{ flex: '1 1 33%', minWidth: 0 }}>
+                <Box sx={{ flex: { xs: '1 1 auto', md: '1 1 33%' }, minWidth: 0, width: { xs: '100%', md: 'auto' } }}>
                     <DiscoveryStoryCard submission={submission} />
                 </Box>
-                <Box sx={{ flex: '1 1 33%', minWidth: 0 }}>
+                <Box sx={{ flex: { xs: '1 1 auto', md: '1 1 33%' }, minWidth: 0, width: { xs: '100%', md: 'auto' } }}>
                     <DiscoverySalesCard submission={submission} />
                 </Box>
             </Box>
@@ -212,8 +220,16 @@ function DiscoveryBrief({
     });
 
     return (
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', width: '100%' }}>
-            <Box sx={{ flex: '1 1 50%', minWidth: 0 }}>
+        <Box
+            sx={{
+                display: 'flex',
+                flexDirection: { xs: 'column', md: 'row' },
+                gap: 2,
+                alignItems: 'stretch',
+                width: '100%',
+            }}
+        >
+            <Box sx={{ flex: { xs: '1 1 auto', md: '1 1 50%' }, minWidth: 0, width: { xs: '100%', md: 'auto' } }}>
                 <Stack spacing={2}>
                     <Panel title="Inquiry brief" subtitle={project.inquiry_id ? `From inquiry #${project.inquiry_id}` : undefined}>
                         <InfoRow label="Client" value={[contact?.first_name, contact?.last_name].filter(Boolean).join(' ') || '—'} />
@@ -238,7 +254,7 @@ function DiscoveryBrief({
                     ) : null}
                 </Stack>
             </Box>
-            <Box sx={{ flex: '1 1 50%', minWidth: 0 }}>
+            <Box sx={{ flex: { xs: '1 1 auto', md: '1 1 50%' }, minWidth: 0, width: { xs: '100%', md: 'auto' } }}>
                 <Panel
                     title="Intake answers"
                     subtitle={intakeRows.length ? undefined : 'No discovery-call questionnaire was submitted. Showing public intake when available.'}
