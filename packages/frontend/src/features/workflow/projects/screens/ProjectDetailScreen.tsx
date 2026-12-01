@@ -86,7 +86,7 @@ export default function ProjectDetailScreen() {
     /* ---- Loading / error guards ---- */
     if (isLoading) {
         return (
-            <Box sx={{ width: '100%', px: 3, py: 4 }}>
+            <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}>
                 <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" minHeight="400px" gap={2}>
                     <Box sx={{ position: 'relative' }}>
                         <CircularProgress size={48} thickness={3} sx={{ color: '#3b82f6' }} />
@@ -100,11 +100,12 @@ export default function ProjectDetailScreen() {
         );
     }
 
-    if (error) return <Box sx={{ width: '100%', px: 3, py: 4 }}><Alert severity="error">Failed to load project</Alert></Box>;
-    if (!project) return <Box sx={{ width: '100%', px: 3, py: 4 }}><Alert severity="warning">Project not found</Alert></Box>;
+    if (error) return <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}><Alert severity="error">Failed to load project</Alert></Box>;
+    if (!project) return <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}><Alert severity="warning">Project not found</Alert></Box>;
 
     return (
-        <Box sx={{ minHeight: '100vh', p: 3 }}>
+        // Studio layout already pads the content column — avoid a second p:3 that insets the header.
+        <Box sx={{ minHeight: '100%', pb: { xs: 2, md: 3 } }}>
             {/* --- PROJECT HEADER --- */}
             <ProjectHeader
                 project={project}
@@ -113,7 +114,7 @@ export default function ProjectDetailScreen() {
             />
 
             {/* --- TABS --- */}
-            <Box sx={{ mb: 3 }}>
+            <Box sx={{ mb: { xs: 2, md: 3 } }}>
                 <Tabs
                     value={activeTab}
                     onChange={(_, newValue) => setActiveTab(newValue)}
@@ -121,12 +122,14 @@ export default function ProjectDetailScreen() {
                     scrollButtons="auto"
                     sx={{
                         borderBottom: '1px solid rgba(148, 163, 184, 0.12)',
+                        minHeight: { xs: 40, md: 44 },
                         '& .MuiTab-root': {
                             textTransform: 'none',
-                            fontSize: '0.95rem',
+                            fontSize: { xs: '0.85rem', md: '0.95rem' },
                             fontWeight: 600,
                             color: '#64748b',
-                            minHeight: 44,
+                            minHeight: { xs: 40, md: 44 },
+                            px: { xs: 1.25, md: 2 },
                             '&.Mui-selected': {
                                 color: '#3b82f6',
                             },
