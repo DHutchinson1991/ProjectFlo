@@ -28,7 +28,6 @@ import {
     Delete as DeleteIcon,
     Place as PlaceIcon,
     Search as SearchIcon,
-    CalendarToday,
     AttachMoney,
     AccessTime,
     Person as PersonIcon,
@@ -287,13 +286,25 @@ export default function InquiriesListScreen() {
     return (
         <Box>
             {/* ===== Header ===== */}
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                <Box>
-                    <Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>
+            <Box
+                sx={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 1,
+                    mb: { xs: 1.25, md: 3 },
+                }}
+            >
+                <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                        variant="h4"
+                        component="h1"
+                        sx={{ fontWeight: 600, fontSize: { xs: '1.35rem', md: undefined }, lineHeight: 1.2 }}
+                    >
                         Inquiries
                     </Typography>
                     {!isLoading && (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: { xs: 0.15, md: 0.5 } }}>
                             {inquiries.length} total{filteredInquiries.length !== inquiries.length ? ` · ${filteredInquiries.length} shown` : ''}
                         </Typography>
                     )}
@@ -302,7 +313,7 @@ export default function InquiriesListScreen() {
                     variant="contained"
                     startIcon={<AddIcon />}
                     onClick={handleCreate}
-                    sx={{ px: 3 }}
+                    sx={{ px: { xs: 1.5, md: 3 }, flexShrink: 0, whiteSpace: 'nowrap' }}
                 >
                     New Inquiry
                 </Button>
@@ -310,8 +321,11 @@ export default function InquiriesListScreen() {
 
             {/* ===== Filter Toolbar ===== */}
             <Box sx={{
-                display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mb: 2.5,
-                p: 2, borderRadius: 2,
+                display: 'flex', flexWrap: 'wrap', alignItems: 'center',
+                gap: { xs: 1, md: 1.5 },
+                mb: { xs: 1.25, md: 2.5 },
+                p: { xs: 1.1, md: 2 },
+                borderRadius: 2,
                 bgcolor: 'rgba(16, 18, 24, 0.4)',
                 border: '1px solid rgba(52, 58, 68, 0.2)',
             }}>
@@ -328,11 +342,15 @@ export default function InquiriesListScreen() {
                             </InputAdornment>
                         ),
                     }}
-                    sx={{ minWidth: 260, flex: 1, maxWidth: 400 }}
+                    sx={{
+                        minWidth: { xs: 0, sm: 220 },
+                        flex: '1 1 180px',
+                        maxWidth: { xs: '100%', md: 400 },
+                    }}
                 />
 
                 {/* Stage filter chips */}
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', width: { xs: '100%', md: 'auto' } }}>
                     <Chip
                         label={`All (${inquiries.length})`}
                         size="small"
@@ -366,11 +384,11 @@ export default function InquiriesListScreen() {
                     })}
                 </Box>
 
-                {/* Spacer */}
-                <Box sx={{ flex: 1 }} />
+                {/* Spacer — desktop only so sort sits on the filter row */}
+                <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
 
                 {/* Sort */}
-                <FormControl size="small" sx={{ minWidth: 150 }}>
+                <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, flex: { xs: '1 1 140px', md: '0 0 auto' } }}>
                     <Select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortOption)}
@@ -411,15 +429,32 @@ export default function InquiriesListScreen() {
                             flex: 1.5,
                             headerIcon: <PersonIcon />,
                             render: (inquiry) => (
-                                <Box>
+                                <Box sx={{ minWidth: 0 }}>
                                     <Typography variant="body2" sx={{ fontWeight: 500 }}>
                                         {inquiry.contact.full_name}
                                     </Typography>
-                                    {inquiry.contact.company_name && (
-                                        <Typography variant="caption" color="text.secondary">
+                                    {inquiry.contact.company_name ? (
+                                        <Typography variant="caption" color="text.secondary" display="block" noWrap>
                                             {inquiry.contact.company_name}
                                         </Typography>
-                                    )}
+                                    ) : null}
+                                    {/* Email rides in the primary block on mobile; desktop keeps the Email column. */}
+                                    {inquiry.contact.email ? (
+                                        <Box
+                                            sx={{
+                                                display: { xs: 'flex', md: 'none' },
+                                                alignItems: 'center',
+                                                gap: 0.5,
+                                                mt: 0.2,
+                                                minWidth: 0,
+                                            }}
+                                        >
+                                            <EmailIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
+                                            <Typography variant="caption" color="text.secondary" noWrap title={inquiry.contact.email}>
+                                                {inquiry.contact.email}
+                                            </Typography>
+                                        </Box>
+                                    ) : null}
                                 </Box>
                             ),
                         },
@@ -428,7 +463,7 @@ export default function InquiriesListScreen() {
                             label: 'Email',
                             flex: 1.5,
                             headerIcon: <EmailIcon />,
-                            mobileLabel: false,
+                            hideOnMobile: true,
                             render: (inquiry) => (
                                 <Typography variant="body2" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={inquiry.contact.email || undefined}>
                                     {inquiry.contact.email || '-'}
@@ -461,13 +496,21 @@ export default function InquiriesListScreen() {
                             label: 'Status',
                             width: 120,
                             mobileRole: 'status',
-                            render: (inquiry) => (
-                                <Chip
-                                    label={(inquiry.status || 'New').replace(/_/g, ' ')}
-                                    size="small"
-                                    sx={{ fontWeight: 600, fontSize: '0.7rem' }}
-                                />
-                            ),
+                            render: (inquiry) => {
+                                const statusLabel = (inquiry.status || 'New').replace(/_/g, ' ');
+                                const stageLabel = inquiry.pipeline_stage || 'New Lead';
+                                // Avoid twin "Proposal Sent" (etc.) chips when status mirrors pipeline stage.
+                                if (statusLabel.toLowerCase() === stageLabel.toLowerCase()) {
+                                    return null;
+                                }
+                                return (
+                                    <Chip
+                                        label={statusLabel}
+                                        size="small"
+                                        sx={{ fontWeight: 600, fontSize: '0.7rem' }}
+                                    />
+                                );
+                            },
                         },
                         {
                             key: 'event_date',
@@ -475,18 +518,27 @@ export default function InquiriesListScreen() {
                             width: 130,
                             headerIcon: <EventIcon />,
                             mobileLabel: 'Event',
-                            render: (inquiry) => (
-                                <Box>
-                                    <Typography variant="body2" color={inquiry.event_date ? 'text.primary' : 'text.secondary'}>
-                                        {inquiry.event_date ? new Date(inquiry.event_date).toLocaleDateString() : '-'}
+                            render: (inquiry) => {
+                                const dateText = inquiry.event_date
+                                    ? new Date(inquiry.event_date).toLocaleDateString()
+                                    : '-';
+                                const typeText = inquiry.event_type ? humanize(inquiry.event_type) : null;
+                                return (
+                                    <Typography
+                                        variant="body2"
+                                        color={inquiry.event_date ? 'text.primary' : 'text.secondary'}
+                                        noWrap
+                                        title={[dateText, typeText].filter(Boolean).join(' · ')}
+                                    >
+                                        {dateText}
+                                        {typeText ? (
+                                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
+                                                {` · ${typeText}`}
+                                            </Box>
+                                        ) : null}
                                     </Typography>
-                                    {inquiry.event_type ? (
-                                        <Typography variant="caption" color="text.secondary">
-                                            {humanize(inquiry.event_type)}
-                                        </Typography>
-                                    ) : null}
-                                </Box>
-                            ),
+                                );
+                            },
                         },
                         {
                             key: 'guests',
@@ -506,7 +558,7 @@ export default function InquiriesListScreen() {
                             headerIcon: <PackageIcon />,
                             mobileLabel: false,
                             render: (inquiry) => (
-                                <Typography variant="body2" color={inquiry.selected_package || inquiry.package_contents_snapshot?.package_name ? 'text.primary' : 'text.secondary'}>
+                                <Typography variant="body2" color={inquiry.selected_package || inquiry.package_contents_snapshot?.package_name ? 'text.primary' : 'text.secondary'} noWrap>
                                     {inquiry.selected_package?.name || inquiry.package_contents_snapshot?.package_name || '-'}
                                 </Typography>
                             ),
@@ -520,7 +572,7 @@ export default function InquiriesListScreen() {
                             render: (inquiry) => {
                                 const packagePrice = getInquiryPrice(inquiry);
                                 return (
-                                    <Typography variant="body2" color={packagePrice ? 'text.primary' : 'text.secondary'}>
+                                    <Typography variant="body2" color={packagePrice ? 'text.primary' : 'text.secondary'} noWrap>
                                         {formatCurrency(packagePrice?.amount, packagePrice?.currency) || '-'}
                                     </Typography>
                                 );
@@ -571,7 +623,7 @@ export default function InquiriesListScreen() {
                             headerIcon: <AccessTime />,
                             mobileLabel: 'Inquired',
                             render: (inquiry) => (
-                                <Typography variant="body2">{new Date(inquiry.created_at).toLocaleDateString()}</Typography>
+                                <Typography variant="body2" noWrap>{new Date(inquiry.created_at).toLocaleDateString()}</Typography>
                             ),
                         },
                         {

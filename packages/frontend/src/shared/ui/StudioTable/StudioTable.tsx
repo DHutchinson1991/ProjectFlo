@@ -143,6 +143,7 @@ const primaryMobileSx = {
 
 const metaValueSx = {
   minWidth: 0,
+  flex: 1,
   color: "rgba(255,255,255,0.55)",
   "& .MuiTypography-root": {
     color: "inherit",
@@ -157,18 +158,28 @@ const metaValueSx = {
   },
 } as const;
 
+const metaLabelSx = {
+  fontSize: "0.625rem",
+  fontWeight: 500,
+  letterSpacing: "0.02em",
+  color: "rgba(255,255,255,0.28)",
+  lineHeight: 1.2,
+  flexShrink: 0,
+  whiteSpace: "nowrap" as const,
+} as const;
+
 const actionsMobileSx = {
   display: "flex",
   justifyContent: "flex-end",
   alignItems: "center",
   flexWrap: "wrap" as const,
   gap: 0.25,
-  mt: 1,
-  pt: 0.75,
+  mt: 0.65,
+  pt: 0.5,
   borderTop: "1px solid rgba(255,255,255,0.06)",
   "& .MuiIconButton-root": {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
   },
   "& > .MuiBox-root": {
     display: "flex",
@@ -268,8 +279,8 @@ export function StudioTable<T>({
                     onRowHover ? () => onRowHover(null, idx) : undefined
                   }
                   sx={{
-                    px: { xs: 1.25, sm: 1.5 },
-                    py: 1.25,
+                    px: { xs: 1.1, sm: 1.35 },
+                    py: 0.9,
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
                     borderLeft: `3px solid ${accentColor}`,
                     cursor: onRowClick ? "pointer" : "default",
@@ -290,7 +301,7 @@ export function StudioTable<T>({
                       justifyContent: "space-between",
                       gap: 1,
                       minWidth: 0,
-                      mb: hasMeta || hasActions ? 0.75 : 0,
+                      mb: hasMeta || hasActions ? 0.45 : 0,
                     }}
                   >
                     {primaryCol ? (
@@ -305,7 +316,7 @@ export function StudioTable<T>({
                           display: "flex",
                           flexDirection: "column",
                           alignItems: "flex-end",
-                          gap: 0.5,
+                          gap: 0.35,
                           flexShrink: 0,
                           maxWidth: "46%",
                           "& .MuiChip-root": {
@@ -315,39 +326,43 @@ export function StudioTable<T>({
                           },
                         }}
                       >
-                        {statusCols.map((col) => (
-                          <Box key={col.key}>{col.render(row, idx)}</Box>
-                        ))}
+                        {statusCols.map((col) => {
+                          const content = col.render(row, idx);
+                          if (content == null || content === false) return null;
+                          return <Box key={col.key}>{content}</Box>;
+                        })}
                       </Box>
                     ) : null}
                   </Box>
 
-                  {/* Secondary meta — quiet, grouped, no ALL-CAPS labels */}
+                  {/* Secondary meta — quiet inline labels, denser grid */}
                   {hasMeta ? (
                     <Box
                       sx={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 0.65,
+                        display: "grid",
+                        gridTemplateColumns:
+                          metaCols.length > 1
+                            ? "minmax(0, 1fr) minmax(0, 1fr)"
+                            : "minmax(0, 1fr)",
+                        columnGap: 1,
+                        rowGap: 0.35,
                         minWidth: 0,
                       }}
                     >
                       {metaCols.map((col) => {
                         const quietLabel = resolveMetaLabel(col);
                         return (
-                          <Box key={col.key} sx={{ minWidth: 0 }}>
+                          <Box
+                            key={col.key}
+                            sx={{
+                              minWidth: 0,
+                              display: "flex",
+                              alignItems: "baseline",
+                              gap: 0.6,
+                            }}
+                          >
                             {quietLabel ? (
-                              <Typography
-                                component="div"
-                                sx={{
-                                  fontSize: "0.625rem",
-                                  fontWeight: 500,
-                                  letterSpacing: "0.02em",
-                                  color: "rgba(255,255,255,0.28)",
-                                  mb: 0.15,
-                                  lineHeight: 1.2,
-                                }}
-                              >
+                              <Typography component="span" sx={metaLabelSx}>
                                 {quietLabel}
                               </Typography>
                             ) : null}
