@@ -6,7 +6,7 @@ import { CheckCircle, EmailOutlined, Phone, OpenInNew } from '@mui/icons-materia
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
 import { getDisplayEmail } from '../../lib';
-import { readBookerName, readInquiryStatusLabel } from '../../mappers/command-center-facts';
+import { readBookerName } from '../../mappers/command-center-facts';
 import type { ContactInfoProps } from './types';
 
 export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnackbar }: ContactInfoProps) {
@@ -189,12 +189,6 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                         <Box onClick={() => setEditingField('name')} sx={{ cursor: 'pointer', '&:hover': { opacity: 0.8 }, minWidth: 0 }}>
                             <Typography sx={{ fontWeight: 800, color: '#f1f5f9', fontSize: { xs: '0.95rem', md: '1.05rem' }, lineHeight: 1.15, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {fullName || 'Add name'}
-                            </Typography>
-                            <Typography sx={{ fontSize: { xs: '0.55rem', md: '0.58rem' }, color: '#64748b', letterSpacing: '0.04em', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {readInquiryStatusLabel(inquiry.status)}
-                                {inquiry.client_id
-                                    ? ` · Account ${inquiry.client_id}${inquiry.client?.display_name ? ` · ${inquiry.client.display_name}` : ''}`
-                                    : ' · No customer account linked'}
                             </Typography>
                         </Box>
                     )}
