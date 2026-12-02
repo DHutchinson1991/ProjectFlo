@@ -1,4 +1,4 @@
-import { buildCustomerSnapshot, readSnapshotInput } from './customer-snapshot';
+import { buildCustomerSnapshot, readSnapshotInput, venueFromStory } from './customer-snapshot';
 
 describe('customer snapshot', () => {
     it('uses only the facts that were given', () => {
@@ -21,8 +21,8 @@ describe('customer snapshot', () => {
         });
         const text = buildCustomerSnapshot(input);
         expect(text).toContain('Alex Morgan and Jordan Lee are planning a wedding.');
-        expect(text).toContain('The date is still unknown.');
-        expect(text).toContain('The location they gave is Shropshire.');
+        expect(text).toContain('Date still unknown.');
+        expect(text).toContain('Venue Shropshire.');
         expect(text).toContain('They prefer an intimate wedding atmosphere.');
         expect(text).toContain('They want the evening speeches kept.');
         expect(text).not.toContain('They chose');
@@ -45,7 +45,8 @@ describe('customer snapshot', () => {
             eventCategory: 'wedding',
         }));
         expect(text).toContain('They prefer an intimate wedding atmosphere.');
-        expect(text).toContain('The date is still unknown.');
+        expect(text).toContain('Date still unknown.');
+        expect(text).toContain('Venue Combermere Abbey.');
         expect(text).not.toContain('stretch');
         expect(text).not.toContain('Guarded');
         expect(text).not.toContain('[');
@@ -77,6 +78,54 @@ describe('customer snapshot', () => {
             eventTimeframe: null,
             eventCategory: null,
         }));
-        expect(text).toBe('This inquiry is for an event. The date is still unknown. The venue is still unknown.');
+        expect(text).toBe('This inquiry is for an event. Date still unknown. Venue still unknown.');
+    });
+
+    it('uses discovery venue_story when intake has no venue (Jackson / Memoirs)', () => {
+        const text = buildCustomerSnapshot(readSnapshotInput({
+            booker: 'Dave Bishop',
+            intake: {},
+            discoveryResponses: {
+                venue_story:
+                    'Memoirs Banqueting, 2 Bradford Place, Walsall, WS1 1PL. Familiar family venue — also hosted Dylan’s baby shower — chosen again for Jackson’s first birthday.',
+                must_have_shots:
+                    'Entrance; Mickey and Minnie meet-and-greet; games (pass the parcel, Simon Says, children’s dancing, Hokey Cokey, limbo, sweet hunt, balloon swords, glitter tattoos); Happy Birthday song; cake cutting; Polly and Dave with both boys; messages from Polly, Dave, Dylan, grandparents and uncle; friends’ short wishes; Dave dancing and the conga.',
+            },
+            discoverySentiment: { wedding_vibe: ['Party', 'Relaxed'] },
+            dateState: 'Exact',
+            eventDate: new Date('2026-03-21'),
+            eventTimeframe: null,
+            eventCategory: 'birthday',
+        }));
+        expect(text).toContain('Dave Bishop is planning a birthday.');
+        expect(text).toContain('Date 21 March 2026.');
+        expect(text).toContain('Venue Memoirs Banqueting, 2 Bradford Place, Walsall, WS1 1PL.');
+        expect(text).not.toContain('Venue still unknown');
+        expect(text).toContain('They prefer a party and relaxed atmosphere.');
+        expect(text).not.toContain('wedding atmosphere');
+        expect(text).not.toContain('Mickey and Minnie');
+        expect(text).toContain('They want entrance kept.');
+    });
+
+    it('prefers a resolved venue over discovery story text', () => {
+        const text = buildCustomerSnapshot(readSnapshotInput({
+            booker: 'Alex Morgan',
+            intake: {},
+            discoveryResponses: { venue_story: 'Some other hall — maybe later.' },
+            discoverySentiment: null,
+            dateState: 'Unknown',
+            eventDate: null,
+            eventTimeframe: null,
+            eventCategory: 'wedding',
+            resolvedVenue: 'Combermere Abbey',
+        }));
+        expect(text).toContain('Venue Combermere Abbey.');
+        expect(text).not.toContain('Some other hall');
+    });
+
+    it('extracts a short place line from venue_story', () => {
+        expect(venueFromStory(
+            'Memoirs Banqueting, 2 Bradford Place, Walsall, WS1 1PL. Familiar family venue — also hosted Dylan’s baby shower.',
+        )).toBe('Memoirs Banqueting, 2 Bradford Place, Walsall, WS1 1PL');
     });
 });

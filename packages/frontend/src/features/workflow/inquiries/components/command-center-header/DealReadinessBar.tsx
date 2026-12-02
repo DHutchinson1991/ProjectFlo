@@ -51,10 +51,14 @@ export default function DealReadinessBar({ inquiry }: DealReadinessBarProps) {
         <Box
             sx={{
                 display: 'flex',
-                flexWrap: 'wrap',
-                gap: 0.75,
-                px: 2.5,
-                pb: 1.5,
+                flexWrap: { xs: 'nowrap', md: 'wrap' },
+                gap: { xs: 0.5, md: 0.75 },
+                px: { xs: 1.5, md: 2.5 },
+                pb: { xs: 1, md: 1.5 },
+                overflowX: { xs: 'auto', md: 'visible' },
+                WebkitOverflowScrolling: 'touch',
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
             }}
         >
             {STEPS.map((step) => {

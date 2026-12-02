@@ -87,7 +87,7 @@ function Snapshot({ brief, inquiryId, onChange }: { brief: InquiryColumnBrief; i
                     onChange={(event) => setDraft(event.target.value)}
                 />
             ) : (
-                <Typography sx={{ color: '#e2e8f0', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                <Typography sx={{ color: '#e2e8f0', fontSize: { xs: '0.82rem', md: '0.9rem' }, lineHeight: 1.45 }}>
                     {brief.snapshot || 'The snapshot is written when inquiry or discovery answers are saved.'}
                 </Typography>
             )}

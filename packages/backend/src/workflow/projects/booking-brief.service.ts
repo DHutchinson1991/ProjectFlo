@@ -95,6 +95,12 @@ export class BookingBriefService {
         const discoveryResponses = record(discovery?.responses);
         const same = text(intake, 'reception_same_place');
         const state = receptionState(same);
+        const resolvedVenue = [
+            inquiry.ceremony_location?.name,
+            inquiry.ceremony_customer_text,
+            inquiry.reception_location?.name,
+            inquiry.reception_customer_text,
+        ].find((value) => typeof value === 'string' && value.trim())?.trim() ?? null;
         const generated = buildCustomerSnapshot(readSnapshotInput({
             booker: joinName(inquiry.contact.first_name, inquiry.contact.last_name),
             intake,
@@ -104,6 +110,7 @@ export class BookingBriefService {
             eventDate: inquiry.wedding_date,
             eventTimeframe: inquiry.event_timeframe,
             eventCategory: inquiry.event_category,
+            resolvedVenue,
         }));
         const snapshot = options.source === 'answers'
             ? generated

@@ -163,8 +163,8 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
 
     return (
         <>
-            {/* Mission control qualified button */}
-            {!(isQualified && isWelcomeSent) && (
+            {/* Qualify only while still in the inquiry pipeline — booked projects use Open project. */}
+            {!inquiry.project_id && !(isQualified && isWelcomeSent) && (
                 <Button
                     id="qualify-respond-section"
                     variant="contained"
@@ -184,12 +184,12 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                         '&:hover': {
                             background: 'linear-gradient(135deg, #4f46e5, #6d28d9)',
                         },
-                        fontSize: '0.72rem',
+                        fontSize: { xs: '0.68rem', md: '0.72rem' },
                         fontWeight: 700,
                         borderRadius: 2,
                         textTransform: 'none',
-                        px: 1.5,
-                        py: 0.5,
+                        px: { xs: 1.1, md: 1.5 },
+                        py: 0.45,
                         '&.Mui-disabled': {
                             opacity: 0.6,
                         },
@@ -204,7 +204,7 @@ export default function HeaderActions({ inquiry, inquiryTasks, submission, onRef
                     href={`/projects/${inquiry.project_id}`}
                     variant="contained"
                     size="small"
-                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
+                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2, fontSize: { xs: '0.68rem', md: '0.72rem' }, px: { xs: 1.1, md: 1.5 }, py: 0.45 }}
                 >
                     Open project
                 </Button>

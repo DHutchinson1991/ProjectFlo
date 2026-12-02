@@ -2,7 +2,13 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../platform/prisma/prisma.service';
 import { VenueResearchService } from '../../locations/venue-research/venue-research.service';
-import { buildCustomerSnapshot, readSnapshotInput, snapshotFingerprint } from '../customer-snapshot';
+import {
+    buildCustomerSnapshot,
+    readSnapshotInput,
+    snapshotFingerprint,
+    venueFromIntake,
+    venueFromStory,
+} from '../customer-snapshot';
 
 const PRIORITY_FIELDS: Array<[string, string]> = [
     ['venue_story', 'Venue'],
@@ -27,6 +33,12 @@ export class InquiryColumnService {
         const discovery = inquiry.inquiry_wizard_submissions.find((item) => item.template.stage === 'DISCOVERY_CALL');
         const discoveryResponses = record(discovery?.responses);
         const sentiment = record(discovery?.sentiment);
+        const resolvedVenue = firstFilled(
+            inquiry.ceremony_location?.name,
+            inquiry.ceremony_customer_text,
+            inquiry.reception_location?.name,
+            inquiry.reception_customer_text,
+        );
         const input = readSnapshotInput({
             booker: joinName(inquiry.contact.first_name, inquiry.contact.last_name),
             intake,
@@ -36,14 +48,23 @@ export class InquiryColumnService {
             eventDate: inquiry.wedding_date,
             eventTimeframe: inquiry.event_timeframe,
             eventCategory: inquiry.event_category,
+            resolvedVenue,
         });
+        const generated = buildCustomerSnapshot(input);
         const currentFingerprint = snapshotFingerprint(input);
+        const manual = inquiry.snapshot_mode === 'manual';
+        const ceremonyCustomerText = firstFilled(
+            inquiry.ceremony_customer_text,
+            venueFromIntake(intake),
+            venueFromStory(text(discoveryResponses, 'venue_story')),
+        );
         return {
-            snapshot: inquiry.customer_snapshot,
-            snapshotMode: inquiry.snapshot_mode === 'manual' ? 'manual' : 'automatic',
-            snapshotStale: inquiry.snapshot_mode === 'manual' && inquiry.snapshot_fingerprint !== currentFingerprint,
+            // Automatic mode always reflects current answers so venue_story / linked places show without a forced restore.
+            snapshot: manual ? inquiry.customer_snapshot : generated,
+            snapshotMode: manual ? 'manual' : 'automatic',
+            snapshotStale: manual && inquiry.snapshot_fingerprint !== currentFingerprint,
             priorities: priorities(discoveryResponses),
-            ceremony: this.placeView('ceremony', inquiry.ceremony_customer_text, inquiry.ceremony_location, inquiry.ceremony_candidates, intake),
+            ceremony: this.placeView('ceremony', ceremonyCustomerText, inquiry.ceremony_location, inquiry.ceremony_candidates, intake),
             reception: this.placeView('reception', inquiry.reception_customer_text, inquiry.reception_location, inquiry.reception_candidates, intake),
             receptionSamePlace: text(intake, 'reception_same_place') === 'yes',
             receptionState: text(intake, 'reception_same_place') === 'yes'
@@ -113,15 +134,23 @@ export class InquiryColumnService {
         if (!force && inquiry.snapshot_mode === 'manual') return;
         const intake = record(inquiry.inquiry_wizard_submissions.find((item) => item.template.stage === 'INTAKE')?.responses);
         const discovery = inquiry.inquiry_wizard_submissions.find((item) => item.template.stage === 'DISCOVERY_CALL');
+        const discoveryResponses = record(discovery?.responses);
+        const resolvedVenue = firstFilled(
+            inquiry.ceremony_location?.name,
+            inquiry.ceremony_customer_text,
+            inquiry.reception_location?.name,
+            inquiry.reception_customer_text,
+        );
         const input = readSnapshotInput({
             booker: joinName(inquiry.contact.first_name, inquiry.contact.last_name),
             intake,
-            discoveryResponses: record(discovery?.responses),
+            discoveryResponses,
             discoverySentiment: record(discovery?.sentiment),
             dateState: inquiry.date_state,
             eventDate: inquiry.wedding_date,
             eventTimeframe: inquiry.event_timeframe,
             eventCategory: inquiry.event_category,
+            resolvedVenue,
         });
         await this.prisma.inquiries.update({
             where: { id: inquiryId },
@@ -155,7 +184,15 @@ export class InquiryColumnService {
                 osmId: item.osmId,
             })));
         }
-        if (!location) return emptyView(role, customerText, 'unknown', 'Unknown', []);
+        if (!location) {
+            return emptyView(
+                role,
+                customerText,
+                'unknown',
+                customerText ? 'Named' : 'Unknown',
+                [],
+            );
+        }
         const approximate = location.identity_status === 'approximate' || location.precision === 'APPROXIMATE' && location.lat == null && location.suggested_lat == null;
         const bounds = location.bbox_south != null && location.bbox_north != null && location.bbox_west != null && location.bbox_east != null
             ? { south: location.bbox_south, north: location.bbox_north, west: location.bbox_west, east: location.bbox_east }
@@ -297,4 +334,11 @@ function text(recordValue: Record<string, unknown>, key: string): string | null 
 function joinName(first: string | null, last: string | null): string | null {
     const name = [first, last].filter(Boolean).join(' ').trim();
     return name || null;
+}
+
+function firstFilled(...values: Array<string | null | undefined>): string | null {
+    for (const value of values) {
+        if (typeof value === 'string' && value.trim()) return value.trim();
+    }
+    return null;
 }

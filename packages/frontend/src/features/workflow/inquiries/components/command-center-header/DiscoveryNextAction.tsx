@@ -36,13 +36,13 @@ export default function DiscoveryNextAction({ inquiryId }: { inquiryId: number }
     return (
         <Box
             sx={{
-                px: 2.5,
-                py: 1.25,
+                px: { xs: 1.5, md: 2.5 },
+                py: { xs: 0.85, md: 1.25 },
                 borderTop: '1px solid rgba(245,158,11,0.15)',
                 bgcolor: 'rgba(245,158,11,0.06)',
                 display: 'flex',
                 alignItems: 'baseline',
-                gap: 1.5,
+                gap: { xs: 1, md: 1.5 },
                 flexWrap: 'wrap',
             }}
         >

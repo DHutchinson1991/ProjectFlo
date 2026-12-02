@@ -65,25 +65,27 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
             sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 2,
+                gap: { xs: 1, md: 2 },
                 borderRadius: 2,
-                px: 1,
-                py: 0.5,
-                mx: -1,
+                px: { xs: 0, md: 1 },
+                py: { xs: 0, md: 0.5 },
+                mx: { xs: 0, md: -1 },
+                width: { xs: '100%', md: 'auto' },
+                minWidth: 0,
             }}
         >
             {/* Avatar with status indicator */}
             <Box sx={{ position: 'relative', flexShrink: 0 }}>
                 <Box
                     sx={{
-                        width: 48,
-                        height: 48,
+                        width: { xs: 36, md: 48 },
+                        height: { xs: 36, md: 48 },
                         borderRadius: '50%',
                         background: `linear-gradient(135deg, ${conversionData.color}, ${conversionData.color}99)`,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: '0.9rem',
+                        fontSize: { xs: '0.75rem', md: '0.9rem' },
                         fontWeight: 800,
                         color: '#fff',
                         boxShadow: `0 4px 16px ${conversionData.color}30`,
@@ -95,10 +97,10 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                 <Box
                     sx={{
                         position: 'absolute',
-                        bottom: 1,
-                        right: 1,
-                        width: 12,
-                        height: 12,
+                        bottom: 0,
+                        right: 0,
+                        width: { xs: 10, md: 12 },
+                        height: { xs: 10, md: 12 },
                         borderRadius: '50%',
                         bgcolor: conversionData.color,
                         border: '2px solid rgba(16, 18, 24, 0.9)',
@@ -107,9 +109,9 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                 />
             </Box>
 
-            {/* Name + inline edit */}
-            <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.1, minWidth: 0 }}>
+            {/* Name + meta + contact */}
+            <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, gap: { xs: 0.35, md: 0 } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, md: 1.1 }, minWidth: 0 }}>
                     <Button
                         variant="outlined"
                         size="small"
@@ -125,12 +127,12 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                         sx={{
                             borderColor: 'rgba(96, 165, 250, 0.3)',
                             color: '#93bbfc',
-                            fontSize: '0.66rem',
+                            fontSize: { xs: '0.6rem', md: '0.66rem' },
                             fontWeight: 700,
                             borderRadius: 1.75,
                             textTransform: 'none',
-                            px: 1.1,
-                            py: 0.25,
+                            px: { xs: 0.85, md: 1.1 },
+                            py: 0.2,
                             minWidth: 'auto',
                             flexShrink: 0,
                             '&:hover': {
@@ -183,10 +185,10 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                         </Box>
                     ) : (
                         <Box onClick={() => setEditingField('name')} sx={{ cursor: 'pointer', '&:hover': { opacity: 0.8 }, minWidth: 0 }}>
-                            <Typography sx={{ fontWeight: 800, color: '#f1f5f9', fontSize: '1.05rem', lineHeight: 1.2, letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>
+                            <Typography sx={{ fontWeight: 800, color: '#f1f5f9', fontSize: { xs: '0.95rem', md: '1.05rem' }, lineHeight: 1.15, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {fullName || 'Add name'}
                             </Typography>
-                            <Typography sx={{ fontSize: '0.58rem', color: '#64748b', letterSpacing: '0.04em', fontWeight: 600 }}>
+                            <Typography sx={{ fontSize: { xs: '0.55rem', md: '0.58rem' }, color: '#64748b', letterSpacing: '0.04em', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {readInquiryStatusLabel(inquiry.status)}
                                 {inquiry.client_id
                                     ? ` · Account ${inquiry.client_id}${inquiry.client?.display_name ? ` · ${inquiry.client.display_name}` : ''}`
@@ -195,76 +197,68 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                         </Box>
                     )}
                 </Box>
-            </Box>
 
-            {/* Divider */}
-            <Box sx={{ width: '1px', height: 32, bgcolor: 'rgba(52, 58, 68, 0.35)', flexShrink: 0 }} />
+                {/* Email + Phone — wrap under name on phone */}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1.25, md: 3 }, minWidth: 0, flexWrap: 'wrap' }}>
+                    {editingField === 'email' ? (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                            <EmailOutlined sx={{ fontSize: 14, color: '#818cf8' }} />
+                            <TextField
+                                size="small"
+                                variant="standard"
+                                placeholder="Email"
+                                fullWidth
+                                value={contactForm.email}
+                                onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
+                                onKeyDown={(e) => handleContactKeyDown(e, 'email')}
+                                autoFocus
+                                sx={{ '& input': { color: '#cbd5e1', fontSize: '0.8rem' } }}
+                            />
+                            <IconButton size="small" onClick={() => handleContactFieldSave('email')} sx={{ color: '#22c55e' }}>
+                                <CheckCircle sx={{ fontSize: 14 }} />
+                            </IconButton>
+                        </Box>
+                    ) : (
+                        <Box
+                            onClick={() => setEditingField('email')}
+                            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', '&:hover': { opacity: 0.8 }, minWidth: 0, maxWidth: '100%' }}
+                        >
+                            <EmailOutlined sx={{ fontSize: 13, color: '#818cf8', flexShrink: 0 }} />
+                            <Typography sx={{ fontSize: { xs: '0.72rem', md: '0.8rem' }, color: displayEmail ? '#cbd5e1' : '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {displayEmail || 'Add email'}
+                            </Typography>
+                        </Box>
+                    )}
 
-            {/* Email + Phone side by side */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, minWidth: 0, flex: 1 }}>
-                {/* Email */}
-                {editingField === 'email' ? (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                        <EmailOutlined sx={{ fontSize: 14, color: '#818cf8' }} />
-                        <TextField
-                            size="small"
-                            variant="standard"
-                            placeholder="Email"
-                            fullWidth
-                            value={contactForm.email}
-                            onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
-                            onKeyDown={(e) => handleContactKeyDown(e, 'email')}
-                            autoFocus
-                            sx={{ '& input': { color: '#cbd5e1', fontSize: '0.8rem' } }}
-                        />
-                        <IconButton size="small" onClick={() => handleContactFieldSave('email')} sx={{ color: '#22c55e' }}>
-                            <CheckCircle sx={{ fontSize: 14 }} />
-                        </IconButton>
-                    </Box>
-                ) : (
-                    <Box
-                        onClick={() => setEditingField('email')}
-                        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer', '&:hover': { opacity: 0.8 }, minWidth: 0 }}
-                    >
-                        <EmailOutlined sx={{ fontSize: 14, color: '#818cf8', flexShrink: 0 }} />
-                        <Typography sx={{ fontSize: '0.8rem', color: displayEmail ? '#cbd5e1' : '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {displayEmail || 'Add email'}
-                        </Typography>
-                    </Box>
-                )}
-
-                {/* Subtle separator */}
-                <Box sx={{ width: '1px', height: 18, bgcolor: 'rgba(52, 58, 68, 0.25)', flexShrink: 0 }} />
-
-                {/* Phone */}
-                {editingField === 'phone_number' ? (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                        <Phone sx={{ fontSize: 14, color: '#34d399' }} />
-                        <TextField
-                            size="small"
-                            variant="standard"
-                            placeholder="Phone"
-                            value={contactForm.phone_number}
-                            onChange={(e) => setContactForm((p) => ({ ...p, phone_number: e.target.value }))}
-                            onKeyDown={(e) => handleContactKeyDown(e, 'phone_number')}
-                            autoFocus
-                            sx={{ '& input': { color: '#cbd5e1', fontSize: '0.8rem' } }}
-                        />
-                        <IconButton size="small" onClick={() => handleContactFieldSave('phone_number')} sx={{ color: '#22c55e' }}>
-                            <CheckCircle sx={{ fontSize: 14 }} />
-                        </IconButton>
-                    </Box>
-                ) : (
-                    <Box
-                        onClick={() => setEditingField('phone_number')}
-                        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
-                    >
-                        <Phone sx={{ fontSize: 14, color: '#34d399', flexShrink: 0 }} />
-                        <Typography sx={{ fontSize: '0.8rem', color: phone ? '#cbd5e1' : '#475569', whiteSpace: 'nowrap' }}>
-                            {phone || 'Add phone'}
-                        </Typography>
-                    </Box>
-                )}
+                    {editingField === 'phone_number' ? (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                            <Phone sx={{ fontSize: 14, color: '#34d399' }} />
+                            <TextField
+                                size="small"
+                                variant="standard"
+                                placeholder="Phone"
+                                value={contactForm.phone_number}
+                                onChange={(e) => setContactForm((p) => ({ ...p, phone_number: e.target.value }))}
+                                onKeyDown={(e) => handleContactKeyDown(e, 'phone_number')}
+                                autoFocus
+                                sx={{ '& input': { color: '#cbd5e1', fontSize: '0.8rem' } }}
+                            />
+                            <IconButton size="small" onClick={() => handleContactFieldSave('phone_number')} sx={{ color: '#22c55e' }}>
+                                <CheckCircle sx={{ fontSize: 14 }} />
+                            </IconButton>
+                        </Box>
+                    ) : (
+                        <Box
+                            onClick={() => setEditingField('phone_number')}
+                            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
+                        >
+                            <Phone sx={{ fontSize: 13, color: '#34d399', flexShrink: 0 }} />
+                            <Typography sx={{ fontSize: { xs: '0.72rem', md: '0.8rem' }, color: phone ? '#cbd5e1' : '#475569', whiteSpace: 'nowrap' }}>
+                                {phone || 'Add phone'}
+                            </Typography>
+                        </Box>
+                    )}
+                </Box>
             </Box>
         </Box>
     );
