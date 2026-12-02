@@ -13,8 +13,8 @@ import {
     Stack,
     ListItemIcon,
     ListItemText,
-    CircularProgress,
     Alert,
+    Skeleton,
 } from "@mui/material";
 import {
     Business as BusinessIcon,
@@ -31,6 +31,29 @@ interface BrandSelectorProps {
     className?: string;
 }
 
+function BrandChipSkeleton() {
+    return (
+        <Box
+            sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 1,
+                minWidth: { xs: 96, md: 120 },
+                height: 44,
+                px: { xs: 1, md: 1.5 },
+                border: "1px solid",
+                borderColor: "divider",
+                borderRadius: 1,
+                bgcolor: "background.paper",
+            }}
+            aria-hidden
+        >
+            <Skeleton variant="circular" width={24} height={24} />
+            <Skeleton variant="text" width={96} height={20} />
+        </Box>
+    );
+}
+
 export function BrandSelector({
     variant = "header",
     size = "medium",
@@ -43,13 +66,15 @@ export function BrandSelector({
         isLoading,
         error,
         switchBrand,
-        isBrandSelected,
     } = useBrand();
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const open = Boolean(anchorEl);
+    const brandsReady = availableBrands.length > 0;
+    const menuDisabled = isLoading || !brandsReady;
 
     const handleClick = (event: React.MouseEvent<HTMLElement>) => {
+        if (menuDisabled) return;
         setAnchorEl(event.currentTarget);
     };
 
@@ -66,8 +91,7 @@ export function BrandSelector({
         }
     };
 
-    // Brand avatar component
-    const BrandAvatar = ({ brand }: { brand: any }) => (
+    const BrandAvatar = ({ brand }: { brand: { name: string } }) => (
         <Avatar
             sx={{
                 width: 24,
@@ -81,38 +105,27 @@ export function BrandSelector({
         </Avatar>
     );
 
-    if (isLoading) {
-        return (
-            <Box
-                sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    minWidth: { xs: 96, md: 120 },
-                    height: 44,
-                }}
-            >
-                <CircularProgress size={20} />
-                <Typography variant="body2" sx={{ ml: 1 }}>
-                    Loading...
-                </Typography>
-            </Box>
-        );
-    }
+    // Keep last-known brand visible; never replace it with a spinner.
+    if (!currentBrand) {
+        if (isLoading) {
+            return <BrandChipSkeleton />;
+        }
 
-    if (error) {
-        return (
-            <Alert severity="error" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
-                Failed to load brands
-            </Alert>
-        );
-    }
+        if (error) {
+            return (
+                <Alert severity="error" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
+                    Failed to load brands
+                </Alert>
+            );
+        }
 
-    if (!availableBrands || availableBrands.length === 0) {
-        return (
-            <Alert severity="info" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
-                No brands available
-            </Alert>
-        );
+        if (!brandsReady) {
+            return (
+                <Alert severity="info" sx={{ minWidth: { xs: 120, md: 200 }, py: 0.5 }}>
+                    No brands available
+                </Alert>
+            );
+        }
     }
 
     return (
@@ -121,6 +134,7 @@ export function BrandSelector({
                 onClick={handleClick}
                 variant="outlined"
                 size={size}
+                disabled={menuDisabled}
                 endIcon={<ArrowDownIcon />}
                 aria-label={
                     currentBrand
@@ -206,7 +220,6 @@ export function BrandSelector({
                     },
                 }}
             >
-                {/* Current Brand Section */}
                 {currentBrand && (
                     <>
                         <MenuItem
@@ -236,7 +249,6 @@ export function BrandSelector({
                     </>
                 )}
 
-                {/* Brand Switcher Section */}
                 {availableBrands.length > 1 && (
                     <>
                         <Box sx={{ px: 2, py: 0.5 }}>
@@ -245,7 +257,7 @@ export function BrandSelector({
                             </Typography>
                         </Box>
                         {availableBrands
-                            .filter(brand => brand.id !== currentBrand?.id)
+                            .filter((brand) => brand.id !== currentBrand?.id)
                             .map((brand) => (
                                 <MenuItem
                                     key={brand.id}
@@ -272,7 +284,6 @@ export function BrandSelector({
                     </>
                 )}
 
-                {/* Brand Management Section */}
                 <MenuItem
                     component={Link}
                     href="/manager/brands/new"

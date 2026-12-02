@@ -1,0 +1,17 @@
+---
+description: When the user says Ship, commit and push to origin/master for Vercel
+alwaysApply: true
+---
+
+# Ship to Vercel
+
+When the user says **Ship** (alone or clearly meaning publish this work):
+
+1. Stage the relevant finished changes for this task (no secrets, `.env`, or credentials).
+2. Commit on `master` with a concise message focused on why.
+3. Push to `origin/master` with a normal push (never force-push).
+4. Reply with the commit SHA and that Vercel will deploy from `master`.
+
+This supersedes the general “only commit/push when asked” preference **for this repo**, but only when the user says Ship (or an unambiguous publish/ship synonym in the same request).
+
+Do not Ship if there is a blocker, a security concern, or nothing to commit. Do not include unrelated dirty work from other agents unless the user says to include it.

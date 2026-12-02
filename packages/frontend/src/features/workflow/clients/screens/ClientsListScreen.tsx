@@ -29,6 +29,7 @@ import {
     TableBody,
 } from '@mui/material';
 import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
     Visibility as ViewIcon,
@@ -80,7 +81,7 @@ export function ClientsListScreen() {
     const { currentBrand } = useBrand();
     const clientsQuery = useClients();
     const clients = clientsQuery.data ?? [];
-    const isLoading = !currentBrand || clientsQuery.isLoading;
+    const isLoading = clientsQuery.isLoading && clientsQuery.data === undefined;
     const loadClients = () => clientsQuery.refetch();
 
     // Dialog states
@@ -278,11 +279,7 @@ export function ClientsListScreen() {
                     </Typography>
 
                     {isLoading ? (
-                        <Box sx={{ textAlign: 'center', py: 4 }}>
-                            <Typography variant="body1" color="text.secondary">
-                                Loading clients...
-                            </Typography>
-                        </Box>
+                        <StudioListSkeleton rows={8} showToolbar={false} />
                     ) : clients.length === 0 ? (
                         <Box sx={{ textAlign: 'center', py: 4 }}>
                             <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>

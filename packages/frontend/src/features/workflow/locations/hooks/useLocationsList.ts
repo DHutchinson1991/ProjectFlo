@@ -24,8 +24,8 @@ export const locationKeys = {
 };
 
 export function useLocationsList(filters?: LocationsListFilters) {
-    const { currentBrand } = useBrand();
-    const brandId = currentBrand?.id;
+    const { currentBrandId } = useBrand();
+    const brandId = currentBrandId ?? undefined;
     const queryClient = useQueryClient();
 
     const params = {
@@ -67,7 +67,7 @@ export function useLocationsList(filters?: LocationsListFilters) {
 
     return {
         locations: locationsQuery.data ?? [],
-        loading: locationsQuery.isPending,
+        loading: locationsQuery.isLoading && locationsQuery.data === undefined,
         isError: locationsQuery.isError,
         saveMutation,
         deleteMutation,

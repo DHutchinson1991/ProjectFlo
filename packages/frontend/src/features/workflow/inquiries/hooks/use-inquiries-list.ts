@@ -7,8 +7,8 @@ export const inquiryListKey = (brandId: number) => ["inquiries", "list", brandId
 export const INQUIRY_LIST_STALE_MS = 5 * 60 * 1000;
 
 export function useInquiriesList() {
-  const { currentBrand } = useBrand();
-  const brandId = currentBrand?.id;
+  const { currentBrandId } = useBrand();
+  const brandId = currentBrandId ?? undefined;
 
   return useQuery({
     queryKey: brandId ? inquiryListKey(brandId) : ["inquiries", "list", "none"],

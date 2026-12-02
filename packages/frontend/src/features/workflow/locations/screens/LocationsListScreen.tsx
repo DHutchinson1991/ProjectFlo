@@ -5,7 +5,6 @@ import {
     Alert,
     Box,
     Button,
-    CircularProgress,
     FormControl,
     IconButton,
     InputAdornment,
@@ -22,6 +21,7 @@ import {
     Search as SearchIcon,
 } from '@mui/icons-material';
 import { StudioTable } from '@/shared/ui/StudioTable';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { sectionColors } from '@/shared/theme/tokens';
 import type { LocationsLibrary, CreateLocationRequest, LocationCapacityFilter } from '../types';
 import { LocationCreateDialog } from '../components/LocationCreateDialog';
@@ -74,14 +74,6 @@ export function LocationsListScreen() {
             { onSuccess: () => setDialogOpen(false) },
         );
     };
-
-    if (loading) {
-        return (
-            <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
-                <CircularProgress />
-            </Box>
-        );
-    }
 
     return (
         <Box p={3}>
@@ -162,51 +154,55 @@ export function LocationsListScreen() {
                 </Typography>
             </Paper>
 
-            <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 2.5, alignItems: 'start' }}>
-                <StudioTable
-                    columns={locationsColumns}
-                    rows={locations}
-                    getRowKey={(loc) => loc.id}
-                    onRowClick={(loc) => setSelectedId(loc.id)}
-                    onRowHover={(loc) => setHoveredId(loc?.id ?? null)}
-                    getRowAccentColor={(loc) => loc.id === selectedId ? '#10b981' : ''}
-                    sectionColor={sectionColors.locations}
-                    emptyMessage="No locations yet — add your first venue"
-                />
+            {loading ? (
+                <StudioListSkeleton rows={8} showToolbar={false} />
+            ) : (
+                <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 2.5, alignItems: 'start' }}>
+                    <StudioTable
+                        columns={locationsColumns}
+                        rows={locations}
+                        getRowKey={(loc) => loc.id}
+                        onRowClick={(loc) => setSelectedId(loc.id)}
+                        onRowHover={(loc) => setHoveredId(loc?.id ?? null)}
+                        getRowAccentColor={(loc) => loc.id === selectedId ? '#10b981' : ''}
+                        sectionColor={sectionColors.locations}
+                        emptyMessage="No locations yet — add your first venue"
+                    />
 
-                <Box sx={{
-                    position: 'sticky',
-                    top: 24,
-                    maxHeight: 'calc(100vh - 120px)',
-                    minHeight: 0,
-                }}>
-                    {selectedId ? (
-                        <LocationDetailPanel
-                            key={selectedId}
-                            locationId={selectedId}
-                            highlightedId={hoveredId ?? selectedId}
-                            locations={locations}
-                            onDelete={(loc) => {
-                                if (window.confirm(`Delete "${loc.name}"? This will soft-delete the location.`)) {
-                                    deleteMutation.mutate(loc.id);
-                                    setSelectedId(null);
-                                    setHoveredId(null);
-                                }
-                            }}
-                        />
-                    ) : (
-                        <Box sx={{
-                            border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2.5,
-                            bgcolor: 'rgba(255,255,255,0.01)', px: 3, py: 4, textAlign: 'center',
-                        }}>
-                            <LocationIcon sx={{ fontSize: 28, color: 'rgba(255,255,255,0.12)', mb: 1 }} />
-                            <Typography sx={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.25)' }}>
-                                Click a venue to inspect it
-                            </Typography>
-                        </Box>
-                    )}
+                    <Box sx={{
+                        position: 'sticky',
+                        top: 24,
+                        maxHeight: 'calc(100vh - 120px)',
+                        minHeight: 0,
+                    }}>
+                        {selectedId ? (
+                            <LocationDetailPanel
+                                key={selectedId}
+                                locationId={selectedId}
+                                highlightedId={hoveredId ?? selectedId}
+                                locations={locations}
+                                onDelete={(loc) => {
+                                    if (window.confirm(`Delete "${loc.name}"? This will soft-delete the location.`)) {
+                                        deleteMutation.mutate(loc.id);
+                                        setSelectedId(null);
+                                        setHoveredId(null);
+                                    }
+                                }}
+                            />
+                        ) : (
+                            <Box sx={{
+                                border: '1px solid rgba(255,255,255,0.08)', borderRadius: 2.5,
+                                bgcolor: 'rgba(255,255,255,0.01)', px: 3, py: 4, textAlign: 'center',
+                            }}>
+                                <LocationIcon sx={{ fontSize: 28, color: 'rgba(255,255,255,0.12)', mb: 1 }} />
+                                <Typography sx={{ fontSize: '0.8125rem', color: 'rgba(255,255,255,0.25)' }}>
+                                    Click a venue to inspect it
+                                </Typography>
+                            </Box>
+                        )}
+                    </Box>
                 </Box>
-            </Box>
+            )}
 
             <LocationCreateDialog
                 open={dialogOpen}

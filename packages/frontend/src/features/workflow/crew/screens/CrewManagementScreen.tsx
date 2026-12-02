@@ -37,6 +37,7 @@ import {
   Autocomplete,
 } from "@mui/material";
 import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
   Add as AddIcon,
@@ -307,7 +308,12 @@ export default function CrewManagementScreen() {
     return group?.brackets?.sort((a: PaymentBracket, b: PaymentBracket) => a.level - b.level) ?? [];
   };
 
-  const isLoading = crewQuery.isLoading || jobRolesQuery.isLoading || paymentBracketsQuery.isLoading || paymentBracketsByRoleQuery.isLoading;
+  const isLoading =
+    (crewQuery.isLoading ||
+      jobRolesQuery.isLoading ||
+      paymentBracketsQuery.isLoading ||
+      paymentBracketsByRoleQuery.isLoading) &&
+    crewQuery.data === undefined;
 
   // ─── Skill Mapping Helpers ────────────────────────────────────────────────
 
@@ -740,8 +746,17 @@ export default function CrewManagementScreen() {
 
   if (isLoading) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
-        <CircularProgress />
+      <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Box sx={{ mb: 3 }}>
+          <Typography variant="h4" fontWeight={700} gutterBottom>
+            Crew Management
+          </Typography>
+          <Typography variant="body1" color="text.secondary">
+            Manage your crew and configure payment brackets by role
+            {currentBrand ? ` — ${currentBrand.name}` : ""}
+          </Typography>
+        </Box>
+        <StudioListSkeleton rows={8} />
       </Box>
     );
   }

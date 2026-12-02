@@ -26,6 +26,7 @@ import {
     PackageDetailPanel,
 } from "../components/unified";
 import type { ServiceCardStat } from "../components/unified";
+import { StudioListSkeleton } from "@/shared/ui/StudioListSkeleton";
 
 // ─── Service type metadata ───────────────────────────────────────────
 const SERVICE_TYPE_OPTIONS = [
@@ -59,8 +60,9 @@ function matchServiceType(category: string | null, serviceKey: string): boolean 
 
 export function UnifiedPackagesScreen() {
     const router = useRouter();
-    const { currentBrand, refreshBrands } = useBrand();
+    const { currentBrand, currentBrandId, refreshBrands } = useBrand();
     const currencyCode = currentBrand?.currency ?? DEFAULT_CURRENCY;
+    const brandId = currentBrandId ?? currentBrand?.id;
 
     // ── Service type state ──
     const [serviceTypes, setServiceTypes] = useState<string[]>(currentBrand?.service_types ?? []);
@@ -93,13 +95,15 @@ export function UnifiedPackagesScreen() {
     const [deleteTarget, setDeleteTarget] = useState<ServicePackage | null>(null);
 
     // ── Data hooks ──
-    const packageLibraryQuery = usePackageLibraryData(currentBrand?.id);
+    const packageLibraryQuery = usePackageLibraryData(brandId);
     const eventTypesQuery = useEventTypes();
-    const deletePackageMutation = useDeleteServicePackage(currentBrand?.id);
+    const deletePackageMutation = useDeleteServicePackage(brandId);
 
     const allPackages: ServicePackage[] = packageLibraryQuery.data?.packages ?? [];
     const eventTypes = (eventTypesQuery.data ?? []) as EventType[];
-    const isLoading = packageLibraryQuery.isLoading || eventTypesQuery.isLoading;
+    const isLoading =
+        (packageLibraryQuery.isLoading && packageLibraryQuery.data === undefined) ||
+        (eventTypesQuery.isLoading && eventTypesQuery.data === undefined);
 
     useEffect(() => {
         setServiceTypes(currentBrand?.service_types ?? []);
@@ -267,15 +271,6 @@ export function UnifiedPackagesScreen() {
         packageLibraryQuery.refetch();
     };
 
-    // ── Loading ──
-    if (isLoading) {
-        return (
-            <Box sx={{ display: "flex", justifyContent: "center", pt: 12 }}>
-                <CircularProgress size={28} sx={{ color: "#648CFF" }} />
-            </Box>
-        );
-    }
-
     return (
         <Box sx={{ p: { xs: 2, md: 3 } }}>
             {/* ── Page header ─── */}
@@ -287,6 +282,11 @@ export function UnifiedPackagesScreen() {
                     Manage your services, packages, and event type templates in one place.
                 </Typography>
             </Box>
+
+            {isLoading ? (
+                <StudioListSkeleton rows={8} />
+            ) : (
+            <>
 
             {/* ── Services empty state ─── */}
             {serviceTypes.length === 0 ? (
@@ -773,6 +773,8 @@ export function UnifiedPackagesScreen() {
                     </Button>
                 </DialogActions>
             </Dialog>
+            </>
+            )}
         </Box>
     );
 }

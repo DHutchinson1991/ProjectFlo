@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-    Box, Typography, CircularProgress, IconButton, Chip, Tooltip,
+    Box, Typography, IconButton, Chip, Tooltip,
     Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
     TableSortLabel, InputBase, Dialog, DialogTitle, DialogContent,
     DialogContentText, DialogActions, Button,
@@ -20,6 +20,7 @@ import { ServicePackage } from '@/features/catalog/packages/types/service-packag
 import { useBrand } from '@/features/platform/brand';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { formatCurrency } from '@/shared/utils/formatUtils';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { type PackageSet, CATEGORY_COLORS, getCategoryEmoji } from '../components/listing';
 
 function getCategoryColor(cat: string | null): string {
@@ -35,17 +36,18 @@ type SortDir = 'asc' | 'desc';
 
 export function PackagesListScreen() {
     const router = useRouter();
-    const { currentBrand } = useBrand();
+    const { currentBrand, currentBrandId } = useBrand();
     const currencyCode = currentBrand?.currency ?? DEFAULT_CURRENCY;
+    const brandId = currentBrandId ?? currentBrand?.id;
     const [search, setSearch] = useState('');
     const [sortKey, setSortKey] = useState<SortKey>('name');
     const [sortDir, setSortDir] = useState<SortDir>('asc');
     const [deleteTarget, setDeleteTarget] = useState<ServicePackage | null>(null);
-    const packageLibraryQuery = usePackageLibraryData(currentBrand?.id);
-    const deletePackageMutation = useDeleteServicePackage(currentBrand?.id);
+    const packageLibraryQuery = usePackageLibraryData(brandId);
+    const deletePackageMutation = useDeleteServicePackage(brandId);
     const packages = packageLibraryQuery.data?.packages ?? [];
     const sets = packageLibraryQuery.data?.packageSets ?? [];
-    const isLoading = packageLibraryQuery.isLoading;
+    const isLoading = packageLibraryQuery.isLoading && packageLibraryQuery.data === undefined;
 
     const packageSetMap = useMemo(() => {
         const map = new Map<number, { setName: string; slotLabel: string; emoji: string }[]>();
@@ -120,14 +122,6 @@ export function PackagesListScreen() {
         }
     };
 
-    if (isLoading) {
-        return (
-            <Box sx={{ display: 'flex', justifyContent: 'center', pt: 12 }}>
-                <CircularProgress size={28} sx={{ color: '#648CFF' }} />
-            </Box>
-        );
-    }
-
     const headCellSx = {
         color: '#64748b', fontWeight: 700, fontSize: '0.7rem', textTransform: 'uppercase' as const,
         letterSpacing: '0.5px', borderBottom: '1px solid rgba(148,163,184,0.1)',
@@ -153,9 +147,11 @@ export function PackagesListScreen() {
                         <Typography sx={{ fontWeight: 800, color: '#f1f5f9', fontSize: '1.5rem' }}>
                             All Packages
                         </Typography>
-                        <Typography sx={{ color: '#64748b', fontSize: '0.8rem' }}>
-                            {packages.length} package{packages.length !== 1 ? 's' : ''} in library
-                        </Typography>
+                        {!isLoading && (
+                            <Typography sx={{ color: '#64748b', fontSize: '0.8rem' }}>
+                                {packages.length} package{packages.length !== 1 ? 's' : ''} in library
+                            </Typography>
+                        )}
                     </Box>
                 </Box>
 
@@ -177,6 +173,9 @@ export function PackagesListScreen() {
                 </Box>
             </Box>
 
+            {isLoading ? (
+                <StudioListSkeleton rows={8} showToolbar={false} />
+            ) : (
             <TableContainer sx={{
                 borderRadius: 2.5,
                 bgcolor: 'rgba(15, 20, 25, 0.6)',
@@ -284,6 +283,7 @@ export function PackagesListScreen() {
                     </TableBody>
                 </Table>
             </TableContainer>
+            )}
 
             <Dialog open={deleteTarget !== null} onClose={() => !deletePackageMutation.isPending && setDeleteTarget(null)} PaperProps={{ sx: { bgcolor: 'rgba(15, 20, 25, 0.97)', backgroundImage: 'none', border: '1px solid rgba(148, 163, 184, 0.15)', borderRadius: 2.5 } }}>
                 <DialogTitle sx={{ color: '#f1f5f9', fontWeight: 700 }}>Delete Package</DialogTitle>

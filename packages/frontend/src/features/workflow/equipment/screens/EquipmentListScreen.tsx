@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Box, Alert, CircularProgress } from "@mui/material";
+import { Box, Alert } from "@mui/material";
 import {
     EquipmentCategory,
     EQUIPMENT_CATEGORY_LABELS,
@@ -15,6 +15,7 @@ import { EquipmentTable } from "@/features/workflow/equipment/components/Equipme
 import { EquipmentDetailPanel } from "@/features/workflow/equipment/components/EquipmentDetailPanel";
 import { EquipmentSnackbar } from "@/features/workflow/equipment/components/EquipmentSnackbar";
 import { DeleteConfirmDialog } from "@/features/workflow/equipment/components/DeleteConfirmDialog";
+import { StudioListSkeleton } from "@/shared/ui/StudioListSkeleton";
 
 export function EquipmentListScreen() {
     const [hoveredEquipment, setHoveredEquipment] = useState<Equipment | null>(null);
@@ -60,14 +61,6 @@ export function EquipmentListScreen() {
         updateEquipment,
     } = useEquipmentList();
 
-    if (loading) {
-        return (
-            <Box display="flex" justifyContent="center" alignItems="center" minHeight="400px">
-                <CircularProgress />
-            </Box>
-        );
-    }
-
     const totalEquipment = flatEquipment.length;
     const categoryStats = Object.entries(equipmentByCategory).map(([category, group]) => ({
         category,
@@ -96,6 +89,10 @@ export function EquipmentListScreen() {
         <Box sx={{ p: 3 }}>
             <EquipmentListHeader onAdd={handleAdd} />
 
+            {loading ? (
+                <StudioListSkeleton rows={8} />
+            ) : (
+                <>
             <CategoryCardsGrid
                 categoryStats={categoryStats}
                 selectedCategory={categoryFilter}
@@ -159,6 +156,8 @@ export function EquipmentListScreen() {
                     } : undefined}
                 />
             </Box>
+                </>
+            )}
 
             <DeleteConfirmDialog
                 open={deleteConfirmOpen}

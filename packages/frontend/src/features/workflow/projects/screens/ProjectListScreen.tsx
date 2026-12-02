@@ -17,7 +17,6 @@ import {
     Snackbar,
     Alert,
     Tooltip,
-    CircularProgress,
 } from '@mui/material';
 import {
     Delete as DeleteIcon,
@@ -33,6 +32,7 @@ import {
 import { useProjects, useDeleteProject } from '@/features/workflow/projects';
 import type { ProjectListItem } from '@/features/workflow/projects';
 import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { sectionColors } from '@/shared/theme/tokens';
 import { PHASE_CONFIG_MAP } from '../constants/project-phases';
 
@@ -45,7 +45,9 @@ const STATUS_COLORS: Record<string, string> = {
 
 export default function ProjectListScreen() {
     const router = useRouter();
-    const { data: projects = [], isLoading } = useProjects();
+    const projectsQuery = useProjects();
+    const projects = projectsQuery.data ?? [];
+    const isLoading = projectsQuery.isLoading && projectsQuery.data === undefined;
     const deleteProject = useDeleteProject();
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -75,14 +77,6 @@ export default function ProjectListScreen() {
         }
     };
 
-    if (isLoading) {
-        return (
-            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
-                <CircularProgress size={48} sx={{ color: sectionColors.projects }} />
-            </Box>
-        );
-    }
-
     return (
         <Box>
             {/* Header */}
@@ -92,16 +86,18 @@ export default function ProjectListScreen() {
                     <Typography variant="h5" sx={{ fontWeight: 700 }}>
                         Projects
                     </Typography>
-                    <Chip
-                        label={projects.length}
-                        size="small"
-                        sx={{
-                            bgcolor: sectionColors.projects + '20',
-                            color: sectionColors.projects,
-                            fontWeight: 700,
-                            fontSize: '0.75rem',
-                        }}
-                    />
+                    {!isLoading && (
+                        <Chip
+                            label={projects.length}
+                            size="small"
+                            sx={{
+                                bgcolor: sectionColors.projects + '20',
+                                color: sectionColors.projects,
+                                fontWeight: 700,
+                                fontSize: '0.75rem',
+                            }}
+                        />
+                    )}
                 </Box>
             </Box>
 
@@ -124,7 +120,9 @@ export default function ProjectListScreen() {
             </Box>
 
             {/* Table */}
-            {filteredProjects.length === 0 ? (
+            {isLoading ? (
+                <StudioListSkeleton rows={8} showToolbar={false} />
+            ) : filteredProjects.length === 0 ? (
                 <Box sx={{ textAlign: 'center', py: 8, opacity: 0.6 }}>
                     <ProjectIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
                     <Typography color="text.secondary">

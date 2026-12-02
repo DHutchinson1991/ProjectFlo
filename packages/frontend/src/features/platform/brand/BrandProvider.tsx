@@ -13,9 +13,13 @@ import React, {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/platform/auth";
 import { brandsApi } from "@/features/platform/brand/api";
+import { brandKeys } from "@/features/platform/brand/constants/query-keys";
 import {
+    brandFromSnapshot,
+    readBrandSnapshot,
     readStoredBrandId,
     resolveActiveBrand,
+    writeBrandSnapshot,
 } from "@/features/platform/brand/resolve-brand";
 import {
     Brand,
@@ -23,8 +27,14 @@ import {
     BrandContextType,
 } from "@/features/platform/brand/types";
 import { setBrandId } from "@/shared/api/client";
+import { unwrapList } from "@/shared/api/client/unwrap-list";
 
 const BrandContext = createContext<BrandContextType | undefined>(undefined);
+
+function readInitialBrand(): Brand | null {
+    const snapshot = readBrandSnapshot();
+    return snapshot ? brandFromSnapshot(snapshot) : null;
+}
 
 export function useBrand() {
     const context = useContext(BrandContext);
@@ -42,56 +52,52 @@ export function BrandProvider({ children }: BrandProviderProps) {
     const { user, isAuthenticated } = useAuth();
     const queryClient = useQueryClient();
 
-    // Keep state null until brands load, while API header resolution can still use stored ID fallback.
-    const [currentBrand, setCurrentBrand] = useState<Brand | null>(null);
-    const brandRef = useRef<Brand | null>(null); // always mirrors currentBrand, readable synchronously
+    // Hydrate from last session so chrome paints immediately; reconcile when memberships arrive.
+    const [currentBrand, setCurrentBrand] = useState<Brand | null>(() => readInitialBrand());
+    const brandRef = useRef<Brand | null>(currentBrand);
 
-    const [isLoading, setIsLoading] = useState(false);
+    const [isSwitching, setIsSwitching] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     // Track previous auth state so we only clear brand on a real logout
     // (was authenticated → became unauthenticated), NOT on initial mount
     const wasAuthenticated = useRef(false);
 
-    // Keep ref in sync with state
     const updateBrand = useCallback((brand: Brand | null) => {
         brandRef.current = brand;
         setCurrentBrand(brand);
         if (brand) {
             setBrandId(brand.id);
+            writeBrandSnapshot(brand);
         }
     }, []);
 
-    // Query for user's available brands
     const {
-        data: BrandMembers = [],
+        data: brandMembers = [],
         isLoading: brandsLoading,
+        isFetched: brandsFetched,
         error: brandsError,
     } = useQuery<BrandMember[]>({
-        queryKey: ["BrandMembers", user?.id],
-        queryFn: () => brandsApi.getBrandMembers(user!.id),
+        queryKey: user?.id ? brandKeys.BrandMembers(user.id) : brandKeys.BrandMembers(0),
+        queryFn: async () => unwrapList<BrandMember>(await brandsApi.getBrandMembers(user!.id)),
         enabled: !!user?.id && isAuthenticated,
-        staleTime: 5 * 60 * 1000, // 5 minutes
-        refetchOnWindowFocus: false, // prevent unnecessary refetches that trigger brand resolution
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
     });
 
-    // Debug logging for user brands
     useEffect(() => {
         if (brandsError) {
-            console.error('❌ Error loading user brands:', brandsError);
+            console.error("Error loading user brands:", brandsError);
         }
     }, [brandsError]);
 
-    // Memoize so a new array ref is only created when the underlying IDs change
     const availableBrands = useMemo(
-        () => BrandMembers.flatMap((member) => (member.brand ? [member.brand] : [])),
-        [BrandMembers.map((member) => member.brand?.id).join(",")]
+        () => brandMembers.flatMap((member) => (member.brand ? [member.brand] : [])),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- identity by brand ids only
+        [brandMembers.map((member) => member.brand?.id).join(",")],
     );
 
-    // Track whether we have already resolved the initial brand
-    const brandResolved = useRef(false);
-
-    // Load stored brand preference or set default — runs once when brands arrive
+    // Load stored brand preference or set default — runs when brands arrive
     useEffect(() => {
         if (!isAuthenticated || !user || availableBrands.length === 0) {
             return;
@@ -103,23 +109,20 @@ export function BrandProvider({ children }: BrandProviderProps) {
             const refreshed = availableBrands.find((b) => b.id === brandRef.current!.id);
             if (refreshed) {
                 updateBrand(refreshed);
-                brandResolved.current = true;
                 return;
             }
         }
 
         updateBrand(resolveActiveBrand(availableBrands, readStoredBrandId()));
-        brandResolved.current = true;
     }, [isAuthenticated, user, availableBrands, updateBrand]);
 
-    // Switch brand with hard refresh
     const switchBrand = useCallback(
         async (brandId: number) => {
             if (!user) {
                 throw new Error("User must be authenticated to switch brands");
             }
 
-            setIsLoading(true);
+            setIsSwitching(true);
             setError(null);
 
             try {
@@ -128,10 +131,8 @@ export function BrandProvider({ children }: BrandProviderProps) {
                     throw new Error("Brand not found in user's available brands");
                 }
 
-                // Update state + ref + localStorage in one go
                 updateBrand(targetBrand);
 
-                // Invalidate brand-specific queries
                 const brandSpecificPrefixes = [
                     "contacts",
                     "roles",
@@ -154,45 +155,54 @@ export function BrandProvider({ children }: BrandProviderProps) {
                 setError(errorMessage);
                 throw err;
             } finally {
-                setIsLoading(false);
+                setIsSwitching(false);
             }
         },
-        [user, availableBrands, queryClient, updateBrand]
+        [user, availableBrands, queryClient, updateBrand],
     );
 
-    // Refresh brands list
     const refreshBrands = useCallback(async () => {
         if (!user) return;
-
-        await queryClient.invalidateQueries({ queryKey: ["BrandMembers", user.id] });
+        await queryClient.invalidateQueries({ queryKey: brandKeys.BrandMembers(user.id) });
     }, [user, queryClient]);
 
-    // Computed properties
     const isBrandSelected = currentBrand !== null;
     const getCurrentBrandId = useCallback(() => {
-        return brandRef.current?.id || null;
-    }, []); // stable — reads from ref
+        return brandRef.current?.id ?? readStoredBrandId();
+    }, []);
 
     // Clear brand state only on actual logout (was authenticated → became unauthenticated)
-    // NOT on initial mount when isAuthenticated starts as false
     useEffect(() => {
         if (isAuthenticated) {
             wasAuthenticated.current = true;
+            // Restore chrome immediately after login before memberships reconcile.
+            if (!brandRef.current) {
+                const snapshot = readBrandSnapshot();
+                if (snapshot) {
+                    updateBrand(brandFromSnapshot(snapshot));
+                }
+            }
         } else if (wasAuthenticated.current) {
-            // This is a real logout transition
             wasAuthenticated.current = false;
-            brandResolved.current = false;
             brandRef.current = null;
             setCurrentBrand(null);
-            // Keep last selected brand so next login/session restores user preference.
+            // Keep last selected brand id + snapshot so next login restores preference.
         }
-    }, [isAuthenticated]);
+    }, [isAuthenticated, updateBrand]);
+
+    const resolvedBrandId =
+        currentBrand?.id ??
+        (isAuthenticated ? (readStoredBrandId() ?? readBrandSnapshot()?.id ?? null) : null);
+
+    // Memberships still loading only counts when we have nothing to show yet.
+    const awaitingBrandList = Boolean(user?.id && isAuthenticated && brandsLoading && !brandsFetched);
+    const isLoading = isSwitching || (awaitingBrandList && !currentBrand);
 
     const value: BrandContextType = {
         currentBrand,
-        currentBrandId: currentBrand?.id ?? null,
+        currentBrandId: resolvedBrandId,
         availableBrands,
-        isLoading: isLoading || brandsLoading,
+        isLoading,
         error: error || (brandsError ? "Failed to load brands" : null),
         switchBrand,
         refreshBrands,

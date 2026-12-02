@@ -10,13 +10,17 @@ import React, {
     useRef,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import CircularProgress from "@mui/material/CircularProgress";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import { keyframes } from "@mui/material/styles";
 import { authApi } from '@/features/platform/auth/api';
-import { ensureBrandContext } from "@/features/platform/brand/resolve-brand";
+import {
+    ensureBrandContext,
+    seedBrandMembersCache,
+} from "@/features/platform/brand/resolve-brand";
 import {
     ApiError,
     API_UNREACHABLE_MESSAGE,
@@ -127,10 +131,13 @@ function toUserProfile(profile: UserProfile): UserProfile {
     };
 }
 
-async function loadProfileWithBrand(): Promise<UserProfile> {
+async function loadProfileWithBrand(
+    queryClient: ReturnType<typeof useQueryClient>,
+): Promise<UserProfile> {
     const profile = await authApi.getProfile();
     const userData = toUserProfile(profile);
-    await ensureBrandContext(userData.id);
+    const { members } = await ensureBrandContext(userData.id);
+    seedBrandMembersCache(queryClient, userData.id, members);
     return userData;
 }
 
@@ -253,6 +260,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const [connectionError, setConnectionError] = useState<string | null>(null);
     const isInitializingRef = useRef(false);
     const router = useRouter();
+    const queryClient = useQueryClient();
     const logoutRef = useRef<() => Promise<void>>(async () => {});
     const handleSessionExpiredRef = useRef<() => void>(() => {});
 
@@ -373,7 +381,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
                         if (cancelled) return;
 
                         const freshUser = toUserProfile(profile);
-                        await ensureBrandContext(freshUser.id);
+                        const { members } = await ensureBrandContext(freshUser.id);
+                        seedBrandMembersCache(queryClient, freshUser.id, members);
                         if (cancelled) return;
 
                         localStorage.setItem("userProfile", JSON.stringify(freshUser));
@@ -407,7 +416,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [queryClient]);
 
     const login = async (credentials: LoginCredentials) => {
         const response = await authApi.login(credentials);
@@ -418,7 +427,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setToken(issuedAccessToken);
 
         try {
-            const userData = await loadProfileWithBrand();
+            const userData = await loadProfileWithBrand(queryClient);
 
             if (!credentials.rememberMe) {
                 localStorage.setItem(SESSION_ONLY_FLAG, "true");

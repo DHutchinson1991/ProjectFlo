@@ -4,8 +4,8 @@ import { clientsApi } from '../api';
 import { clientKeys } from '../constants/query-keys';
 
 export function useClients() {
-  const { currentBrand } = useBrand();
-  const brandId = currentBrand?.id;
+  const { currentBrandId } = useBrand();
+  const brandId = currentBrandId ?? undefined;
 
   return useQuery({
     queryKey: clientKeys.lists(brandId!),
@@ -16,8 +16,8 @@ export function useClients() {
 }
 
 export function useClient(id: number) {
-  const { currentBrand } = useBrand();
-  const brandId = currentBrand?.id;
+  const { currentBrandId } = useBrand();
+  const brandId = currentBrandId ?? undefined;
 
   return useQuery({
     queryKey: clientKeys.detail(brandId!, id),

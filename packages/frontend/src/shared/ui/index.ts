@@ -35,6 +35,9 @@ export type {
   StudioColumnMobileRole,
 } from "./StudioTable";
 
+export { StudioListSkeleton } from "./StudioListSkeleton";
+export type { StudioListSkeletonProps } from "./StudioListSkeleton";
+
 export { PackageTimeline } from "./PackageTimeline";
 export type { PackageTimelineActivity, PackageTimelineDay, PackageTimelineProps } from "./PackageTimeline";
 

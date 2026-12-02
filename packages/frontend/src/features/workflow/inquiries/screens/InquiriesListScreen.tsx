@@ -22,6 +22,7 @@ import {
     FormControl,
 } from '@mui/material';
 import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
+import { StudioListSkeleton } from '@/shared/ui/StudioListSkeleton';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
     Add as AddIcon,
@@ -103,7 +104,7 @@ export default function InquiriesListScreen() {
     const queryClient = useQueryClient();
     const inquiriesQuery = useInquiriesList();
     const inquiries = inquiriesQuery.data ?? [];
-    const isLoading = !currentBrand || inquiriesQuery.isLoading;
+    const isLoading = inquiriesQuery.isLoading && inquiriesQuery.data === undefined;
 
     /* ---- filter state ---- */
     const [searchQuery, setSearchQuery] = useState('');
@@ -411,9 +412,7 @@ export default function InquiriesListScreen() {
 
             {/* ===== Content ===== */}
             {isLoading ? (
-                <Box sx={{ textAlign: 'center', py: 6 }}>
-                    <Typography color="text.secondary">Loading inquiries...</Typography>
-                </Box>
+                <StudioListSkeleton rows={8} showToolbar={false} />
             ) : inquiries.length === 0 ? (
                 <Box sx={{ textAlign: 'center', py: 6 }}>
                     <Typography color="text.secondary" sx={{ mb: 2 }}>No inquiries found</Typography>

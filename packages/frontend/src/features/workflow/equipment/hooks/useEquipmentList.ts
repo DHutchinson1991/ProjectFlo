@@ -15,8 +15,8 @@ import { useEquipmentQuickAdd } from "./useEquipmentQuickAdd";
 export type { EquipmentListState, EquipmentListActions };
 
 export function useEquipmentList(): EquipmentListState & EquipmentListActions {
-    const { currentBrand } = useBrand();
-    const brandId = currentBrand?.id;
+    const { currentBrandId } = useBrand();
+    const brandId = currentBrandId ?? undefined;
     const queryClient = useQueryClient();
 
     const [errorDismissed, setErrorDismissed] = useState(false);
@@ -124,7 +124,7 @@ export function useEquipmentList(): EquipmentListState & EquipmentListActions {
         setConditionFilter,
         setSelectedEquipment,
         crew: crewQuery.data ?? [],
-        loading: equipmentQuery.isPending,
+        loading: equipmentQuery.isLoading && equipmentQuery.data === undefined,
         error,
         deleteConfirmOpen,
         equipmentToDelete,
