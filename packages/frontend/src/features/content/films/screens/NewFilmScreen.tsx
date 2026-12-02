@@ -11,18 +11,20 @@ import { useFilms } from "@/features/content/films/hooks/useFilms";
 export function NewFilmScreen() {
     const router = useRouter();
     const { currentBrand } = useBrand();
-    const { createFilm, isLoading, error } = useFilms(currentBrand?.id);
+    const { createFilm, error } = useFilms(currentBrand?.id, { load: false });
 
     const [name, setName] = useState("");
     const [numCameras, setNumCameras] = useState(2);
     const [numAudio, setNumAudio] = useState(1);
 
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const [isCreating, setIsCreating] = useState(false);
 
     const handleSubmit = async () => {
         if (!currentBrand) return;
         if (!name.trim()) return;
         setSubmitError(null);
+        setIsCreating(true);
         try {
             const film = await createFilm({
                 name: name.trim(), brand_id: currentBrand.id,
@@ -31,6 +33,7 @@ export function NewFilmScreen() {
             router.push(`/films/${film.id}`);
         } catch (err) {
             setSubmitError(err instanceof Error ? err.message : "Failed to create film");
+            setIsCreating(false);
         }
     };
 
@@ -51,7 +54,7 @@ export function NewFilmScreen() {
                         <TextField label="Film Name" value={name} onChange={(e) => setName(e.target.value)} fullWidth disabled={!currentBrand} />
                         <TextField label="Number of Cameras" type="number" inputProps={{ min: 0 }} value={numCameras} onChange={(e) => setNumCameras(parseInt(e.target.value || "0", 10))} disabled={!currentBrand} />
                         <TextField label="Number of Audio Tracks" type="number" inputProps={{ min: 0 }} value={numAudio} onChange={(e) => setNumAudio(parseInt(e.target.value || "0", 10))} disabled={!currentBrand} />
-                        <Button variant="contained" disabled={!currentBrand || !name.trim() || isLoading} onClick={handleSubmit}>{isLoading ? "Creating..." : "Create Film"}</Button>
+                        <Button variant="contained" disabled={!currentBrand || !name.trim() || isCreating} onClick={handleSubmit}>{isCreating ? "Creating..." : "Create Film"}</Button>
                     </Stack>
                 </CardContent>
             </Card>

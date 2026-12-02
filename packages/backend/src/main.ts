@@ -1,3 +1,4 @@
+import "./register-paths";
 import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import { Logger, ValidationPipe } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";

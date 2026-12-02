@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { activeTasksApi } from "@/features/workflow/tasks/api";
 import { ActiveTask } from "@/features/catalog/task-library/types";
 import { useBrand } from "@/features/platform/brand";
 import { useAuth } from "@/features/platform/auth";
 import { isDateOverdue, isDateToday } from "@/shared/utils/taskDates";
+import { activeTasksKey, ACTIVE_TASKS_STALE_MS } from "./active-tasks-key";
 
 // ── Page context parsing ──────────────────────────────────────
 export type PageCtx =
@@ -106,42 +108,57 @@ export function useGlobalTaskDrawer(): GlobalTaskDrawerState {
   const { currentBrand } = useBrand();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const timezone = currentBrand?.timezone ?? 'UTC';
+  const ctx = useMemo(() => parseContext(pathname), [pathname]);
 
-  const [tasks, setTasks] = useState<ActiveTask[]>([]);
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
+  const brandId = currentBrand?.id ?? 0;
+  const [idleReady, setIdleReady] = useState(false);
+
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(() => setIdleReady(true), { timeout: 1500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => setIdleReady(true), 700);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const tasksQuery = useQuery({
+    queryKey: activeTasksKey(brandId),
+    queryFn: () => activeTasksApi.getAll(),
+    enabled: idleReady && !!currentBrand?.id && isAuthenticated && !authLoading && ctx.type !== "hidden",
+    staleTime: ACTIVE_TASKS_STALE_MS,
+    refetchOnWindowFocus: false,
+  });
+  const tasks = tasksQuery.data ?? [];
+  const loading = tasksQuery.isLoading;
+
+  const setTasks = useCallback((updater: (prev: ActiveTask[]) => ActiveTask[]) => {
+    queryClient.setQueryData<ActiveTask[]>(activeTasksKey(brandId), (prev) => updater(prev ?? []));
+  }, [queryClient, brandId]);
+
   const [statusFilter, setStatusFilter] = useState("active");
   const [groupByStage, setGroupByStage] = useState(true);
-  const [showAuto, setShowAutoState] = useState(() => {
-    if (typeof window === "undefined") return true;
-    const s = localStorage.getItem("pfo_drawer_show_auto");
-    return s === null ? true : s === "true";
-  });
+  const [showAuto, setShowAutoState] = useState(true);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("pfo_drawer_show_auto");
+    if (stored !== null) setShowAutoState(stored === "true");
+  }, []);
 
   const setShowAuto = (v: boolean) => {
     setShowAutoState(v);
     localStorage.setItem("pfo_drawer_show_auto", String(v));
   };
 
-  const ctx = useMemo(() => parseContext(pathname), [pathname]);
-
   // Collapse trigger — component listens to this via pathname directly
   const fetchTasks = useCallback(async () => {
-    if (authLoading || !isAuthenticated) {
-      setTasks([]);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const data = await activeTasksApi.getAll();
-      setTasks(data);
-    } catch {
-      /* silent */
-    } finally {
-      setLoading(false);
-    }
-  }, [authLoading, isAuthenticated]);
+    await queryClient.refetchQueries({ queryKey: activeTasksKey(brandId) });
+  }, [queryClient, brandId]);
 
   const handleToggle = useCallback(async (task: ActiveTask) => {
     if (task.is_auto_only || task.is_task_group) return;
@@ -170,13 +187,7 @@ export function useGlobalTaskDrawer(): GlobalTaskDrawerState {
       return updated;
     });
     try { await activeTasksApi.toggle(task.id, task.source, task.task_kind ?? 'task'); } catch { fetchTasks(); }
-  }, [fetchTasks]);
-
-  useEffect(() => {
-    if (ctx.type !== "hidden") {
-      void fetchTasks();
-    }
-  }, [ctx.type, fetchTasks]);
+  }, [fetchTasks, setTasks]);
 
   const contextTasks = useMemo(() => {
     if (ctx.type === "hidden") return [];

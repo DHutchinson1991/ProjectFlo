@@ -8,6 +8,7 @@ import L from "leaflet";
 import { C } from '../constants/wizard-config';
 import { reverseGeocode } from '@/features/workflow/locations/api/geocoding.api';
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '@/features/workflow/locations/map-tiles';
+import { useLeafletStyles } from '@/shared/maps/useLeafletStyles';
 
 /* ── Fix default Leaflet marker icons in Next.js ──────────────── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +46,7 @@ interface UKRegionMapProps {
 }
 
 export default function UKRegionMap({ onRegionSelect }: UKRegionMapProps) {
+    useLeafletStyles();
     const [clickPos, setClickPos]     = useState<{ lat: number; lng: number } | null>(null);
     const [loading, setLoading]       = useState(false);
     const [geocodeError, setGeocodeError] = useState(false);

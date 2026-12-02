@@ -24,7 +24,6 @@ export function useEventTypes(options?: UseEventTypesOptions) {
         queryFn: () => packageTemplatesApi.getAllAsEventTypes(),
         enabled: Boolean(brandId) && (options?.enabled ?? true),
         staleTime: 1000 * 60 * 5,
-        refetchOnMount: 'always',
     });
 
     return {

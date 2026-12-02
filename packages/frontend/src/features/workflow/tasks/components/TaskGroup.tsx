@@ -25,8 +25,11 @@ interface TaskGroupProps {
     onToggle: (task: ActiveTask) => void;
 }
 
+const ROWS_PER_PAGE = 40;
+
 export function TaskGroup({ title, color, tasks, defaultExpanded, icon, badge, crew, onAssign, onNavigate, onToggle }: TaskGroupProps) {
     const [expanded, setExpanded] = useState(defaultExpanded);
+    const [shown, setShown] = useState(ROWS_PER_PAGE);
 
     const subtasksByParent = useMemo(() => {
         const map = new Map<number, ActiveTask[]>();
@@ -48,6 +51,9 @@ export function TaskGroup({ title, color, tasks, defaultExpanded, icon, badge, c
         tasks.filter(t => t.assignee).map(t => [t.assignee!.id, t.assignee!])
     ).values()], [tasks]);
 
+    const tree = useMemo(() => buildTaskTree(tasks), [tasks]);
+    const visibleTree = tree.slice(0, shown);
+
     return (
         <TaskGroupHeader
             title={title}
@@ -61,11 +67,13 @@ export function TaskGroup({ title, color, tasks, defaultExpanded, icon, badge, c
             progressLabel={`${completedCount}/${tasks.length}`}
             totalHours={totalHours}
         >
+            {expanded && (
+            <>
             <TaskColumnHeaders
                 columns={['', 'Project / Inquiry', 'Task', 'Status', 'Person', 'Due Date', 'Hours']}
                 gridCols={GRID_COLS}
             />
-            {buildTaskTree(tasks).map(item =>
+            {visibleTree.map(item =>
                 item.type === 'stage' ? (
                     <TaskGroupRow
                         key={`stage-${item.stage.source}-${item.stage.id}`}
@@ -90,6 +98,14 @@ export function TaskGroup({ title, color, tasks, defaultExpanded, icon, badge, c
                         subtasks={subtasksByParent.get(item.task.id) ?? []}
                     />
                 )
+            )}
+            {shown < tree.length && (
+                <Box
+                    onClick={() => setShown(count => count + ROWS_PER_PAGE)}
+                    sx={{ px: 2.5, py: 1.25, cursor: 'pointer', color: '#579BFC', fontSize: '0.8125rem', fontWeight: 700 }}
+                >
+                    Show {Math.min(ROWS_PER_PAGE, tree.length - shown)} more · {tree.length - shown} remaining
+                </Box>
             )}
 
             {/* Group Footer */}
@@ -116,6 +132,8 @@ export function TaskGroup({ title, color, tasks, defaultExpanded, icon, badge, c
                     </Box>
                 )}
             </Box>
+            </>
+            )}
         </TaskGroupHeader>
     );
 }

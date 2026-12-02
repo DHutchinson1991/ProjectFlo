@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { FrameSubject } from './spatial-translator.service';
 
@@ -41,9 +42,12 @@ export class DynamicControlnetService {
   private readonly outputDir: string;
 
   constructor() {
-    this.outputDir = path.join(process.cwd(), 'uploads', 'controlnet-guides');
-    if (!fs.existsSync(this.outputDir)) {
+    const root = process.env.VERCEL ? os.tmpdir() : process.cwd();
+    this.outputDir = path.join(root, 'uploads', 'controlnet-guides');
+    try {
       fs.mkdirSync(this.outputDir, { recursive: true });
+    } catch (error) {
+      this.logger.warn(`ControlNet guide folder is unavailable: ${error instanceof Error ? error.message : error}`);
     }
   }
 

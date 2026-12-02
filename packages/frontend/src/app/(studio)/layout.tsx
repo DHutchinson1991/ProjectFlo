@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import dynamic from "next/dynamic";
 import { Box } from "@mui/material";
 import { usePathname } from "next/navigation";
 import StudioSidebar from "@/features/platform/studio-layout/components/StudioSidebar";
@@ -9,8 +10,12 @@ import {
     StudioNavProvider,
     STUDIO_SIDEBAR_WIDTH_PX,
 } from "@/features/platform/studio-layout/StudioNavContext";
-import GlobalTaskDrawer from "@/features/workflow/tasks/components/GlobalTaskDrawer";
+import { StudioRouteWarmer } from "@/features/platform/studio-layout/StudioRouteWarmer";
 import { ProtectedRoute } from "@/features/platform/auth";
+
+const GlobalTaskDrawer = dynamic(
+    () => import("@/features/workflow/tasks/components/GlobalTaskDrawer"),
+);
 
 interface StudioLayoutProps {
     children: React.ReactNode;
@@ -28,6 +33,7 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
     return (
         <ProtectedRoute>
             <StudioNavProvider>
+                <StudioRouteWarmer />
                 <Box sx={{ display: "flex", minHeight: "100vh" }}>
                     {/* Header - spans across full width */}
                     <StudioHeader />

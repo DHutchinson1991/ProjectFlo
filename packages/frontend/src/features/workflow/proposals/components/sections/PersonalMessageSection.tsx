@@ -108,7 +108,7 @@ export default function PersonalMessageSection({ content, brand, producerName, p
                 <Box sx={{ textAlign: "center", mb: { xs: 2, md: 2.5 } }}>
                     <Typography sx={{
                         color: alpha(colors.text, 0.92),
-                        fontFamily: '"Cormorant Garamond", "Playfair Display", Georgia, serif',
+                        fontFamily: 'var(--font-cormorant), "Playfair Display", Georgia, serif',
                         fontSize: { xs: "1.35rem", md: "1.55rem" },
                         fontStyle: "italic",
                         fontWeight: 400,
@@ -140,7 +140,7 @@ export default function PersonalMessageSection({ content, brand, producerName, p
                         dangerouslySetInnerHTML={{ __html: bodyHtml }}
                         sx={{
                             color: alpha(colors.text, 0.6),
-                            fontFamily: '"Cormorant Garamond", "Playfair Display", Georgia, serif',
+                            fontFamily: 'var(--font-cormorant), "Playfair Display", Georgia, serif',
                             fontSize: { xs: "1.15rem", md: "1.35rem" },
                             fontStyle: "italic",
                             fontWeight: 300,
@@ -170,7 +170,7 @@ export default function PersonalMessageSection({ content, brand, producerName, p
 
                     {/* Role label */}
                     <Typography sx={{
-                        fontFamily: '"Cormorant Garamond", Georgia, serif',
+                        fontFamily: 'var(--font-cormorant), Georgia, serif',
                         fontSize: "0.62rem",
                         fontWeight: 400,
                         letterSpacing: "0.2em",
@@ -183,7 +183,7 @@ export default function PersonalMessageSection({ content, brand, producerName, p
 
                     {/* Name in script */}
                     <Typography sx={{
-                        fontFamily: '"Great Vibes", "Dancing Script", cursive',
+                        fontFamily: 'var(--font-great-vibes), var(--font-dancing-script), cursive',
                         fontSize: { xs: "2.1rem", md: "2.5rem" },
                         fontWeight: 400,
                         color: colors.text,

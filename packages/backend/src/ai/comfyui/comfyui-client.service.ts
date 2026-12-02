@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 export interface ComfyUIPromptPayload {
@@ -83,11 +84,12 @@ export class ComfyUIClientService {
     this.clipSkip = parseInt(this.configService.get<string>('COMFYUI_CLIP_SKIP', '-2'), 10);
     this.controlnetModel = this.configService.get<string>('COMFYUI_CONTROLNET_MODEL', '');
     this.controlnetStrength = parseFloat(this.configService.get<string>('COMFYUI_CONTROLNET_STRENGTH', '0.7'));
-    this.uploadsDir = path.join(process.cwd(), 'uploads', 'shot-previews');
-
-    // Ensure uploads directory exists
-    if (!fs.existsSync(this.uploadsDir)) {
+    const root = process.env.VERCEL ? os.tmpdir() : process.cwd();
+    this.uploadsDir = path.join(root, 'uploads', 'shot-previews');
+    try {
       fs.mkdirSync(this.uploadsDir, { recursive: true });
+    } catch (error) {
+      this.logger.warn(`Shot preview folder is unavailable: ${error instanceof Error ? error.message : error}`);
     }
   }
 

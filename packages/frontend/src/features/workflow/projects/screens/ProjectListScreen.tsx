@@ -32,7 +32,7 @@ import {
 } from '@mui/icons-material';
 import { useProjects, useDeleteProject } from '@/features/workflow/projects';
 import type { ProjectListItem } from '@/features/workflow/projects';
-import { StudioTable, type StudioColumn } from '@/shared/ui';
+import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
 import { sectionColors } from '@/shared/theme/tokens';
 import { PHASE_CONFIG_MAP } from '../constants/project-phases';
 

@@ -4,6 +4,7 @@ import React from 'react';
 import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '@/features/workflow/locations/map-tiles';
+import { useLeafletStyles } from '@/shared/maps/useLeafletStyles';
 
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
 
@@ -35,6 +36,7 @@ export default function ColumnMap({
     bounds: { south: number; north: number; west: number; east: number } | null;
     showPin: boolean;
 }) {
+    useLeafletStyles();
     const center: [number, number] = showPin && lat != null && lng != null
         ? [lat, lng]
         : bounds

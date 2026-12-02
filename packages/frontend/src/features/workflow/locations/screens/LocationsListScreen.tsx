@@ -21,7 +21,7 @@ import {
     LocationOn as LocationIcon,
     Search as SearchIcon,
 } from '@mui/icons-material';
-import { StudioTable } from '@/shared/ui';
+import { StudioTable } from '@/shared/ui/StudioTable';
 import { sectionColors } from '@/shared/theme/tokens';
 import type { LocationsLibrary, CreateLocationRequest, LocationCapacityFilter } from '../types';
 import { LocationCreateDialog } from '../components/LocationCreateDialog';

@@ -114,7 +114,7 @@ export function ActiveTasksScreen() {
                         {groups.map((group, idx) => (
                             <TaskGroup
                                 key={group.key} title={group.title} color={group.color}
-                                tasks={group.tasks} defaultExpanded={idx < 5}
+                                tasks={group.tasks} defaultExpanded={idx === 0}
                                 icon={group.icon} badge={group.badge} crew={crew}
                                 onAssign={handleAssign} onNavigate={handleNavigateToTask} onToggle={handleToggle}
                             />

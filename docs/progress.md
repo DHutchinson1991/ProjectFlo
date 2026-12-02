@@ -4,6 +4,12 @@ Journey-led product review. Inquiry 298 is a booked wedding on Moonrise Films, t
 
 Do not resume the crew or film recovery tasks below unless a review asks for them. The system picture is [PROJECT_FLO_SYSTEM_REVIEW.md](PROJECT_FLO_SYSTEM_REVIEW.md).
 
+## Done on 27 Nov 2026 — studio page speed
+
+Opening a studio page was waiting on a fresh compile, a blocking font download, and a full-screen spinner. The dev server now uses Turbopack. Google Fonts and Leaflet CSS no longer block every page. Sidebar pages prefetch their data, list screens keep that cache, and the task drawer no longer reloads its full task list on every navigation.
+
+A production build of the same app, served locally, was then timed with real sidebar clicks. Tasks had been painting about 126,000 DOM nodes and took 5.8 seconds to open. Groups now stay collapsed except the first, and each group paints 40 rows until you ask for more. That page opens in about 0.4 seconds and paints about 3,000 nodes. The other sidebar pages land in roughly 0.1–0.5 seconds: Settings about 40ms, Services about 100ms, Customers and Inquiries about 0.2–0.4 seconds, Projects about half a second. MUI still has to draw those tables, so they are not zero, but they are no longer a few seconds. Vercel publish is waiting on a fresh CLI login. The saved token is rejected.
+
 ## Done on 12 Nov 2026 — customer accounts
 
 - A customer account can hold more than one contact, with one primary. A contact can belong to more than one account in the same brand.

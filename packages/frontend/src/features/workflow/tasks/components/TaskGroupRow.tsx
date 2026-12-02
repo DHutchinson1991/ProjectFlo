@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
-import { Box, Typography, Avatar, AvatarGroup, Tooltip, Collapse, LinearProgress } from '@mui/material';
+import { Box, Typography, Avatar, AvatarGroup, Tooltip, LinearProgress } from '@mui/material';
 import {
     AccessTime as ClockIcon,
     ExpandMore as ExpandMoreIcon,
@@ -26,8 +26,11 @@ interface TaskGroupRowProps {
     subtasksByParent: Map<number, ActiveTask[]>;
 }
 
+const STAGE_ROWS_PER_PAGE = 30;
+
 export function TaskGroupRow({ stage, children, groupColor, crew, onAssign, onNavigate, onToggle, subtasksByParent }: TaskGroupRowProps) {
-    const [open, setOpen] = useState(true);
+    const [open, setOpen] = useState(children.length <= 12);
+    const [shown, setShown] = useState(STAGE_ROWS_PER_PAGE);
     const timezone = useBrandTimezone();
     const color = groupColor;
     const done = children.filter(t => t.status === 'Completed').length;
@@ -107,21 +110,27 @@ export function TaskGroupRow({ stage, children, groupColor, crew, onAssign, onNa
                     )}
                 </Box>
             </Box>
-            <Collapse in={open}>
-                {children.map(task => (
-                    <TaskRow
-                        key={`${task.source}-${task.id}`}
-                        task={task}
-                        groupColor={color}
-                        crew={crew}
-                        onAssign={onAssign}
-                        onNavigate={onNavigate}
-                        onToggle={onToggle}
-                        isChild
-                        subtasks={subtasksByParent.get(task.id) ?? []}
-                    />
-                ))}
-            </Collapse>
+            {open && children.slice(0, shown).map(task => (
+                <TaskRow
+                    key={`${task.source}-${task.id}`}
+                    task={task}
+                    groupColor={color}
+                    crew={crew}
+                    onAssign={onAssign}
+                    onNavigate={onNavigate}
+                    onToggle={onToggle}
+                    isChild
+                    subtasks={subtasksByParent.get(task.id) ?? []}
+                />
+            ))}
+            {open && shown < children.length && (
+                <Box
+                    onClick={() => setShown(count => count + STAGE_ROWS_PER_PAGE)}
+                    sx={{ pl: 4, pr: 2.5, py: 1, cursor: 'pointer', color: '#579BFC', fontSize: '0.75rem', fontWeight: 700 }}
+                >
+                    Show {Math.min(STAGE_ROWS_PER_PAGE, children.length - shown)} more · {children.length - shown} remaining
+                </Box>
+            )}
         </Box>
     );
 }

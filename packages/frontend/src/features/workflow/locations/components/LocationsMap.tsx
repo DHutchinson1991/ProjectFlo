@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '../map-tiles';
+import { useLeafletStyles } from '@/shared/maps/useLeafletStyles';
 import type { LocationsLibrary } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -56,6 +57,7 @@ interface LocationsMapProps {
 }
 
 export function LocationsMap({ locations, highlightedId, onMarkerClick, height = '100%' }: LocationsMapProps) {
+    useLeafletStyles();
     const mappable = locations.filter((l) => l.lat && l.lng);
     const highlighted = highlightedId ? mappable.find((l) => l.id === highlightedId) : null;
 

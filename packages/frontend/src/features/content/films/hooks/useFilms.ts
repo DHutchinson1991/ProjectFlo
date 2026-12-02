@@ -1,51 +1,47 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreateFilmDto, Film, UpdateFilmDto } from "../types";
 import { filmsApi } from "../api";
 
-export const useFilms = (brandId?: number) => {
-  const [films, setFilms] = useState<Film[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export const filmListKey = (brandId?: number) => ["films", "list", brandId ?? 0] as const;
 
-  const loadFilms = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await filmsApi.films.getAll(brandId);
-      setFilms(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load films");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [brandId]);
+const FILM_LIST_STALE_MS = 5 * 60 * 1000;
 
-  useEffect(() => {
-    loadFilms();
-  }, [loadFilms]);
+export const useFilms = (brandId?: number, options?: { load?: boolean }) => {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: filmListKey(brandId),
+    queryFn: () => filmsApi.films.getAll(brandId),
+    enabled: (options?.load ?? true) && brandId != null,
+    staleTime: FILM_LIST_STALE_MS,
+  });
 
   const createFilm = useCallback(async (payload: CreateFilmDto) => {
     const created = await filmsApi.films.create(payload);
-    setFilms((prev) => [created, ...prev]);
+    queryClient.setQueryData<Film[]>(filmListKey(brandId), (prev) => [created, ...(prev ?? [])]);
     return created;
-  }, []);
+  }, [brandId, queryClient]);
 
   const updateFilm = useCallback(async (id: number, payload: UpdateFilmDto) => {
     const updated = await filmsApi.films.update(id, payload);
-    setFilms((prev) => prev.map((film) => (film.id === id ? updated : film)));
+    queryClient.setQueryData<Film[]>(filmListKey(brandId), (prev) =>
+      (prev ?? []).map((film) => (film.id === id ? updated : film)),
+    );
     return updated;
-  }, []);
+  }, [brandId, queryClient]);
 
   const deleteFilm = useCallback(async (id: number) => {
     await filmsApi.films.delete(id);
-    setFilms((prev) => prev.filter((film) => film.id !== id));
-  }, []);
+    queryClient.setQueryData<Film[]>(filmListKey(brandId), (prev) =>
+      (prev ?? []).filter((film) => film.id !== id),
+    );
+  }, [brandId, queryClient]);
 
   return {
-    films,
-    isLoading,
-    error,
-    reload: loadFilms,
+    films: query.data ?? [],
+    isLoading: query.isLoading,
+    error: query.error instanceof Error ? query.error.message : query.error ? "Failed to load films" : null,
+    reload: () => queryClient.invalidateQueries({ queryKey: filmListKey(brandId) }),
     createFilm,
     updateFilm,
     deleteFilm,

@@ -62,7 +62,7 @@ export default function ContractSigningPage() {
 
         const studioSigs = studioSigners.map((s) =>
             `<div style="margin-bottom:16px;">` +
-            `<div style="font-family:'Dancing Script','Brush Script MT',cursive;font-size:28px;color:#1e293b;">${s.signature_text || s.name}</div>` +
+            `<div style="font-family:var(--font-dancing-script),'Brush Script MT',cursive;font-size:28px;color:#1e293b;">${s.signature_text || s.name}</div>` +
             `<div style="font-size:12px;color:#64748b;margin-top:4px;">${s.name} &middot; ${s.role} &middot; ${s.signed_at ? new Date(s.signed_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''}</div>` +
             `</div>`
         ).join('');
@@ -269,7 +269,7 @@ export default function ContractSigningPage() {
                             {studioSigners.map((s, i) => (
                                 <Box key={i} sx={{ mb: 2 }}>
                                     <Typography sx={{
-                                        fontFamily: '"Dancing Script", "Brush Script MT", cursive',
+                                        fontFamily: 'var(--font-dancing-script), "Brush Script MT", cursive',
                                         fontSize: '1.8rem', color: '#1e293b', fontWeight: 700, lineHeight: 1.2,
                                     }}>
                                         {s.signature_text || s.name}
@@ -321,7 +321,7 @@ export default function ContractSigningPage() {
                         sx={{
                             mb: 2,
                             '& .MuiInputBase-input': {
-                                fontFamily: '"Dancing Script", "Brush Script MT", cursive',
+                                fontFamily: 'var(--font-dancing-script), "Brush Script MT", cursive',
                                 fontSize: '1.6rem',
                                 color: '#f1f5f9',
                                 py: 1.5,
@@ -344,7 +344,7 @@ export default function ContractSigningPage() {
                             bgcolor: alpha('#fff', 0.03), borderRadius: '4px 4px 0 0',
                         }}>
                             <Typography sx={{
-                                fontFamily: '"Dancing Script", "Brush Script MT", cursive',
+                                fontFamily: 'var(--font-dancing-script), "Brush Script MT", cursive',
                                 fontSize: '2rem', color: '#f1f5f9', fontWeight: 700,
                             }}>
                                 {signatureText}

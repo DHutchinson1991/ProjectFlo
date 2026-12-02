@@ -24,7 +24,10 @@ import {
     Assignment as TasksIcon,
 } from "@mui/icons-material";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/platform/auth";
+import { useBrand } from "@/features/platform/brand";
 import {
     STUDIO_HEADER_HEIGHT_PX,
     STUDIO_SIDEBAR_WIDTH_PX,
@@ -94,8 +97,21 @@ const studioNavItems = [
 
 function StudioNavList() {
     const pathname = usePathname();
+    const router = useRouter();
+    const queryClient = useQueryClient();
     const theme = useTheme();
     const { user } = useAuth();
+    const { currentBrand } = useBrand();
+    const brandId = currentBrand?.id;
+    const timezone = currentBrand?.timezone ?? "UTC";
+
+    const warm = (href: string) => {
+        router.prefetch(href);
+        if (!brandId) return;
+        void import("../warm-studio").then((mod) => {
+            void mod.prefetchRouteData(queryClient, brandId, href, timezone);
+        });
+    };
     const permissions = user?.permissions ?? [];
     const isGlobalAdmin = user?.roles?.includes("Global Admin") ?? false;
     const canViewStudio = isGlobalAdmin || permissions.includes("view_studio");
@@ -126,6 +142,7 @@ function StudioNavList() {
                     <ListItem
                         component={Link}
                         href={item.href}
+                        onMouseEnter={() => warm(item.href)}
                         sx={{
                             color: "inherit",
                             textDecoration: "none",
@@ -171,6 +188,7 @@ function StudioNavList() {
                                     key={subItem.title}
                                     component={Link}
                                     href={subItem.href}
+                                    onMouseEnter={() => warm(subItem.href)}
                                     sx={{
                                         color: "inherit",
                                         textDecoration: "none",

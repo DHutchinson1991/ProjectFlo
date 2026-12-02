@@ -36,7 +36,7 @@ import {
   Grid,
   Autocomplete,
 } from "@mui/material";
-import { StudioTable, type StudioColumn } from '@/shared/ui';
+import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
   Add as AddIcon,

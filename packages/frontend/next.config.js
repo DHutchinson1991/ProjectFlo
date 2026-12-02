@@ -3,6 +3,9 @@ const nextConfig = {
   /* config options here */
   reactStrictMode: true,
   transpilePackages: ['@projectflo/shared'],
+  experimental: {
+    optimizePackageImports: ['@mui/material', '@mui/icons-material', 'date-fns'],
+  },
   eslint: {
     // Disable ESLint during builds since we run it from root
     ignoreDuringBuilds: true,

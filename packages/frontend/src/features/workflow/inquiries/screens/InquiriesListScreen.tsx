@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
     Box,
     Typography,
@@ -20,7 +21,7 @@ import {
     Select,
     FormControl,
 } from '@mui/material';
-import { StudioTable, type StudioColumn } from '@/shared/ui';
+import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
     Add as AddIcon,
@@ -36,10 +37,12 @@ import {
     Inventory2 as PackageIcon,
 } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
-import { inquiriesApi } from '@/features/workflow/inquiries';
+import { inquiriesApi } from '@/features/workflow/inquiries/api';
 import { Inquiry, CreateInquiryData, InquiryStatus } from '@/features/workflow/inquiries/types';
 import { humanize } from '@/features/workflow/inquiries/lib/helpers';
 import { useBrand } from '@/features/platform/brand';
+import { inquiryDetailKey, fetchInquiryDetail, INQUIRY_DETAIL_STALE_MS } from '@/features/workflow/inquiries/hooks/inquiry-detail-query';
+import { inquiryListKey, useInquiriesList } from '@/features/workflow/inquiries/hooks/use-inquiries-list';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { formatCurrency } from '@/shared/utils/formatUtils';
 
@@ -97,10 +100,10 @@ type SortOption = 'newest' | 'oldest' | 'event_date' | 'value_high' | 'value_low
 export default function InquiriesListScreen() {
     const { currentBrand } = useBrand();
     const router = useRouter();
-
-    /* ---- data state ---- */
-    const [inquiries, setInquiries] = useState<Inquiry[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const queryClient = useQueryClient();
+    const inquiriesQuery = useInquiriesList();
+    const inquiries = inquiriesQuery.data ?? [];
+    const isLoading = !currentBrand || inquiriesQuery.isLoading;
 
     /* ---- filter state ---- */
     const [searchQuery, setSearchQuery] = useState('');
@@ -124,7 +127,17 @@ export default function InquiriesListScreen() {
 
     /* ---- handlers ---- */
 
+    const warmInquiry = (inquiryId: number) => {
+        router.prefetch(`/inquiries/${inquiryId}`);
+        void queryClient.prefetchQuery({
+            queryKey: inquiryDetailKey(inquiryId),
+            queryFn: () => fetchInquiryDetail(inquiryId),
+            staleTime: INQUIRY_DETAIL_STALE_MS,
+        });
+    };
+
     const handleInquiryClick = (inquiryId: number) => {
+        warmInquiry(inquiryId);
         router.push(`/inquiries/${inquiryId}`);
     };
 
@@ -139,7 +152,11 @@ export default function InquiriesListScreen() {
         setIsDeleting(true);
         try {
             await inquiriesApi.delete(inquiryToDelete.id);
-            setInquiries(prev => prev.filter(i => i.id !== inquiryToDelete.id));
+            if (currentBrand) {
+                queryClient.setQueryData<Inquiry[]>(inquiryListKey(currentBrand.id), (prev) =>
+                    (prev ?? []).filter((inquiry) => inquiry.id !== inquiryToDelete.id),
+                );
+            }
             showNotification('Inquiry deleted successfully', 'success');
         } catch (error) {
             console.error('Failed to delete inquiry:', error);
@@ -172,6 +189,9 @@ export default function InquiriesListScreen() {
                 event_type_id: null,
             };
             const newInquiry = await inquiriesApi.create(newInquiryData);
+            if (currentBrand) {
+                void queryClient.invalidateQueries({ queryKey: inquiryListKey(currentBrand.id) });
+            }
             window.open(`/inquiry-wizard/preview?inquiry=${newInquiry.id}`, '_blank');
         } catch (error) {
             console.error('Failed to create inquiry:', error);
@@ -181,26 +201,11 @@ export default function InquiriesListScreen() {
         }
     };
 
-    /* ---- data loading ---- */
-
-    const loadInquiries = async () => {
-        try {
-            setIsLoading(true);
-            const data = await inquiriesApi.getAll();
-            setInquiries(data);
-        } catch (error) {
-            console.error('Failed to load inquiries:', error);
-            showNotification('Failed to load inquiries', 'error');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
     useEffect(() => {
-        if (currentBrand) {
-            loadInquiries();
+        if (inquiriesQuery.isError) {
+            showNotification('Failed to load inquiries', 'error');
         }
-    }, [currentBrand]);
+    }, [inquiriesQuery.errorUpdatedAt]);
 
     /* ---- computed: filtered + sorted inquiries ---- */
 
@@ -645,6 +650,7 @@ export default function InquiriesListScreen() {
                     ] as StudioColumn<typeof filteredInquiries[number]>[]}
                     rows={filteredInquiries}
                     getRowKey={(inq) => inq.id}
+                    onRowHover={(inq) => { if (inq) warmInquiry(inq.id); }}
                     onRowClick={(inq) => handleInquiryClick(inq.id)}
                     emptyMessage="No inquiries match your filters"
                 />

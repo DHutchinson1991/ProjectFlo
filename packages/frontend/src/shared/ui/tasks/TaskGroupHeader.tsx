@@ -1,7 +1,7 @@
 'use client';
 
 import React, { ReactNode } from 'react';
-import { Box, Typography, LinearProgress, Collapse } from '@mui/material';
+import { Box, Typography, LinearProgress } from '@mui/material';
 import { ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
 
 export interface TaskGroupHeaderProps {
@@ -96,10 +96,7 @@ export function TaskGroupHeader({
                 {actions}
             </Box>
 
-            {/* Collapsible content */}
-            <Collapse in={expanded}>
-                {children}
-            </Collapse>
+            {expanded ? children : null}
         </Box>
     );
 }

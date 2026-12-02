@@ -1,0 +1,16 @@
+export const STUDIO_ROUTES = [
+  "/dashboard",
+  "/inquiries",
+  "/clients",
+  "/projects",
+  "/packages",
+  "/tasks",
+  "/task-library",
+  "/workflows",
+  "/crew",
+  "/locations",
+  "/equipment",
+  "/settings",
+  "/calendar",
+  "/films",
+];

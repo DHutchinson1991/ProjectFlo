@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
     Box,
     Typography,
@@ -28,7 +28,7 @@ import {
     TableCell,
     TableBody,
 } from '@mui/material';
-import { StudioTable, type StudioColumn } from '@/shared/ui';
+import { StudioTable, type StudioColumn } from '@/shared/ui/StudioTable';
 import { sectionColors } from '@/shared/theme/tokens';
 import {
     Visibility as ViewIcon,
@@ -73,14 +73,15 @@ function contactLabel(client: { display_name?: string | null; couple_name?: stri
 }
 import type { Client, ClientListItem, CreateClientData, UpdateClientData } from '@/features/workflow/clients/types';
 import { useBrand } from '@/features/platform/brand';
+import { useClients } from '@/features/workflow/clients/hooks/useClients';
 
 export function ClientsListScreen() {
     // Brand context
     const { currentBrand } = useBrand();
-
-    // Data states
-    const [clients, setClients] = useState<ClientListItem[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const clientsQuery = useClients();
+    const clients = clientsQuery.data ?? [];
+    const isLoading = !currentBrand || clientsQuery.isLoading;
+    const loadClients = () => clientsQuery.refetch();
 
     // Dialog states
     const [viewDialogOpen, setViewDialogOpen] = useState(false);
@@ -113,26 +114,6 @@ export function ClientsListScreen() {
     const showNotification = (message: string, severity: 'success' | 'error') => {
         setNotification({ message, severity });
     };
-
-    // Load clients
-    const loadClients = async () => {
-        try {
-            setIsLoading(true);
-            const data = await clientsApi.getAll();
-            setClients(data);
-        } catch (error) {
-            console.error('Failed to load clients:', error);
-            showNotification('Failed to load clients', 'error');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if (currentBrand) {
-            loadClients();
-        }
-    }, [currentBrand]);
 
     // Form validation
     const validateForm = (data: CreateClientData | UpdateClientData): Record<string, string> => {

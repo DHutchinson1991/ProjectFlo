@@ -1,9 +1,10 @@
 ﻿"use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { userAccountsApi } from '@/features/workflow/crew/api';
-import type { ActiveTask, Crew } from '@/features/workflow/tasks/types';
+import type { ActiveTask } from '@/features/workflow/tasks/types';
 import { taskLibraryApi } from '@/features/catalog/task-library';
 import { activeTasksApi } from '../api';
 import { groupTasks } from '../utils/group-tasks';
@@ -11,63 +12,68 @@ import { getNavigationUrl } from '../utils/task-display-utils';
 import type { GroupMode } from '../constants';
 import { useBrand } from '@/features/platform/brand';
 import { useAuth } from '@/features/platform/auth';
+import { activeTasksKey, ACTIVE_TASKS_STALE_MS } from './active-tasks-key';
 
 export function useActiveTasks() {
     const router = useRouter();
     const { currentBrand } = useBrand();
     const { isAuthenticated, isLoading: authLoading } = useAuth();
     const timezone = currentBrand?.timezone ?? 'UTC';
-    const [tasks, setTasks] = useState<ActiveTask[]>([]);
-    const [crew, setCrew] = useState<Crew[]>([]);
-    const [loading, setLoading] = useState(true);
+    const queryClient = useQueryClient();
+    const brandId = currentBrand?.id ?? 0;
+    const tasksQuery = useQuery({
+        queryKey: activeTasksKey(brandId),
+        queryFn: () => activeTasksApi.getAll(),
+        enabled: !!currentBrand?.id && isAuthenticated && !authLoading,
+        staleTime: ACTIVE_TASKS_STALE_MS,
+    });
+    const crewQuery = useQuery({
+        queryKey: ['userAccounts', brandId],
+        queryFn: () => userAccountsApi.getAll(),
+        enabled: !!currentBrand?.id && isAuthenticated && !authLoading,
+        staleTime: ACTIVE_TASKS_STALE_MS,
+    });
+    const tasks = tasksQuery.data ?? [];
+    const crew = crewQuery.data ?? [];
+    const loading = (tasksQuery.isLoading || crewQuery.isLoading) && tasks.length === 0;
+    const [syncError, setSyncError] = useState<string | null>(null);
+    const error = syncError
+        ?? (tasksQuery.error instanceof Error
+            ? tasksQuery.error.message
+            : tasksQuery.error
+                ? 'Failed to load tasks'
+                : null);
     const [syncing, setSyncing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+
+    const setTasks = useCallback((updater: (prev: ActiveTask[]) => ActiveTask[]) => {
+        queryClient.setQueryData<ActiveTask[]>(activeTasksKey(brandId), (prev) => updater(prev ?? []));
+    }, [queryClient, brandId]);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('active');
     const [sourceFilter, setSourceFilter] = useState('all');
     const [groupMode, setGroupMode] = useState<GroupMode>('project');
-    const [showAuto, setShowAuto] = useState(() => {
-        if (typeof window === 'undefined') return true;
-        const s = localStorage.getItem('pfo_tasks_show_auto');
-        return s === null ? true : s === 'true';
-    });
-
-    const loadTasks = useCallback(async () => {
-        if (authLoading || !isAuthenticated) {
-            setTasks([]);
-            setCrew([]);
-            setError(null);
-            setLoading(false);
-            return;
-        }
-
-        try {
-            setLoading(true);
-            const [data, crewData] = await Promise.all([
-                activeTasksApi.getAll(),
-                userAccountsApi.getAll(),
-            ]);
-            setTasks(data);
-            setCrew(crewData);
-            setError(null);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load tasks');
-        } finally {
-            setLoading(false);
-        }
-    }, [authLoading, isAuthenticated]);
+    const [showAuto, setShowAuto] = useState(true);
 
     useEffect(() => {
-        void loadTasks();
-    }, [loadTasks]);
+        const stored = localStorage.getItem('pfo_tasks_show_auto');
+        if (stored !== null) setShowAuto(stored === 'true');
+    }, []);
+
+    const loadTasks = useCallback(async () => {
+        await Promise.all([
+            queryClient.refetchQueries({ queryKey: activeTasksKey(brandId) }),
+            queryClient.refetchQueries({ queryKey: ['userAccounts', brandId] }),
+        ]);
+    }, [queryClient, brandId]);
 
     const handleSyncCrewFromLibrary = useCallback(async () => {
         try {
             setSyncing(true);
             await taskLibraryApi.syncCrew();
+            setSyncError(null);
             await loadTasks();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Sync failed');
+            setSyncError(err instanceof Error ? err.message : 'Sync failed');
         } finally {
             setSyncing(false);
         }
@@ -79,7 +85,7 @@ export function useActiveTasks() {
         const newAssignee = selectedCrew ? { id: selectedCrew.id, name: selectedCrew.full_name, email: selectedCrew.email } : null;
         setTasks(prev => prev.map(t => t.id === taskId && t.source === source ? { ...t, assignee: newAssignee } : t));
         try { await activeTasksApi.assign(taskId, source, assigneeId, taskKind); } catch { loadTasks(); }
-    }, [crew, loadTasks]);
+    }, [crew, loadTasks, setTasks]);
 
     const handleNavigateToTask = useCallback((task: ActiveTask) => {
         const url = getNavigationUrl(task);

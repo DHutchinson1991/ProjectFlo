@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { Box, CircularProgress, Stack, Typography } from "@mui/material";
 import { apiClient } from "@/shared/api/client";
+import { useBrand } from "@/features/platform/brand";
+import { studioSummaryKey, STUDIO_SUMMARY_STALE_MS } from "./summary-key";
 
 interface SummaryInquiry {
     id: number;
@@ -59,22 +62,16 @@ function statusLabel(status: string): string {
 }
 
 export default function StudioHome() {
-    const [summary, setSummary] = useState<StudioSummary | null>(null);
-    const [error, setError] = useState<string | null>(null);
-
-    useEffect(() => {
-        let cancelled = false;
-        apiClient.get<StudioSummary>("/api/studio/summary")
-            .then((data) => {
-                if (!cancelled) setSummary(data);
-            })
-            .catch(() => {
-                if (!cancelled) setError("Could not load this brand's studio.");
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+    const { currentBrand } = useBrand();
+    const brandId = currentBrand?.id;
+    const summaryQuery = useQuery({
+        queryKey: brandId ? studioSummaryKey(brandId) : ["studio", "summary", "none"],
+        queryFn: () => apiClient.get<StudioSummary>("/api/studio/summary"),
+        enabled: !!brandId,
+        staleTime: STUDIO_SUMMARY_STALE_MS,
+    });
+    const summary = summaryQuery.data ?? null;
+    const error = summaryQuery.isError ? "Could not load this brand's studio." : null;
 
     if (error) {
         return <Typography color="text.secondary">{error}</Typography>;

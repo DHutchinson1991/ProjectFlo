@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBrand } from '@/features/platform/brand';
 import {
     Box,
@@ -14,14 +15,14 @@ import {
     Tab,
 } from '@mui/material';
 import { Assignment } from '@mui/icons-material';
-import { Inquiry, InquiryTask } from '@/features/workflow/inquiries/types';
-import type { InquiryWizardSubmission } from '@/features/workflow/inquiry-wizard';
+import { InquiryTask } from '@/features/workflow/inquiries/types';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { taskLibraryApi } from '@/features/catalog/task-library';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
 import { calendarApi, type BackendUserAccount } from '@/features/workflow/calendar/api';
 import { DEFAULT_CURRENCY } from '@projectflo/shared';
 import { discoveryQuestionnaireKeys } from '@/features/workflow/inquiry-wizard/constants/query-keys';
+import { fetchInquiryDetail, inquiryDetailKey } from '@/features/workflow/inquiries/hooks/inquiry-detail-query';
 
 import {
     getConversionScore,
@@ -36,13 +37,7 @@ import type { PipelineTask } from '../lib';
 import {
     CommandCenterHeader,
 } from '../components';
-import {
-    DiscoveryTab,
-} from '../components/tabs';
 import OverviewWorkspace from '../components/tabs/OverviewWorkspace';
-import CommercialWorkspace from '../components/tabs/CommercialWorkspace';
-import EventPlanWorkspace from '../components/tabs/EventPlanWorkspace';
-import ContentWorkspace from '../components/tabs/ContentWorkspace';
 import type { CommercialStep, InquiryTabId } from '../components/tabs';
 import {
     parseCommercialStep,
@@ -56,6 +51,11 @@ import {
 } from '../lib/inquiry-workspace';
 import { readDiscoveryQuestionnaireDisplay } from '@/features/workflow/inquiry-wizard/selectors/discovery-questionnaire-record';
 
+const DiscoveryTab = dynamic(() => import('../components/tabs/DiscoveryTab'));
+const CommercialWorkspace = dynamic(() => import('../components/tabs/CommercialWorkspace'));
+const EventPlanWorkspace = dynamic(() => import('../components/tabs/EventPlanWorkspace'));
+const ContentWorkspace = dynamic(() => import('../components/tabs/ContentWorkspace'));
+
 
 /* ================================================================== */
 /*  InquiryDetailScreen — slim orchestrator                           */
@@ -66,13 +66,19 @@ export default function InquiryDetailScreen() {
     const pathname = usePathname();
     const inquiryId = parseInt(params.id as string);
     const { currentBrand } = useBrand();
+    const queryClient = useQueryClient();
+    const detailQuery = useQuery({
+        queryKey: inquiryDetailKey(inquiryId),
+        queryFn: () => fetchInquiryDetail(inquiryId),
+        enabled: Number.isFinite(inquiryId),
+        staleTime: 60 * 1000,
+    });
+    const inquiry = detailQuery.data?.inquiry ?? null;
+    const inquiryWizardSubmission = detailQuery.data?.submission ?? null;
+    const loading = detailQuery.isLoading;
+    const error = detailQuery.isError ? 'Failed to load inquiry details' : '';
 
     /* ---- core state ---- */
-    const [inquiry, setInquiry] = useState<Inquiry | null>(null);
-    const [inquiryWizardSubmission, setInquiryWizardSubmission] =
-        useState<InquiryWizardSubmission | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
     const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
     const [activeTab, setActiveTab] = useState<InquiryTabId>('overview');
     const [commercialStep, setCommercialStep] = useState<CommercialStep>('package');
@@ -84,35 +90,11 @@ export default function InquiryDetailScreen() {
 
     /* ---- data loading ---- */
     useEffect(() => {
-        loadInquiry();
-    }, [inquiryId]);
-
-    useEffect(() => {
         if (currentBrand?.id) {
             loadPipelineTasks();
             loadCrew();
         }
     }, [inquiryId, currentBrand?.id]);
-
-    const loadInquiry = async (showLoading = true) => {
-        try {
-            if (showLoading) setLoading(true);
-            const data = await inquiriesApi.getById(inquiryId);
-            setInquiry(data);
-
-            try {
-                const submission = await inquiryWizardSubmissionsApi.getSingleByInquiryId(inquiryId, 'INTAKE');
-                setInquiryWizardSubmission(submission || null);
-            } catch {
-                setInquiryWizardSubmission(null);
-            }
-        } catch (err) {
-            console.error('Error loading inquiry:', err);
-            setError('Failed to load inquiry details');
-        } finally {
-            if (showLoading) setLoading(false);
-        }
-    };
 
     const loadCrew = async () => {
         try {
@@ -169,7 +151,10 @@ export default function InquiryDetailScreen() {
     };
 
     const handleRefresh = async () => {
-        await Promise.all([loadInquiry(false), loadPipelineTasks()]);
+        await Promise.all([
+            queryClient.refetchQueries({ queryKey: inquiryDetailKey(inquiryId) }),
+            loadPipelineTasks(),
+        ]);
     };
 
     const openWorkspace = (tab: InquiryTabId, step?: CommercialStep) => {

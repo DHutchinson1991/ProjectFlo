@@ -4,6 +4,7 @@ import React from "react";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import L from "leaflet";
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from "@/features/workflow/locations/map-tiles";
+import { useLeafletStyles } from "@/shared/maps/useLeafletStyles";
 
 /* ── Fix default Leaflet marker icons in Next.js ──────────────── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,6 +39,7 @@ interface VenueMapProps {
 }
 
 export default function VenueMap({ lat, lng, height = 300, interactive = false }: VenueMapProps) {
+    useLeafletStyles();
     return (
         <div style={{ height, width: "100%" }}>
             <style>{`

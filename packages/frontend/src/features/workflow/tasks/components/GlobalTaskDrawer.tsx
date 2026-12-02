@@ -196,7 +196,8 @@ function DrawerTaskGroupRow({ stage, subtasks, onNavigate, onToggle, subtasksByP
   onToggle: (task: ActiveTask) => void;
   subtasksByParent: Map<number, ActiveTask[]>;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(subtasks.length <= 12);
+  const [shown, setShown] = useState(30);
   const color = "#579BFC";
   const done = subtasks.filter(t => t.status === "Completed").length;
   const total = subtasks.length;
@@ -264,13 +265,19 @@ function DrawerTaskGroupRow({ stage, subtasks, onNavigate, onToggle, subtasksByP
           }}
         />
       </Box>
-      <Collapse in={open}>
-        {subtasks.map(task => (
-          <Box key={`${task.source}-${task.id}`} sx={{ borderLeft: `2px solid ${color}33` }}>
-            <DrawerTaskRow task={task} subtasks={subtasksByParent.get(task.id) ?? []} onNavigate={onNavigate} onToggle={onToggle} stageName={stage.name} />
-          </Box>
-        ))}
-      </Collapse>
+      {open && subtasks.slice(0, shown).map(task => (
+        <Box key={`${task.source}-${task.id}`} sx={{ borderLeft: `2px solid ${color}33` }}>
+          <DrawerTaskRow task={task} subtasks={subtasksByParent.get(task.id) ?? []} onNavigate={onNavigate} onToggle={onToggle} stageName={stage.name} />
+        </Box>
+      ))}
+      {open && shown < subtasks.length && (
+        <Box
+          onClick={() => setShown(count => count + 30)}
+          sx={{ pl: 2, py: 0.75, cursor: 'pointer', color: '#579BFC', fontSize: '0.75rem', fontWeight: 700 }}
+        >
+          Show {Math.min(30, subtasks.length - shown)} more
+        </Box>
+      )}
     </Box>
   );
 }
@@ -533,6 +540,7 @@ export default function GlobalTaskDrawer() {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [hoverGroup, setHoverGroup] = useState(false);
+  const [listLimit, setListLimit] = useState(40);
 
   const {
     loading,
@@ -884,7 +892,7 @@ export default function GlobalTaskDrawer() {
               </Box>
             ) : (
               groupByStage ? (
-                buildDrawerTree(visibleTasks).map(item =>
+                buildDrawerTree(visibleTasks).slice(0, listLimit).map(item =>
                   item.type === "stage" ? (
                     <DrawerTaskGroupRow
                       key={`stage-${item.stage.source}-${item.stage.id}`}
@@ -907,6 +915,7 @@ export default function GlobalTaskDrawer() {
               ) : (
                 visibleTasks
                   .filter(t => !t.is_task_group && !t.subtask_parent_id && t.task_kind !== 'subtask')
+                  .slice(0, listLimit)
                   .map(task => (
                     <DrawerTaskRow
                       key={`${task.source}-${task.id}`}
@@ -917,6 +926,14 @@ export default function GlobalTaskDrawer() {
                     />
                   ))
               )
+            )}
+            {!loading && visibleTasks.length > listLimit && (
+              <Box
+                onClick={() => setListLimit(count => count + 40)}
+                sx={{ px: 1.75, py: 1, cursor: 'pointer', color: '#579BFC', fontSize: '0.75rem', fontWeight: 700 }}
+              >
+                Show more
+              </Box>
             )}
           </Box>
         </Box>
