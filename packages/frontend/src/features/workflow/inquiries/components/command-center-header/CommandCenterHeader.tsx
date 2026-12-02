@@ -53,7 +53,7 @@ export default function CommandCenterHeader({
                 overflow: 'hidden',
             }}
         >
-            {/* ===== Identity + primary CTA ===== */}
+            {/* ===== Identity (no CTA crammed into the name row) ===== */}
             <Box
                 sx={{
                     display: 'flex',
@@ -62,14 +62,11 @@ export default function CommandCenterHeader({
                     gap: { xs: 0.75, md: 2 },
                     px: { xs: 1.25, md: 2.5 },
                     pt: { xs: 0.75, md: 2 },
-                    pb: { xs: 0.65, md: 2 },
+                    pb: { xs: 0.5, md: 2 },
                 }}
             >
                 <Box
                     sx={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: 0.75,
                         width: { xs: '100%', md: 'auto' },
                         flex: { md: '1 1 280px' },
                         minWidth: 0,
@@ -81,24 +78,6 @@ export default function CommandCenterHeader({
                         onRefresh={onRefresh}
                         onSnackbar={onSnackbar}
                     />
-                    <Box
-                        sx={{
-                            display: { xs: 'flex', md: 'none' },
-                            flexDirection: 'column',
-                            gap: 0.5,
-                            flexShrink: 0,
-                            pt: 0.1,
-                        }}
-                    >
-                        <HeaderActions
-                            inquiry={inquiry}
-                            inquiryTasks={inquiryTasks}
-                            submission={inquiryWizardSubmission}
-                            onRefresh={onRefresh}
-                            onSnackbar={onSnackbar}
-                            mobilePrimaryOnly
-                        />
-                    </Box>
                 </Box>
 
                 {/* Desktop: full metric grid + actions */}
@@ -127,6 +106,25 @@ export default function CommandCenterHeader({
                         onSnackbar={onSnackbar}
                     />
                 </Box>
+            </Box>
+
+            {/* ===== Mobile actions row: one primary CTA, full width ===== */}
+            <Box
+                sx={{
+                    display: { xs: 'flex', md: 'none' },
+                    px: 1.25,
+                    pb: 0.75,
+                    width: '100%',
+                }}
+            >
+                <HeaderActions
+                    inquiry={inquiry}
+                    inquiryTasks={inquiryTasks}
+                    submission={inquiryWizardSubmission}
+                    onRefresh={onRefresh}
+                    onSnackbar={onSnackbar}
+                    mobilePrimaryOnly
+                />
             </Box>
 
             {/* ===== Mobile: one-line commercial summary, expandable ===== */}

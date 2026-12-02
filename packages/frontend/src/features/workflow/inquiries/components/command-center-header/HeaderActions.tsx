@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, LinearProgress, Tooltip } from '@mui/material';
+import { Box, Button, LinearProgress, Tooltip } from '@mui/material';
 import { CheckCircle, Close } from '@mui/icons-material';
 import { inquiriesApi } from '@/features/workflow/inquiries';
 import { inquiryWizardSubmissionsApi } from '@/features/workflow/inquiry-wizard';
@@ -168,8 +168,35 @@ export default function HeaderActions({
         }
     };
 
+    const primarySx = mobilePrimaryOnly
+        ? {
+            width: '100%',
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            borderRadius: 2,
+            textTransform: 'none' as const,
+            px: 1.5,
+            py: 0.85,
+        }
+        : {
+            fontSize: { xs: '0.68rem', md: '0.72rem' },
+            fontWeight: 700,
+            borderRadius: 2,
+            textTransform: 'none' as const,
+            px: { xs: 1.1, md: 1.5 },
+            py: 0.45,
+        };
+
     return (
-        <>
+        <Box
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 0.75,
+                width: mobilePrimaryOnly ? '100%' : 'auto',
+                flexWrap: mobilePrimaryOnly ? 'nowrap' : 'wrap',
+            }}
+        >
             {/* Qualify only while still open — booked / converted inquiries use Open project. */}
             {!inquiry.project_id
                 && inquiry.status !== InquiryStatus.WON
@@ -193,15 +220,10 @@ export default function HeaderActions({
                         '&:hover': {
                             background: 'linear-gradient(135deg, #4f46e5, #6d28d9)',
                         },
-                        fontSize: { xs: '0.68rem', md: '0.72rem' },
-                        fontWeight: 700,
-                        borderRadius: 2,
-                        textTransform: 'none',
-                        px: { xs: 1.1, md: 1.5 },
-                        py: 0.45,
                         '&.Mui-disabled': {
                             opacity: 0.6,
                         },
+                        ...primarySx,
                     }}
                 >
                     Mark Qualified
@@ -213,7 +235,7 @@ export default function HeaderActions({
                     href={`/projects/${inquiry.project_id}`}
                     variant="contained"
                     size="small"
-                    sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2, fontSize: { xs: '0.68rem', md: '0.72rem' }, px: { xs: 1.1, md: 1.5 }, py: 0.45 }}
+                    sx={primarySx}
                 >
                     Open project
                 </Button>
@@ -222,7 +244,7 @@ export default function HeaderActions({
             {!inquiry.project_id && (isQualified && isWelcomeSent || !convertBlockedReason) && (
                 <>
                     <Tooltip title={convertBlockedReason ?? 'Convert this booked inquiry into a project'}>
-                        <span>
+                        <span style={mobilePrimaryOnly ? { width: '100%', display: 'block' } : undefined}>
                             <Button
                                 id="qualify-respond-section"
                                 variant="contained"
@@ -238,12 +260,7 @@ export default function HeaderActions({
                             '&:hover': {
                                 background: 'linear-gradient(135deg, #059669, #0d9488)',
                             },
-                            fontSize: { xs: '0.68rem', md: '0.72rem' },
-                            fontWeight: 700,
-                            borderRadius: 2,
-                            textTransform: 'none',
-                            px: { xs: 1.1, md: 1.5 },
-                            py: 0.45,
+                            ...primarySx,
                         }}
                     >
                         Convert
@@ -287,8 +304,6 @@ export default function HeaderActions({
                 loading={qualifying}
                 error={welcomeError}
             />
-
-
-        </>
+        </Box>
     );
 }

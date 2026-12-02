@@ -112,6 +112,7 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
             {/* Name + meta + contact */}
             <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, gap: { xs: 0.35, md: 0 } }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.75, md: 1.1 }, minWidth: 0 }}>
+                    {/* Portal stays off the phone title row — it competes with the name there. */}
                     <Button
                         variant="outlined"
                         size="small"
@@ -125,13 +126,14 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                             }
                         }}
                         sx={{
+                            display: { xs: 'none', md: 'inline-flex' },
                             borderColor: 'rgba(96, 165, 250, 0.3)',
                             color: '#93bbfc',
-                            fontSize: { xs: '0.6rem', md: '0.66rem' },
+                            fontSize: '0.66rem',
                             fontWeight: 700,
                             borderRadius: 1.75,
                             textTransform: 'none',
-                            px: { xs: 0.85, md: 1.1 },
+                            px: 1.1,
                             py: 0.2,
                             minWidth: 'auto',
                             flexShrink: 0,
@@ -265,6 +267,34 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                             </Typography>
                         </Box>
                     )}
+
+                    {/* Phone: quiet Portal link with contact, not the title */}
+                    <Button
+                        size="small"
+                        startIcon={<OpenInNew sx={{ fontSize: 12 }} />}
+                        onClick={async () => {
+                            try {
+                                const res = await inquiryWizardSubmissionsApi.generatePortalToken(inquiry.id);
+                                window.open(`${window.location.origin}/portal/${res.portal_token}`, '_blank');
+                            } catch {
+                                onSnackbar('Failed to open Client Portal');
+                            }
+                        }}
+                        sx={{
+                            display: { xs: 'inline-flex', md: 'none' },
+                            textTransform: 'none',
+                            color: '#93bbfc',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            minWidth: 0,
+                            px: 0.25,
+                            py: 0,
+                            minHeight: 0,
+                            '& .MuiButton-startIcon': { mr: 0.35 },
+                        }}
+                    >
+                        Portal
+                    </Button>
                 </Box>
             </Box>
         </Box>
