@@ -230,7 +230,7 @@ export default function InquiryDetailScreen() {
     /* ---- loading / error guards ---- */
     if (loading) {
         return (
-            <Box sx={{ width: '100%', px: 3, py: 4 }}>
+            <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}>
                 <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" minHeight="400px" gap={2}>
                     <Box sx={{ position: 'relative' }}>
                         <CircularProgress size={48} thickness={3} sx={{ color: '#3b82f6' }} />
@@ -244,8 +244,8 @@ export default function InquiryDetailScreen() {
         );
     }
 
-    if (error) return <Box sx={{ width: '100%', px: 3, py: 4 }}><Alert severity="error">{error}</Alert></Box>;
-    if (!inquiry) return <Box sx={{ width: '100%', px: 3, py: 4 }}><Alert severity="warning">Inquiry not found</Alert></Box>;
+    if (error) return <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}><Alert severity="error">{error}</Alert></Box>;
+    if (!inquiry) return <Box sx={{ width: '100%', py: { xs: 3, md: 4 } }}><Alert severity="warning">Inquiry not found</Alert></Box>;
 
     /* ---- computed values ---- */
     const currentPhase = getActivePhaseFromTasks(pipelineTasks, inquiry);
@@ -323,7 +323,8 @@ export default function InquiryDetailScreen() {
 
     /* ---- render ---- */
     return (
-        <Box sx={{ minHeight: '100vh', p: 3, pb: 8 }}>
+        // Studio layout already pads the content column — avoid a second p:3 that drops the header.
+        <Box sx={{ minHeight: '100%', pb: { xs: 3, md: 8 } }}>
             {/* --- COMMAND CENTER HEADER --- */}
             <CommandCenterHeader
                 inquiry={inquiry}
@@ -338,18 +339,22 @@ export default function InquiryDetailScreen() {
             />
 
             {/* --- TABS & CONTENT --- */}
-            <Box sx={{ mb: 3 }}>
+            <Box sx={{ mb: { xs: 1.5, md: 3 } }}>
                 <Tabs
                     value={activeTab}
                     onChange={(_, newValue: InquiryTabId) => openWorkspace(newValue)}
+                    variant="scrollable"
+                    scrollButtons="auto"
                     sx={{
                         borderBottom: '1px solid rgba(148, 163, 184, 0.12)',
+                        minHeight: { xs: 36, md: 44 },
                         '& .MuiTab-root': {
                             textTransform: 'none',
-                            fontSize: '0.95rem',
+                            fontSize: { xs: '0.8rem', md: '0.95rem' },
                             fontWeight: 600,
                             color: '#64748b',
-                            minHeight: 44,
+                            minHeight: { xs: 36, md: 44 },
+                            px: { xs: 1, md: 2 },
                             '&.Mui-selected': {
                                 color: '#3b82f6',
                             },

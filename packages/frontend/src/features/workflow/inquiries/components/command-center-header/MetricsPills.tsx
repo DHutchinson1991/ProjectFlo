@@ -62,7 +62,8 @@ export default function MetricsPills({
                     <Box
                         sx={{
                             display: 'flex', alignItems: 'center', gap: 0.75,
-                            px: 1.5, py: 0.75, borderRadius: 2, height: 44,
+                            px: { xs: 1, md: 1.5 }, py: { xs: 0.5, md: 0.75 }, borderRadius: 2,
+                            height: { xs: 36, md: 44 }, flexShrink: 0,
                             bgcolor: blueprintOutdated ? 'rgba(245, 158, 11, 0.08)' : 'rgba(99, 102, 241, 0.06)',
                             border: blueprintOutdated
                                 ? '1px solid rgba(245, 158, 11, 0.28)'
@@ -104,14 +105,15 @@ export default function MetricsPills({
             {leadSource && (
                 <Box sx={{
                     display: 'flex', alignItems: 'center', gap: 0.75,
-                    px: 1.5, py: 0.75, borderRadius: 2, minWidth: 0, height: 44,
+                    px: { xs: 1, md: 1.5 }, py: { xs: 0.5, md: 0.75 }, borderRadius: 2, minWidth: 0,
+                    height: { xs: 36, md: 44 }, flexShrink: 0,
                     bgcolor: 'rgba(167, 139, 250, 0.06)',
                     border: '1px solid rgba(167, 139, 250, 0.14)',
                 }}>
                     <TravelExplore sx={{ fontSize: 14, color: '#a78bfa', flexShrink: 0 }} />
                     <Box sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Source</Typography>
-                        <Typography title={String(leadSource)} sx={{ fontSize: '0.85rem', fontWeight: 800, color: '#a78bfa', lineHeight: 1.2, letterSpacing: '-0.02em', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <Typography title={String(leadSource)} sx={{ fontSize: { xs: '0.75rem', md: '0.85rem' }, fontWeight: 800, color: '#a78bfa', lineHeight: 1.2, letterSpacing: '-0.02em', maxWidth: { xs: 110, md: 140 }, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {String(leadSource)}
                         </Typography>
                     </Box>
@@ -121,14 +123,15 @@ export default function MetricsPills({
             {/* Deal Value pill — amber/gold */}
             <Box sx={{
                 display: 'flex', alignItems: 'center', gap: 0.75,
-                px: 1.5, py: 0.75, borderRadius: 2, height: 44,
+                px: { xs: 1, md: 1.5 }, py: { xs: 0.5, md: 0.75 }, borderRadius: 2,
+                height: { xs: 36, md: 44 }, flexShrink: 0,
                 bgcolor: 'rgba(245, 158, 11, 0.06)',
                 border: '1px solid rgba(245, 158, 11, 0.14)',
             }}>
                 <TrendingUp sx={{ fontSize: 14, color: '#f59e0b' }} />
                 <Box>
                     <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>{headline.label}</Typography>
-                    <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: '#f59e0b', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                    <Typography sx={{ fontSize: { xs: '0.75rem', md: '0.85rem' }, fontWeight: 800, color: '#f59e0b', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
                         {headline.amount != null ? formatCurrency(headline.amount, headline.currency) : '\u2014'}
                     </Typography>
                 </Box>
@@ -151,22 +154,23 @@ export default function MetricsPills({
                 return (
                     <Box sx={{
                         display: 'flex', alignItems: 'center', gap: 0,
-                        borderRadius: 2, height: 44, overflow: 'hidden',
+                        borderRadius: 2, height: { xs: 36, md: 44 }, overflow: 'hidden',
                         border: `1px solid ${periodBorder}`,
                         position: 'relative',
+                        flexShrink: 0,
                     }}>
                         {/* Submitted half */}
                         <Tooltip title={createdDate.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' })} arrow placement="bottom">
                         <Box sx={{
                             display: 'flex', alignItems: 'center', gap: 0.75,
-                            px: 1.5, height: '100%',
+                            px: { xs: 1, md: 1.5 }, height: '100%',
                             bgcolor: 'rgba(6, 182, 212, 0.06)',
                             cursor: 'default',
                         }}>
                             <CalendarToday sx={{ fontSize: 14, color: tealBase, opacity: 0.85 }} />
                             <Box>
                                 <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Submitted</Typography>
-                                <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: tealBase, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                                <Typography sx={{ fontSize: { xs: '0.75rem', md: '0.85rem' }, fontWeight: 800, color: tealBase, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
                                     {createdDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                                 </Typography>
                             </Box>
@@ -182,14 +186,14 @@ export default function MetricsPills({
                         <Tooltip title={`Expires ${expiresDate.toLocaleDateString(undefined, { dateStyle: 'full' })}`} arrow placement="bottom">
                         <Box sx={{
                             display: 'flex', alignItems: 'center', gap: 0.75,
-                            px: 1.5, height: '100%',
+                            px: { xs: 1, md: 1.5 }, height: '100%',
                             bgcolor: periodBg,
                             cursor: 'default',
                         }}>
                             <Schedule sx={{ fontSize: 14, color: periodColor, opacity: 0.85 }} />
                             <Box>
                                 <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Offer</Typography>
-                                <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: periodColor, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                                <Typography sx={{ fontSize: { xs: '0.75rem', md: '0.85rem' }, fontWeight: 800, color: periodColor, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
                                     {periodLabel}
                                 </Typography>
                             </Box>
@@ -202,13 +206,14 @@ export default function MetricsPills({
             <Tooltip title={stage.detail} arrow placement="bottom">
                 <Box sx={{
                     display: 'flex', alignItems: 'center', gap: 0.75,
-                    px: 1.5, py: 0.75, borderRadius: 2, height: 44,
+                    px: { xs: 1, md: 1.5 }, py: { xs: 0.5, md: 0.75 }, borderRadius: 2,
+                    height: { xs: 36, md: 44 }, flexShrink: 0,
                     bgcolor: 'rgba(16,185,129,0.06)',
                     border: '1px solid rgba(16,185,129,0.16)',
                 }}>
                     <Box>
                         <Typography sx={{ fontSize: '0.5rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', lineHeight: 1 }}>Stage</Typography>
-                        <Typography sx={{ fontSize: '0.85rem', fontWeight: 800, color: '#6ee7b7', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                        <Typography sx={{ fontSize: { xs: '0.75rem', md: '0.85rem' }, fontWeight: 800, color: '#6ee7b7', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
                             {stage.label}
                         </Typography>
                     </Box>
