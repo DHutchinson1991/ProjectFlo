@@ -65,7 +65,7 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
             sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: { xs: 1, md: 2 },
+                gap: { xs: 0.85, md: 2 },
                 borderRadius: 2,
                 px: { xs: 0, md: 1 },
                 py: { xs: 0, md: 0.5 },
@@ -78,8 +78,8 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
             <Box sx={{ position: 'relative', flexShrink: 0 }}>
                 <Box
                     sx={{
-                        width: { xs: 36, md: 48 },
-                        height: { xs: 36, md: 48 },
+                        width: { xs: 32, md: 48 },
+                        height: { xs: 32, md: 48 },
                         borderRadius: '50%',
                         background: `linear-gradient(135deg, ${conversionData.color}, ${conversionData.color}99)`,
                         display: 'flex',
@@ -250,7 +250,14 @@ export default function ContactInfo({ inquiry, conversionData, onRefresh, onSnac
                     ) : (
                         <Box
                             onClick={() => setEditingField('phone_number')}
-                            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
+                            sx={{
+                                // Empty phone placeholder is desk/md only — saves a row on phone.
+                                display: phone ? 'flex' : { xs: 'none', md: 'flex' },
+                                alignItems: 'center',
+                                gap: 0.5,
+                                cursor: 'pointer',
+                                '&:hover': { opacity: 0.8 },
+                            }}
                         >
                             <Phone sx={{ fontSize: 13, color: '#34d399', flexShrink: 0 }} />
                             <Typography sx={{ fontSize: { xs: '0.72rem', md: '0.8rem' }, color: phone ? '#cbd5e1' : '#475569', whiteSpace: 'nowrap' }}>

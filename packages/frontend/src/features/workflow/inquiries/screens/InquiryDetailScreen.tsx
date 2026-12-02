@@ -324,7 +324,7 @@ export default function InquiryDetailScreen() {
     /* ---- render ---- */
     return (
         // Studio layout already pads the content column — avoid a second p:3 that drops the header.
-        <Box sx={{ minHeight: '100%', pb: { xs: 4, md: 8 } }}>
+        <Box sx={{ minHeight: '100%', pb: { xs: 3, md: 8 } }}>
             {/* --- COMMAND CENTER HEADER --- */}
             <CommandCenterHeader
                 inquiry={inquiry}
@@ -339,7 +339,7 @@ export default function InquiryDetailScreen() {
             />
 
             {/* --- TABS & CONTENT --- */}
-            <Box sx={{ mb: { xs: 2, md: 3 } }}>
+            <Box sx={{ mb: { xs: 1.5, md: 3 } }}>
                 <Tabs
                     value={activeTab}
                     onChange={(_, newValue: InquiryTabId) => openWorkspace(newValue)}
@@ -347,14 +347,14 @@ export default function InquiryDetailScreen() {
                     scrollButtons="auto"
                     sx={{
                         borderBottom: '1px solid rgba(148, 163, 184, 0.12)',
-                        minHeight: { xs: 40, md: 44 },
+                        minHeight: { xs: 36, md: 44 },
                         '& .MuiTab-root': {
                             textTransform: 'none',
-                            fontSize: { xs: '0.85rem', md: '0.95rem' },
+                            fontSize: { xs: '0.8rem', md: '0.95rem' },
                             fontWeight: 600,
                             color: '#64748b',
-                            minHeight: { xs: 40, md: 44 },
-                            px: { xs: 1.25, md: 2 },
+                            minHeight: { xs: 36, md: 44 },
+                            px: { xs: 1, md: 2 },
                             '&.Mui-selected': {
                                 color: '#3b82f6',
                             },

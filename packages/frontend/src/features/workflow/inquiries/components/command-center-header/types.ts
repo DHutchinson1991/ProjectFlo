@@ -39,4 +39,6 @@ export interface HeaderActionsProps {
     submission: InquiryWizardSubmission | null;
     onRefresh: () => Promise<void>;
     onSnackbar: (msg: string) => void;
+    /** Phone header: one primary button only (Open project / Convert / Mark Qualified). */
+    mobilePrimaryOnly?: boolean;
 }
