@@ -302,16 +302,59 @@ Agent 2: Content on an unbooked inquiry opens the instance film. After booking i
 
 ## Next
 
-Continuation point:
+### Locked for Inquiry flow fixes (3 Dec 2026)
 
-1. Apply `20261114023000_inquiry_column_location_intelligence` once a new Prisma connection to `127.0.0.1:51214` succeeds. The SQL only adds nullable columns and foreign keys. Then walk one approximate area and one library venue in the browser. Do not restart the database from this task.
-2. Wizard deliberate double-submit + optional second-brand isolation walk. PF-07 stays Partial.
-3. Product decision still open only if asked: skip-discovery when the couple declined. Not implemented.
-4. Agent 2: PackageFilm → ProjectFilm on synthetic project **199**.
+Scope: full gap list (wizard → booking → Stripe test deposit → portal → Event Plan/Content verification). Skip-discovery: studio skip with a required reason completes `schedule_discovery_call`.
 
-**Handoff for Agent 2:** shared env is usable (`:3001` / `:3002` / `:51214`) when `pnpm dev:health` is green. Do **not** start a second full `pnpm dev` / Nest / Prisma Postgres — a second concurrently tree was observed and fights the ports. One keep-db supervisor + one `--watch`.
+Also locked:
 
-Do not start another API. Do not reset the database. Do not charge invoices. Do not turn on SMTP. Production deploy stays blocked.
+- Public welcome ships on the public route.
+- Payment step shows only the selected package’s own active plan when one exists; otherwise active brand schedules.
+- Public Build your own stays submission-only (no catalogue package). Studio builder can still create packages.
+- Partner/couple names stay on the submission (no auto contacts/signers).
+- Soften discovery-call and venue travel copy; no mileage calculator.
+- Customers backfill must not auto-link inquiries left unlinked for account confirmation.
+- Template-driven wizard screens stay deferred; Discovery remains the template-question surface.
+- SMTP stays off. Stripe test mode only. No production deploy.
+
+### Done on 3 Dec 2026 — Inquiry flow fixes (Agent 1)
+
+- Public wizard starts on Welcome; payment step filters to the package plan when bound; discovery/venue copy softened; Birthday Day gained four activity presets (seed + live rows 34–37).
+- Skip discovery: `POST /api/inquiries/:id/discovery-call/skip` with required reason. Inquiry **670** skipped; subtask `schedule_discovery_call` Completed. Empty reason → 400. Wrong brand on GET → 404.
+- Public same-brand matches set `workflow_status.account_link_pending`; `ensureClientsForBrand` skips those rows. Linking an account clears the flag.
+- Project detail reads `?tab=schedule` (and other tabs) so reload keeps Schedule.
+- Specs observed: discovery-call-state, inquiry-discovery-skip, ensure-client, inquiry-package-attach, public-submit-limit, public-email-match, inquiry-wizard-link (10).
+- Portal token for inquiry 298 issued. Stripe Connect not onboarded (`has_account:false`), so no test checkout. SMTP off. No live charge.
+
+### Waves 1–3 verification (3 Dec 2026 evening)
+
+**Wave 1**
+- Public `/inquiry-wizard/moonrise`: Welcome → Birthday → Build Your Own with Guest Arrivals / Celebration / Cake & Speeches / Dancing. PF-07 → Verified.
+- Inquiry **670**: Mark Qualified enabled after skip; qualify + welcome subtasks Completed; status Contacted. Declined-alone inquiries still leave `schedule_discovery_call` To_Do. PF-18 → Verified.
+- Portal `/portal/04d43882-…` (298) Overview + Payments opened. No Sent proposal available for Accept (PF-12 Accept still open).
+
+**Wave 2**
+- `POST /api/stripe/connect/create` → 401 Expired API Key. Pay Now falls back to bank transfer. No charge. PF-15 stays Partial until the restricted key is replaced and Connect is onboarded.
+
+**Wave 3 (disposables; project 133 / commercial 298 invoices untouched)**
+- Package **628** moment 199 remove/restore; disposable film attach/delete; catalogue scene moment relink restored to moment 209.
+- Project **334** `?tab=schedule` + Content Builder `/instance-films/870`. Inquiry **668** instance moment 832 remove/restore. UI Relink snackbar; film moment 909 restored to activity 842. Remove-from-film confirm shown then cancelled.
+
+### Open items closed + Wave 4 docs (3 Dec 2026 evening, continued)
+
+**PF-12 Accept:** Proposal **241** (inquiry 663) Sent → public Accept. DB `Accepted` / `client_response=Accepted`. Stage shows Proposal accepted.
+
+**Multi-day Event Plan:** Added day **836** “ZZ Day 2 – Welcome drinks” on inquiry 663. Browser Event Plan day switcher: Wedding Day ↔ Day 2. Package **630** already had two event-day templates (Wedding + Birthday).
+
+**Stripe:** Still blocked. `.env` and Stripe CLI both use the same expired `rkcs_test_…` restricted key (`POST /api/stripe/connect/create` → 401). Needs a fresh test secret from the Stripe dashboard; cannot invent one here. SMTP off. No charge.
+
+**Wave 4 — Docs / hardening evidence rechecked**
+- Wrong brand `X-Brand-Context: 999` on inquiry 670 → 404
+- Empty skip reason on inquiry 630 → 400 “A reason is required to skip discovery”
+- feature-register + this progress updated with observed evidence only
+- Release Ready still waits on Stripe Connect test deposit after key refresh (and any remaining feature-owned permission/integration bar beyond the checks above)
+
+Do not start another API. Do not reset the database. Do not charge live invoices. Do not turn on SMTP. Production deploy stays blocked.
 
 ## Agent 3 — `20261115115404_booked_film_music_and_beat_notes` applied (15 Nov 2026)
 

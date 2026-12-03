@@ -284,12 +284,17 @@ The public builder does not create a catalogue package. The studio builder can. 
 | Studio wizard | Working through submit on the API. Inquiry 595. The signed-in screens were walked through review and Submit was not pressed. The command centre is a separate owner |
 | Discovery, estimate, quote, and project for 463 and 496 | Not started. Both inquiries are New |
 
-## Decisions still needing approval
+## Decisions locked (3 Dec 2026)
 
-1. The approved public welcome screen is still not on the route.
-2. The discovery-call screen still says the call produces a personalised plan and that most couples book within 48 hours. That copy is stronger than the recommendation rules.
-3. Whether the public builder should create a service package on the server. It does not today. The studio builder can.
-4. Birthday builder templates have no activity presets.
-5. Budget is asked only on Browse Our Packages.
-6. The payment screen lists every active brand schedule. Only a selected package’s own plan is pre-filled. Whether the customer should see only that plan is undecided.
+1. Public welcome ships on the public route (same Welcome screen as studio).
+2. Discovery-call offer copy is softened so it does not overclaim personalised plans or 48-hour booking rates.
+3. Public Build your own stays submission-only. It does not create a catalogue package. The studio builder can.
+4. Birthday builder gets activity presets (mirror wedding preset shape). Public submit still does not create a package.
+5. Budget stays only on Browse Our Packages.
+6. Payment step: when a selected package has its own active plan, show only that plan. Otherwise show active brand schedules (bespoke / decide-later / build).
 7. Existing contacts whose last name is already Lead are left as they are. A later real last name can replace it. A blank last name does not.
+8. Partner and couple names stay on the submission. They are not auto-created as contacts, signers, or portal users.
+9. Venue copy does not promise travel-cost calculation. No mileage calculator in this pass.
+10. Customers list backfill must not auto-link inquiries left unlinked for account confirmation.
+11. Studio can skip discovery with a required reason; that completes `schedule_discovery_call`. Declined intake alone does not.
+12. Template-driven wizard screens stay deferred. Discovery remains the template-question surface.

@@ -28,6 +28,7 @@ import { PricingModule } from '../../catalog/pricing/pricing.module';
 import { LocationsModule } from '../locations/locations.module';
 import { InquiryColumnController } from './inquiry-column.controller';
 import { InquiryColumnService } from './services/inquiry-column.service';
+import { InquiryDiscoverySkipService } from './services/inquiry-discovery-skip.service';
 
 @Module({
     imports: [
@@ -57,6 +58,7 @@ import { InquiryColumnService } from './services/inquiry-column.service';
         InquiryScheduleSnapshotService,
         InquiryLifecycleService,
         InquiryColumnService,
+        InquiryDiscoverySkipService,
     ],
     exports: [
         InquiryColumnService,

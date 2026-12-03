@@ -5,8 +5,10 @@ import { calendarQueryKeys } from '@/features/workflow/calendar/constants/query-
 import { useBrand } from '@/features/platform/brand';
 import { useBrandTimezone } from '@/features/platform/brand/hooks/useBrandTimezone';
 import { useMeetingSettings } from '@/features/platform/settings/hooks';
+import { inquiriesApi } from '@/features/workflow/inquiries/api';
 import type { Inquiry } from '@/features/workflow/inquiries/types';
 import type { InquiryWizardSubmission } from '@/features/workflow/inquiry-wizard';
+import { discoverySkipFromWorkflowStatus } from '@/features/workflow/inquiries/mappers/discovery-call-state';
 import { mapMethodToMeetingType } from '@/shared/utils/meeting';
 import { zonedWallTimeToUtc } from '@/shared/utils/zoned-wall-time';
 
@@ -34,6 +36,8 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
     const [rescheduleMode, setRescheduleMode] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
     const [checkingSlot, setCheckingSlot] = useState(false);
+    const [skipReason, setSkipReason] = useState('');
+    const [skipOpen, setSkipOpen] = useState(false);
 
     const meetingsQueryKey = calendarQueryKeys.discoveryCallMeetings(currentBrand?.id, inquiry.id);
 
@@ -73,13 +77,24 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
         onSuccess: refreshMeetings,
     });
 
+    const skipMutation = useMutation({
+        mutationFn: (reason: string) => inquiriesApi.skipDiscoveryCall(inquiry.id, reason),
+        onSuccess: async () => {
+            setSkipOpen(false);
+            setSkipReason('');
+            setActionError(null);
+            if (onRefresh) onRefresh();
+        },
+    });
+
     const isLoading =
         meetingsLoading ||
         meetingSettingsLoading ||
         checkingSlot ||
         createMeetingMutation.isPending ||
         updateMeetingMutation.isPending ||
-        deleteMeetingMutation.isPending;
+        deleteMeetingMutation.isPending ||
+        skipMutation.isPending;
 
     const contactName = inquiry?.contact?.full_name || inquiry?.contact?.first_name || '';
     const defaultTitle = contactName ? `${contactName} - Discovery Call` : 'Discovery Call';
@@ -95,9 +110,10 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
     const reqTime = submissionResponses.discovery_call_time;
     const wantsCall = callInterest === 'yes';
     const declinedCall = callInterest === 'no';
+    const discoverySkip = discoverySkipFromWorkflowStatus(inquiry.workflow_status);
     const hasMeetingScheduled = meetings.length > 0;
     const isSpecificSlot = !!(reqDate && reqTime && /^\d{1,2}:\d{2}$/.test(reqTime));
-    const showClientBookedState = isSpecificSlot && !hasMeetingScheduled;
+    const showClientBookedState = isSpecificSlot && !hasMeetingScheduled && !discoverySkip;
 
     const latestMeeting = meetings[0] as BackendCalendarEvent | undefined;
     const isConfirmed = latestMeeting?.is_confirmed === true;
@@ -217,6 +233,19 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
         }
     };
 
+    const handleSkipDiscovery = async () => {
+        const reason = skipReason.trim();
+        if (!reason) {
+            setActionError('Enter a reason before skipping discovery.');
+            return;
+        }
+        try {
+            await skipMutation.mutateAsync(reason);
+        } catch (error) {
+            setActionError(readableError(error, 'Could not skip discovery.'));
+        }
+    };
+
     return {
         meetings,
         meetingSettings,
@@ -231,6 +260,12 @@ export function useDiscoveryCallCard({ inquiry, onRefresh, submission }: UseDisc
         isConfirmed,
         wantsCall,
         declinedCall,
+        discoverySkip,
+        skipOpen,
+        setSkipOpen,
+        skipReason,
+        setSkipReason,
+        handleSkipDiscovery,
         defaultDuration,
         reqMethod,
         reqDate,

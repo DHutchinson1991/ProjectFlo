@@ -116,10 +116,10 @@ export default function VenueScreen({ ctx, place = "ceremony" }: { ctx: NACtx; p
     const subtitle = hasVenueSelected
         ? "Great choice! Here’s your venue on the map."
         : hasRegion
-            ? "We’ll use this to estimate travel for the crew."
+            ? "We'll use this area when we plan the day with you."
             : choice === "unknown"
                 ? "You can tell us the place later."
-                : "This helps us plan travel and logistics for the crew";
+                : "Knowing the place helps us plan the day with you";
 
     const [satLoaded, setSatLoaded] = useState(false);
     useEffect(() => {

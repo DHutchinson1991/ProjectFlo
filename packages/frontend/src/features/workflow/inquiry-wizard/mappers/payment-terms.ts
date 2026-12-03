@@ -51,6 +51,20 @@ export function resolveDefaultTemplateId(
     });
 }
 
+/**
+ * When the selected package names its own active plan, only that plan is offered.
+ * Bespoke / decide-later / build (or a package without a plan) keep the full brand list.
+ */
+export function visiblePaymentTemplates(
+    ctx: NACtx,
+    templates: PaymentScheduleTemplate[],
+): PaymentScheduleTemplate[] {
+    const packagePlanId = resolveDefaultTemplateId(ctx, templates);
+    if (packagePlanId == null) return templates;
+    const packagePlan = templates.find((template) => template.id === packagePlanId);
+    return packagePlan ? [packagePlan] : templates;
+}
+
 export function resolveTotal(ctx: NACtx): number | null {
     if (ctx.responses.package_path === 'build') {
         const builderTotal = ctx.priceEstimate?.summary?.subtotal;

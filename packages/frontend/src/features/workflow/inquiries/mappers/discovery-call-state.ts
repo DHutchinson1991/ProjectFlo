@@ -2,12 +2,54 @@ export type DiscoveryCallPreference = 'requested' | 'declined' | 'unspecified';
 
 export type DiscoveryCallWorkflowState =
     | 'completed'
+    | 'skipped'
     | 'confirmed'
     | 'scheduled'
     | 'client_slot_pending'
     | 'requested_unscheduled'
     | 'declined_unscheduled'
     | 'unspecified_unscheduled';
+
+export type DiscoverySkipRecord = {
+    reason: string;
+    skippedAt: string;
+};
+
+const SKIP_REASON_KEY = 'discovery_skip_reason';
+const SKIP_AT_KEY = 'discovery_skipped_at';
+
+export function discoverySkipFromWorkflowStatus(
+    workflowStatus: unknown,
+): DiscoverySkipRecord | null {
+    if (!workflowStatus || typeof workflowStatus !== 'object' || Array.isArray(workflowStatus)) {
+        return null;
+    }
+    const row = workflowStatus as Record<string, unknown>;
+    const reason = typeof row[SKIP_REASON_KEY] === 'string' ? row[SKIP_REASON_KEY].trim() : '';
+    const skippedAt = typeof row[SKIP_AT_KEY] === 'string' ? row[SKIP_AT_KEY].trim() : '';
+    if (!reason || !skippedAt) return null;
+    return { reason, skippedAt };
+}
+
+export function withDiscoverySkip(
+    workflowStatus: unknown,
+    reason: string,
+    skippedAt: string,
+): Record<string, string> {
+    const base =
+        workflowStatus && typeof workflowStatus === 'object' && !Array.isArray(workflowStatus)
+            ? Object.fromEntries(
+                Object.entries(workflowStatus as Record<string, unknown>)
+                    .filter(([, value]) => typeof value === 'string')
+                    .map(([key, value]) => [key, value as string]),
+            )
+            : {};
+    return {
+        ...base,
+        [SKIP_REASON_KEY]: reason.trim(),
+        [SKIP_AT_KEY]: skippedAt,
+    };
+}
 
 /**
  * Customer discovery preference from the intake submission.
@@ -36,7 +78,10 @@ export function readDiscoveryCallWorkflowState(input: {
     hasMeetingScheduled: boolean;
     isConfirmed?: boolean;
     outcomeNotes?: string | null;
+    workflowStatus?: unknown;
 }): DiscoveryCallWorkflowState {
+    if (discoverySkipFromWorkflowStatus(input.workflowStatus)) return 'skipped';
+
     if (input.hasMeetingScheduled) {
         if (readDiscoveryOutcome(input.outcomeNotes)) return 'completed';
         if (input.isConfirmed) return 'confirmed';
@@ -57,10 +102,15 @@ export function readDiscoveryCallWorkflowState(input: {
     return 'unspecified_unscheduled';
 }
 
-/** Completing schedule_discovery_call requires a booked calendar event, not a decline. */
+/**
+ * Completing schedule_discovery_call requires a booked calendar event or an
+ * explicit studio skip with a reason. Declined intake alone is not enough.
+ */
 export function discoveryScheduleTaskShouldComplete(input: {
     hasMeetingScheduled: boolean;
     preference?: DiscoveryCallPreference;
+    workflowStatus?: unknown;
 }): boolean {
+    if (discoverySkipFromWorkflowStatus(input.workflowStatus)) return true;
     return input.hasMeetingScheduled === true;
 }

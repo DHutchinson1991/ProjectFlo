@@ -20,7 +20,9 @@ import { ProjectPackageSnapshotService } from '../projects/project-package-snaps
 import { ProjectPackageCloneService } from '../projects/project-package-clone.service';
 import { ScheduleDiffService } from '../../content/schedule/services';
 import { CreateInquiryDto, UpdateInquiryDto } from './dto/inquiries.dto';
+import { SkipDiscoveryDto } from './dto/skip-discovery.dto';
 import { ClientPortalService } from './client-portal.service';
+import { InquiryDiscoverySkipService } from './services/inquiry-discovery-skip.service';
 
 @Controller('api/inquiries')
 @UseGuards(AuthGuard('jwt'))
@@ -33,6 +35,7 @@ export class InquiriesController {
         private readonly cloneService: ProjectPackageCloneService,
         private readonly scheduleService: ScheduleDiffService,
         private readonly clientPortalService: ClientPortalService,
+        private readonly discoverySkipService: InquiryDiscoverySkipService,
     ) { }
 
     @Post(':id/portal-token')
@@ -70,6 +73,17 @@ export class InquiriesController {
         const brandIdNum = parseInt(brandId, 10);
         if (!brandIdNum) throw new NotFoundException('Brand ID is required');
         return this.queryService.getDiscoveryCall(id, brandIdNum);
+    }
+
+    @Post(':id/discovery-call/skip')
+    async skipDiscoveryCall(
+        @Param('id', ParseIntPipe) id: number,
+        @Headers('x-brand-context') brandId: string,
+        @Body(new ValidationPipe({ transform: true, whitelist: true })) body: SkipDiscoveryDto,
+    ) {
+        const brandIdNum = parseInt(brandId, 10);
+        if (!brandIdNum) throw new NotFoundException('Brand ID is required');
+        return this.discoverySkipService.skipDiscovery(id, brandIdNum, body.reason);
     }
 
     @Post()

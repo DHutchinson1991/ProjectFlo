@@ -72,7 +72,7 @@ export function computeScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
  * Contact comes after the package choice, so a visitor can browse without an email.
  */
 export function computePublicScreens(r: AnyRecord, cfg: EventTypeConfig): ScreenId[] {
-    const list: ScreenId[] = ["event_type"];
+    const list: ScreenId[] = ["welcome", "event_type"];
     if (!r.event_type) return list;
     const et = (r.event_type || "").toLowerCase();
 

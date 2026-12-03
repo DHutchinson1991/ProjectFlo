@@ -17,6 +17,7 @@ export interface InquiryApiResponse {
     date_state?: 'Exact' | 'Approximate' | 'Unknown' | null;
     event_timeframe?: string | null;
     notes: string | null;
+    workflow_status?: Record<string, string> | null;
     guest_count?: string | null;
     venue_details: string | null;
     venue_address?: string | null;

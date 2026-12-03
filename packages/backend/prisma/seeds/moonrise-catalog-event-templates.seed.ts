@@ -104,6 +104,24 @@ type MomentDef = { name: string; duration_seconds: number; is_key_moment?: boole
 type PresetDef = { name: string; color: string; icon?: string; default_start_time?: string; default_duration_minutes?: number; description?: string; location_label?: string; moments: MomentDef[] };
 
 const PRESETS_BY_DAY: Record<string, PresetDef[]> = {
+    'Birthday Day': [
+        { name: 'Guest Arrivals', color: '#818cf8', default_start_time: '16:00', default_duration_minutes: 45, description: 'Guests arrive — {{location_label}}', location_label: 'Venue Entrance', moments: [
+            { name: 'Welcome drinks', duration_seconds: 600, description: 'Guests arrive and settle in' },
+            { name: 'Venue details', duration_seconds: 300, description: 'Room and table details before guests fill the space' },
+        ]},
+        { name: 'Celebration', color: '#f59e0b', default_start_time: '17:00', default_duration_minutes: 90, description: 'Main celebration — {{location_label}}', location_label: 'Party Space', moments: [
+            { name: 'Birthday person entrance', duration_seconds: 180, is_key_moment: true, description: 'Birthday person enters to applause' },
+            { name: 'Candids with guests', duration_seconds: 1200, description: 'Candid moments with friends and family' },
+        ]},
+        { name: 'Cake & Speeches', color: '#ec4899', default_start_time: '18:30', default_duration_minutes: 45, description: 'Cake and speeches — {{location_label}}', location_label: 'Party Space', moments: [
+            { name: 'Cake cutting', duration_seconds: 300, is_key_moment: true, description: 'Birthday cake is cut' },
+            { name: 'Speeches & toasts', duration_seconds: 900, is_key_moment: true, description: 'Speeches and toasts for the birthday person' },
+        ]},
+        { name: 'Dancing', color: '#10b981', default_start_time: '19:30', default_duration_minutes: 90, description: 'Dancing — {{location_label}}', location_label: 'Dance Floor', moments: [
+            { name: 'First dance / party open', duration_seconds: 300, is_key_moment: true, description: 'Dance floor opens' },
+            { name: 'Dance floor energy', duration_seconds: 1200, description: 'Guests on the dance floor' },
+        ]},
+    ],
     'Wedding Day': [
         { name: 'Bridal Prep', color: '#ec4899', default_start_time: '08:00', default_duration_minutes: 120, description: 'Bridal prep — {{location_label}}', location_label: 'Bridal Suite', moments: [
             { name: 'Hair & Makeup', duration_seconds: 3600, description: '{{bride}} and {{maid_of_honor}} having hair and makeup done' },

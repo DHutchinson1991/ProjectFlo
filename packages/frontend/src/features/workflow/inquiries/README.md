@@ -49,13 +49,13 @@ Owns studio inquiry API bindings and workflow-facing inquiry helpers outside the
 - Proposal engagement time labels in inquiry cards are sourced from proposal section analytics (`duration_seconds`) and use threshold styling to highlight high-attention sections.
 - Inquiry tab owns early financial setup visibility via the estimates card, positioned beneath package scope.
 - Estimates in the inquiry tab default to collapsed until manually expanded.
-- Inquiry qualification is handled from Mission Control (`CommandCenterHeader` actions) via the `Mark Qualified` button, not an inline card inside the Inquiry tab.
+- Inquiry qualification is handled from Mission Control (`CommandCenterHeader` / `HeaderActions`) via Qualify while the discovery schedule task is complete (booked call or studio skip with reason). `ClientApprovalCard` may still exist as a legacy export; do not treat it as the live qualify path.
+- Discovery can be skipped from the Discovery Call card with a required reason. That completes `schedule_discovery_call` without inventing a calendar event.
 - The `Client Portal` quick link is rendered in Mission Control contact info (left side, beside the inquiry name), not in the right-side primary action cluster.
 - Task drawer deep links (hash section ids) must route through `SECTION_TO_TAB` aliases so clicking a task always activates the correct inquiry tab before scrolling.
-- Proposal tab owns payment terms (single panel), plus quotes and invoices alongside proposals/contracts.
-- Proposal tab uses a 3-column split: left = proposals, middle = payment terms + contracts, right = quotes + invoices.
-- Quotes in the Proposal tab are collapsed by default (no auto-open primary quote row).
-- Client approval card has been removed; once inquiry is qualified, Mission Control actions switch to `Convert` (Booked) and `Cancel` (Closed Lost).
+- Booking tab owns payment terms, quotes, proposals, and agreements. Prefer the five-tab shell (Dashboard, Discovery, Event Plan, Content, Booking) over older Commercial wording.
+- Quotes in Booking are collapsed by default (no auto-open primary quote row).
+- Once the inquiry is booked, Mission Control shows Open project instead of Convert.
 - Inquiry subjects card highlights Bride and Groom as side-by-side profile badges with click-to-edit names (`real_name` saved via instance subject API). Other subjects show with editable names and count steppers (+/− buttons).
 - Guest count is shown as a compact card to the right of Bride/Groom inside the inquiry subjects card.
 - Event card shows an event-days counter (`Days to Event` / `Days Since`) next to the event date instead of guest count.

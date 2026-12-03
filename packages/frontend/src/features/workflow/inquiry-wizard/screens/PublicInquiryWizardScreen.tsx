@@ -20,7 +20,7 @@ import { useWizardComputed } from '../hooks/useWizardComputed';
 import { useBuilderPackage } from '../hooks/useBuilderPackage';
 import { canAdvanceBuilderStep1 } from '../utils/builder-blueprint-responses';
 import {
-    WizardLayout, EventTypeScreen, DateScreen, GuestsScreen,
+    WizardLayout, WelcomeScreen, EventTypeScreen, DateScreen, GuestsScreen,
     YourNameScreen, YourRoleScreen, PartnerRoleScreen,
     PartnerScreen, BrideGroomNamesScreen, BirthdayContactScreen,
     VenueScreen, ReceptionPlaceScreen, ForkScreen, BudgetScreen,
@@ -33,7 +33,7 @@ export default function PublicInquiryWizardScreen() {
     const params = useParams();
     const token = params?.token as string;
 
-    const [currentScreenId, setCurrentScreenId] = useState<ScreenId>('event_type');
+    const [currentScreenId, setCurrentScreenId] = useState<ScreenId>('welcome');
     const [direction, setDirection] = useState<Direction>('forward');
     const [responses, setResponses] = useState<AnyRecord>({});
     const [submitting, setSubmitting] = useState(false);
@@ -44,7 +44,7 @@ export default function PublicInquiryWizardScreen() {
     const [callSlotsLoading, setCallSlotsLoading] = useState(false);
     const [callSlotsDuration, setCallSlotsDuration] = useState(20);
     const screensRef = useRef<ScreenId[]>([]);
-    const currentRef = useRef<ScreenId>('event_type');
+    const currentRef = useRef<ScreenId>('welcome');
 
     const { template, allPackages, packageSets, eventTypes, maxVideographers, maxCamerasPerOp, welcomeSettings, brand, paymentSchedules, brandName, brandInitial, currencyCode, horizonMonths, loading, error: dataError } = usePublicWizardData(token);
     const { builderPackageId, priceEstimate, priceLoading } = useBuilderPackage(currentScreenId, eventTypes);
@@ -189,10 +189,11 @@ export default function PublicInquiryWizardScreen() {
         builderPresetsOnly: true,
     };
 
-    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== 'event_type' && currentScreenId !== 'summary' && currentScreenId !== 'call_details';
+    const isOptional = !REQUIRED.has(currentScreenId) && currentScreenId !== 'welcome' && currentScreenId !== 'event_type' && currentScreenId !== 'summary' && currentScreenId !== 'call_details';
 
     const renderScreen = () => {
         switch (currentScreenId) {
+            case 'welcome': return <WelcomeScreen ctx={ctx} />;
             case 'event_type': return <EventTypeScreen ctx={ctx} />;
             case 'date': return <DateScreen ctx={ctx} />;
             case 'guests': return <GuestsScreen ctx={ctx} />;

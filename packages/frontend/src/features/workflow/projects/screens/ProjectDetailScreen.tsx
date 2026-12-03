@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { useParams } from 'next/navigation';
-import { useBrand } from '@/features/platform/brand';
+import React, { useState, useMemo, useCallback } from 'react';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
     Box,
     Typography,
@@ -37,13 +36,43 @@ type ProjectTabId =
     | 'postproduction'
     | 'delivery';
 
+const PROJECT_TAB_IDS: ProjectTabId[] = [
+    'project',
+    'discovery',
+    'proposal',
+    'schedule',
+    'planning',
+    'creative',
+    'preproduction',
+    'production',
+    'postproduction',
+    'delivery',
+];
+
+function readProjectTab(raw: string | null): ProjectTabId {
+    if (raw && PROJECT_TAB_IDS.includes(raw as ProjectTabId)) {
+        return raw as ProjectTabId;
+    }
+    return 'project';
+}
+
 export default function ProjectDetailScreen() {
     const params = useParams();
     const projectId = parseInt(params.id as string);
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const pathname = usePathname();
 
     const { data: project, isLoading, error, refetch } = useProject(projectId);
 
-    const [activeTab, setActiveTab] = useState<ProjectTabId>('project');
+    const activeTab = readProjectTab(searchParams.get('tab'));
+    const setActiveTab = useCallback((tab: ProjectTabId) => {
+        const next = new URLSearchParams(searchParams.toString());
+        if (tab === 'project') next.delete('tab');
+        else next.set('tab', tab);
+        const query = next.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    }, [pathname, router, searchParams]);
     const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
         open: false,
         message: '',

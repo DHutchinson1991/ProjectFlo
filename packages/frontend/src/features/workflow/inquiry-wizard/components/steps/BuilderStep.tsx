@@ -33,14 +33,16 @@ export default function BuilderScreen({ ctx }: { ctx: NACtx }) {
         const days = [...matchedET.event_days].sort(
             (a: EventTypeDay, b: EventTypeDay) => (a.order_index ?? 0) - (b.order_index ?? 0)
         );
-        const weddingDay: EventTypeDay | undefined =
-            days.find((d: EventTypeDay) => d.event_day_template?.name?.toLowerCase() === "wedding day") ||
-            days.find((d: EventTypeDay) => d.event_day_template?.name?.toLowerCase().startsWith("wedding day")) ||
+        const dayNameHint = `${etName} day`;
+        const matchedDay: EventTypeDay | undefined =
+            days.find((d: EventTypeDay) => d.event_day_template?.name?.toLowerCase() === dayNameHint) ||
+            days.find((d: EventTypeDay) => d.event_day_template?.name?.toLowerCase().startsWith(dayNameHint)) ||
+            days.find((d: EventTypeDay) => d.event_day_template?.name?.toLowerCase().includes(etName)) ||
             days.reduce((best: EventTypeDay, d: EventTypeDay) =>
                 (d.event_day_template?.activity_presets?.length || 0) >
                 (best?.event_day_template?.activity_presets?.length || 0) ? d : best
             , days[0]);
-        return weddingDay?.event_day_template?.activity_presets?.filter((p: EventDayActivity) => p.is_active !== false) || [];
+        return matchedDay?.event_day_template?.activity_presets?.filter((p: EventDayActivity) => p.is_active !== false) || [];
     })();
 
     const builderStep: number = (responses.builder_step as number) || 1;

@@ -7,7 +7,7 @@ import { fadeInUp } from '../../constants/animations';
 import { NACtx } from '../../types';
 import { Q } from "../QuestionWrapper";
 import { useWizardPaymentSchedules } from "../../hooks/useWizardPaymentSchedules";
-import { resolveDefaultTemplateId, resolveTotal } from '../../mappers/payment-terms';
+import { resolveDefaultTemplateId, resolveTotal, visiblePaymentTemplates } from '../../mappers/payment-terms';
 import { formatCurrency, DEFAULT_CURRENCY } from '@projectflo/shared';
 import { PaymentScheduleCard } from "../PaymentScheduleCard";
 
@@ -15,20 +15,22 @@ export default function PaymentTermsScreen({ ctx }: { ctx: NACtx }) {
     const { responses, handleChange, currentBrand, paymentSchedules } = ctx;
     const currency = currentBrand?.currency ?? DEFAULT_CURRENCY;
     const queried = useWizardPaymentSchedules();
-    const templates = paymentSchedules ?? queried.data ?? [];
+    const allTemplates = paymentSchedules ?? queried.data ?? [];
     const loading = paymentSchedules ? false : queried.isLoading;
+    const templates = visiblePaymentTemplates(ctx, allTemplates);
 
     const selected: number | null = responses.payment_schedule_template_id ?? null;
     const totalPrice = resolveTotal(ctx);
+    const packageBound = templates.length === 1 && resolveDefaultTemplateId(ctx, allTemplates) != null;
 
     // Fill the package's own plan when the customer has chosen that package.
     // A brand default is not written in for them.
     React.useEffect(() => {
-        if (!loading && templates.length > 0 && !responses.payment_schedule_template_id) {
-            const defaultId = resolveDefaultTemplateId(ctx, templates);
+        if (!loading && allTemplates.length > 0 && !responses.payment_schedule_template_id) {
+            const defaultId = resolveDefaultTemplateId(ctx, allTemplates);
             if (defaultId != null) handleChange("payment_schedule_template_id", defaultId);
         }
-    }, [loading, templates.length]);
+    }, [loading, allTemplates.length]);
 
     if (loading) {
         return (
@@ -50,8 +52,12 @@ export default function PaymentTermsScreen({ ctx }: { ctx: NACtx }) {
 
     return (
         <Q
-            title="Flexible payment options"
-            subtitle="Choose the structure that suits your budget — we'll confirm every detail with you personally before payments begin."
+            title={packageBound ? "Your payment plan" : "Flexible payment options"}
+            subtitle={
+                packageBound
+                    ? "This plan comes with your selected package. We'll confirm every detail with you before payments begin."
+                    : "Choose the structure that suits your budget — we'll confirm every detail with you personally before payments begin."
+            }
         >
             {/* ── Package total callout ──────────────────────── */}
             {totalPrice !== null && totalPrice > 0 && (

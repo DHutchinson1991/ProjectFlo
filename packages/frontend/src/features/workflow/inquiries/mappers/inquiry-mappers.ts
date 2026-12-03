@@ -50,6 +50,7 @@ export function mapInquiryResponse(apiResponse: InquiryApiResponse): Inquiry {
         budget_range: null,
         message: null,
         notes: apiResponse.notes,
+        workflow_status: apiResponse.workflow_status ?? undefined,
         venue_details: apiResponse.venue_details,
         venue_address: apiResponse.venue_address ?? null,
         venue_lat: apiResponse.venue_lat ?? null,

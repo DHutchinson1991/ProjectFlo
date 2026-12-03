@@ -85,4 +85,21 @@ describe('discovery call workflow state', () => {
             preference: 'declined',
         })).toBe(false);
     });
+
+    it('treats an explicit studio skip with a reason as completed', () => {
+        const workflowStatus = {
+            discovery_skip_reason: 'Couple already scoped the package by email',
+            discovery_skipped_at: '2026-12-03T16:00:00.000Z',
+        };
+        expect(readDiscoveryCallWorkflowState({
+            responses: { discovery_call_interest: 'no' },
+            hasMeetingScheduled: false,
+            workflowStatus,
+        })).toBe('skipped');
+        expect(discoveryScheduleTaskShouldComplete({
+            hasMeetingScheduled: false,
+            preference: 'declined',
+            workflowStatus,
+        })).toBe(true);
+    });
 });

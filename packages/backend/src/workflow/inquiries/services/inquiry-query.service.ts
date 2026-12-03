@@ -190,7 +190,7 @@ export class InquiryQueryService {
         const inquiry = await this.prisma.inquiries.findFirst({
             where: { id, contact: { brand_id: brandId } },
             select: {
-                id: true, status: true, wedding_date: true, date_state: true, event_timeframe: true, notes: true, lead_source: true,
+                id: true, status: true, wedding_date: true, date_state: true, event_timeframe: true, notes: true, workflow_status: true, lead_source: true,
                 lead_source_details: true, selected_package_id: true, source_package_id: true,
                 contact_id: true, client_id: true, package_contents_snapshot: true, preferred_payment_schedule_template_id: true,
                 event_category: true, guest_count: true, welcome_sent_at: true, created_at: true, updated_at: true,
@@ -279,6 +279,9 @@ export class InquiryQueryService {
             date_state: inquiry.date_state ?? 'Unknown',
             event_timeframe: inquiry.event_timeframe ?? null,
             source: inquiry.lead_source || 'OTHER', notes: inquiry.notes,
+            workflow_status: (inquiry.workflow_status && typeof inquiry.workflow_status === 'object' && !Array.isArray(inquiry.workflow_status))
+                ? inquiry.workflow_status
+                : null,
             guest_count: inquiry.guest_count ?? null,
             venue_details: firstFilled(detailSlot?.location?.name, detailSlot?.name, wizardVenue.name),
             venue_address: firstFilled(fullAddress, wizardVenue.address),

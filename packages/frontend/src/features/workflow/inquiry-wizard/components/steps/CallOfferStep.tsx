@@ -46,11 +46,11 @@ export default function CallOfferScreen({ ctx }: { ctx: NACtx }) {
                     Every unforgettable film starts with a conversation.
                 </Typography>
                 <Typography sx={{ color: alpha(C.text, 0.6), fontSize: "0.84rem", lineHeight: 1.75 }}>
-                    {`In a relaxed ${callSlotsDuration}-minute call we'll explore your story, answer every question, and craft a plan that's uniquely yours — no commitment, no pressure, just clarity.`}
+                    {`In a relaxed ${callSlotsDuration}-minute call we can talk through your day, answer questions, and outline what filming could look like — no commitment, no pressure.`}
                 </Typography>
             </Box>
 
-            {/* Social proof */}
+            {/* Availability note */}
             <Box sx={{ display: "flex", justifyContent: "center", mb: 3.5, animation: `${fadeInUp} 0.6s 0.15s ease-out both` }}>
                 <Box sx={{
                     display: "inline-flex", alignItems: "center", gap: 1, px: 2.5, py: 0.8,
@@ -58,7 +58,7 @@ export default function CallOfferScreen({ ctx }: { ctx: NACtx }) {
                 }}>
                     <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: C.success, animation: `${pulseRing} 2s ease-out infinite` }} />
                     <Typography sx={{ color: alpha(C.success, 0.9), fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.03em" }}>
-                        Most couples book within 48 hours of their call
+                        Optional — pick a time that suits you, or skip for now
                     </Typography>
                 </Box>
             </Box>
@@ -98,7 +98,7 @@ export default function CallOfferScreen({ ctx }: { ctx: NACtx }) {
                         <Typography sx={{ fontSize: "1.6rem", mb: 1.5, opacity: 0.8 }}>{"✉️"}</Typography>
                         <Typography sx={{ color: C.text, fontSize: "1.05rem", fontWeight: 700, mb: 1 }}>Not right now</Typography>
                         <Typography sx={{ color: alpha(C.text, 0.55), fontSize: "0.78rem", lineHeight: 1.55 }}>
-                            {"We'll review your enquiry and send a personalised recommendation by email."}
+                            {"We'll review your enquiry and follow up with the packages that fit what you've told us."}
                         </Typography>
                         {sel === "no" && <Box sx={{ mt: 2, animation: `${checkPop} 0.3s ease-out both` }}><CheckIcon sx={{ fontSize: 20, color: C.success }} /></Box>}
                     </Box>

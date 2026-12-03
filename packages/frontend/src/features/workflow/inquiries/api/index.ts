@@ -126,6 +126,13 @@ export function createInquiriesApi(client: ApiClient) {
                 meeting_url: string | null;
                 location: string | null;
             } | null>(`/api/inquiries/${inquiryId}/discovery-call`),
+        skipDiscoveryCall: (inquiryId: number, reason: string) =>
+            client.post<{
+                inquiry_id: number;
+                skipped: true;
+                reason: string;
+                skipped_at: string;
+            }>(`/api/inquiries/${inquiryId}/discovery-call/skip`, { reason }),
         getCrewAvailability: (inquiryId: number) =>
             client.get<InquiryAvailabilityResponse<InquiryCrewAvailabilityRow>>(
                 `/api/inquiries/${inquiryId}/crew-availability`

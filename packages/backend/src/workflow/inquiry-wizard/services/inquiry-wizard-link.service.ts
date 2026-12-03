@@ -233,9 +233,19 @@ export class InquiryWizardLinkService {
 
         const createdInquiry = await this.inquiryCrudService.create(inferredInquiry, brandId, createOptions);
         const portalToken = randomUUID();
+        const pendingAccountLink = createOptions?.attachAccount === false;
         await this.prisma.inquiries.update({
             where: { id: createdInquiry.id },
-            data: { portal_token: portalToken },
+            data: {
+                portal_token: portalToken,
+                ...(pendingAccountLink
+                    ? {
+                        workflow_status: {
+                            account_link_pending: 'true',
+                        },
+                    }
+                    : {}),
+            },
         });
 
         const linkedContact = await this.prisma.contacts.findUnique({

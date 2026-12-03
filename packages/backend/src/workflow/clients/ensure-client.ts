@@ -105,9 +105,25 @@ async function pointInquiryAtAccount(db: Db, inquiryId: number, clientId: number
         }
     }
 
+    const current = await db.inquiries.findUnique({
+        where: { id: inquiryId },
+        select: { workflow_status: true },
+    });
+    let nextStatus: Prisma.InputJsonValue | undefined;
+    if (current?.workflow_status && typeof current.workflow_status === 'object' && !Array.isArray(current.workflow_status)) {
+        const { account_link_pending: _pending, ...rest } = current.workflow_status as Record<string, unknown>;
+        const cleaned = Object.fromEntries(
+            Object.entries(rest).filter(([, value]) => typeof value === 'string').map(([key, value]) => [key, value as string]),
+        );
+        nextStatus = cleaned;
+    }
+
     await db.inquiries.update({
         where: { id: inquiryId },
-        data: { client_id: clientId },
+        data: {
+            client_id: clientId,
+            ...(nextStatus ? { workflow_status: nextStatus } : {}),
+        },
     });
 }
 
@@ -173,15 +189,25 @@ export async function ensureClientForInquiry(
     }
 }
 
+export function isAccountLinkPending(workflowStatus: unknown): boolean {
+    if (!workflowStatus || typeof workflowStatus !== 'object' || Array.isArray(workflowStatus)) {
+        return false;
+    }
+    const flag = (workflowStatus as Record<string, unknown>).account_link_pending;
+    return flag === true || flag === 'true';
+}
+
 /** Customers list backfill: an inquiry with no account still belongs on the page. */
 export async function ensureClientsForBrand(db: Db, brandId: number): Promise<void> {
     const rows = await db.inquiries.findMany({
         where: { client_id: null, contact: { brand_id: brandId } },
-        select: { id: true, contact_id: true, status: true, archived_at: true },
+        select: { id: true, contact_id: true, status: true, archived_at: true, workflow_status: true },
     });
 
     const byContact = new Map<number, Array<{ id: number; status: string; archivedAt: Date | null }>>();
     for (const row of rows) {
+        // Public intake left these unlinked until the studio confirms the account.
+        if (isAccountLinkPending(row.workflow_status)) continue;
         const group = byContact.get(row.contact_id) ?? [];
         group.push({ id: row.id, status: row.status, archivedAt: row.archived_at });
         byContact.set(row.contact_id, group);

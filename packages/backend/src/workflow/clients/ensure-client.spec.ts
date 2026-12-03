@@ -1,4 +1,4 @@
-import { pickInquiryForClient, shouldRetargetClientInquiry } from './ensure-client';
+import { isAccountLinkPending, pickInquiryForClient, shouldRetargetClientInquiry } from './ensure-client';
 import { resolveAccountChoice } from './account-choice';
 
 describe('ensure client inquiry link', () => {
@@ -18,6 +18,14 @@ describe('ensure client inquiry link', () => {
             { id: 8, status: 'Booked', archivedAt: null },
         ])?.id).toBe(8);
         expect(pickInquiryForClient([])).toBeNull();
+    });
+
+    it('recognises inquiries left pending for account confirmation', () => {
+        expect(isAccountLinkPending({ account_link_pending: 'true' })).toBe(true);
+        expect(isAccountLinkPending({ account_link_pending: true })).toBe(true);
+        expect(isAccountLinkPending({ account_link_pending: 'false' })).toBe(false);
+        expect(isAccountLinkPending(null)).toBe(false);
+        expect(isAccountLinkPending({})).toBe(false);
     });
 });
 

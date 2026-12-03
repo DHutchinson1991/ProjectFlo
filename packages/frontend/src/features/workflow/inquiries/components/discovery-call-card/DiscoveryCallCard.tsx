@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Box, Typography, CardContent, Chip } from '@mui/material';
+import { Box, Typography, CardContent, Chip, Button, TextField } from '@mui/material';
 import { Phone } from '@mui/icons-material';
 import type { WorkflowCardProps } from '../../lib';
 import { WorkflowCard } from '@/shared/ui/WorkflowCard';
@@ -23,6 +23,12 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
         isConfirmed,
         wantsCall,
         declinedCall,
+        discoverySkip,
+        skipOpen,
+        setSkipOpen,
+        skipReason,
+        setSkipReason,
+        handleSkipDiscovery,
         defaultDuration,
         reqMethod,
         reqDate,
@@ -38,6 +44,14 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
 
     // -- Header chip --
     const headerChip = () => {
+        if (discoverySkip) {
+            return (
+                <Chip label="Skipped" size="small" sx={{
+                    height: 20, fontSize: '0.65rem', fontWeight: 700,
+                    bgcolor: 'rgba(148,163,184,0.12)', color: '#94a3b8',
+                }} />
+            );
+        }
         if (hasMeetingScheduled) {
             return (
                 <Chip
@@ -88,8 +102,19 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
                     </Typography>
                 )}
 
+                {discoverySkip && (
+                    <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: 'rgba(148,163,184,0.06)', border: '1px solid rgba(148,163,184,0.12)' }}>
+                        <Typography sx={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 600 }}>
+                            Discovery skipped
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.72rem', color: '#cbd5e1', mt: 0.5 }}>
+                            {discoverySkip.reason}
+                        </Typography>
+                    </Box>
+                )}
+
                 {/* STATE A -- Meeting already exists */}
-                {hasMeetingScheduled && !rescheduleMode && (
+                {hasMeetingScheduled && !rescheduleMode && !discoverySkip && (
                     <Box>
                         {meetings.map((meeting) => (
                             <MeetingCard
@@ -156,7 +181,7 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
                 )}
 
                 {/* STATE C -- No meeting, no specific slot */}
-                {!hasMeetingScheduled && !showClientBookedState && !rescheduleMode && (
+                {!hasMeetingScheduled && !showClientBookedState && !rescheduleMode && !discoverySkip && (
                     <Box>
                         {/* Status banners */}
                         {wantsCall && (
@@ -182,7 +207,7 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
                                     Client declined a discovery call
                                 </Typography>
                                 <Typography sx={{ fontSize: '0.68rem', color: '#475569', mt: 0.25 }}>
-                                    You can still schedule one if needed
+                                    You can still schedule one if needed, or skip discovery with a reason
                                 </Typography>
                             </Box>
                         )}
@@ -205,6 +230,50 @@ const DiscoveryCallCard: React.FC<WorkflowCardProps> = ({ inquiry, onRefresh, is
                                 </Typography>
                             </Box>
                         )}
+
+                        <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid rgba(148,163,184,0.12)' }}>
+                            {!skipOpen ? (
+                                <Button
+                                    size="small"
+                                    onClick={() => setSkipOpen(true)}
+                                    disabled={isLoading}
+                                    sx={{ textTransform: 'none', color: '#94a3b8', fontSize: '0.75rem' }}
+                                >
+                                    Skip discovery
+                                </Button>
+                            ) : (
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                    <TextField
+                                        size="small"
+                                        multiline
+                                        minRows={2}
+                                        label="Reason for skipping"
+                                        value={skipReason}
+                                        onChange={(event) => setSkipReason(event.target.value)}
+                                        disabled={isLoading}
+                                    />
+                                    <Box sx={{ display: 'flex', gap: 1 }}>
+                                        <Button
+                                            size="small"
+                                            variant="contained"
+                                            onClick={() => void handleSkipDiscovery()}
+                                            disabled={isLoading || !skipReason.trim()}
+                                            sx={{ textTransform: 'none' }}
+                                        >
+                                            Confirm skip
+                                        </Button>
+                                        <Button
+                                            size="small"
+                                            onClick={() => { setSkipOpen(false); setSkipReason(''); }}
+                                            disabled={isLoading}
+                                            sx={{ textTransform: 'none', color: '#94a3b8' }}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </Box>
+                                </Box>
+                            )}
+                        </Box>
                     </Box>
                 )}
             </CardContent>
