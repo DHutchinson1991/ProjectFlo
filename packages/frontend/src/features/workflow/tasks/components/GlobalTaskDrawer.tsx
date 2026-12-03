@@ -580,13 +580,24 @@ export default function GlobalTaskDrawer() {
       sx={{
         position: "fixed",
         bottom: 0,
-        right: onInquiry ? 16 : 160,
+        // Full-width desktop clipboard sits inset; on phone keep a compact chip clear of the edge.
+        right: onInquiry ? 16 : { xs: 12, md: 160 },
+        left: onInquiry ? "auto" : { xs: 12, md: "auto" },
         zIndex: onInquiry ? 1200 : 1300,
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-end",
-        width: onInquiry ? (expanded ? "min(720px, calc(100vw - 32px))" : "auto") : PANEL_WIDTH,
-        pb: onInquiry ? "12px" : "18px",
+        width: onInquiry
+          ? (expanded ? "min(720px, calc(100vw - 32px))" : "auto")
+          : {
+              xs: expanded ? "calc(100vw - 24px)" : "auto",
+              md: PANEL_WIDTH,
+            },
+        maxWidth: { xs: "calc(100vw - 24px)", md: "none" },
+        pb: onInquiry ? "12px" : { xs: "10px", md: "18px" },
+        // Don't let the oversized desktop chrome steal taps from the list underneath on phone.
+        pointerEvents: "none",
+        "& > *": { pointerEvents: "auto" },
       }}
     >
       {/* Global style for task-to-card glow */}
@@ -605,32 +616,34 @@ export default function GlobalTaskDrawer() {
           transition: background 0.3s ease !important;
         }
       `}</style>
-      {onInquiry && !expanded && (
-        <Box
-          component="button"
-          onClick={() => setExpanded(true)}
-          sx={{
-            border: "1px solid rgba(148,163,184,0.24)",
-            bgcolor: "rgba(15,18,28,0.94)",
-            color: "#e2e8f0",
-            borderRadius: 999,
-            px: 1.5,
-            py: 0.6,
-            cursor: "pointer",
-            fontSize: "0.78rem",
-            fontWeight: 700,
-          }}
-        >
-          Tasks {done}/{total}
-        </Box>
-      )}
+      {/* Compact chip: inquiry detail (all widths) + phone list pages. Stays visible while open so it can close. */}
+      <Box
+        component="button"
+        onClick={() => setExpanded((open) => !open)}
+        sx={{
+          display: onInquiry ? "inline-flex" : { xs: "inline-flex", md: "none" },
+          order: 2,
+          border: "1px solid rgba(148,163,184,0.24)",
+          bgcolor: "rgba(15,18,28,0.94)",
+          color: "#e2e8f0",
+          borderRadius: 999,
+          px: 1.5,
+          py: 0.6,
+          cursor: "pointer",
+          fontSize: "0.78rem",
+          fontWeight: 700,
+        }}
+      >
+        {expanded ? "Close tasks" : `Tasks ${done}/${total}`}
+      </Box>
 
-      {/* ── Clipboard shape (decorative, sits behind the bar) ── */}
+      {/* ── Clipboard shape (decorative, sits behind the bar) — desktop only ── */}
       {!onInquiry && <Box
         onClick={() => setExpanded(e => !e)}
         onMouseEnter={() => setHoverGroup(true)}
         onMouseLeave={() => setHoverGroup(false)}
         sx={{
+          display: { xs: "none", md: "block" },
           position: "absolute",
           bottom: 6,
           left: 30,
@@ -751,6 +764,7 @@ export default function GlobalTaskDrawer() {
       {expanded && (
         <Box
           sx={{
+            order: 1,
             width: "100%",
             height: "clamp(360px, 52vh, 620px)",
             mb: 0.75,
@@ -939,7 +953,7 @@ export default function GlobalTaskDrawer() {
         </Box>
       )}
 
-      {/* ── Floating pill trigger (sits in front of clipboard) ── */}
+      {/* ── Floating pill trigger (desktop list pages; phone uses the compact chip) ── */}
       {!onInquiry && <Box
         onClick={() => setExpanded(e => !e)}
         onMouseEnter={() => setHoverGroup(true)}
@@ -947,7 +961,7 @@ export default function GlobalTaskDrawer() {
         sx={{
           position: "relative",
           zIndex: 1,
-          display: "inline-flex",
+          display: { xs: "none", md: "inline-flex" },
           alignItems: "center",
           alignSelf: "flex-start",
           gap: 1,

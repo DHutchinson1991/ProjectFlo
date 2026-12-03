@@ -30,6 +30,7 @@ import {
     Delete as DeleteIcon,
     Place as PlaceIcon,
     Search as SearchIcon,
+    Close as CloseIcon,
     AttachMoney,
     AccessTime,
     Person as PersonIcon,
@@ -72,17 +73,31 @@ function hexToStageConfig(key: string, hex?: string | null) {
     };
 }
 
-/** Build dynamic stage config array from inquiries data (uses first inquiry's pipeline_stages, or fallback). */
+/**
+ * Build stage chips from the workflow template first, then append any
+ * pipeline_stage values present in the list that the template omitted.
+ * Without the orphans, chip counts can sum to less than All (N) — easy to
+ * misread on a crowded mobile filter row as “fewer inquiries”.
+ */
 function buildPipelineStages(inquiries: Inquiry[]) {
-    // Find the first inquiry that has pipeline_stages defined
     const withStages = inquiries.find(i => i.pipeline_stages && i.pipeline_stages.length > 0);
-    if (withStages?.pipeline_stages) {
-        return withStages.pipeline_stages
+    const fromTemplate = withStages?.pipeline_stages
+        ? withStages.pipeline_stages
+            .slice()
             .sort((a, b) => a.order_index - b.order_index)
-            .map(s => hexToStageConfig(s.name));
+            .map(s => hexToStageConfig(s.name))
+        : [...LEGACY_PIPELINE_STAGES];
+
+    const seen = new Set(fromTemplate.map(s => s.key));
+    const orphans: ReturnType<typeof hexToStageConfig>[] = [];
+    for (const inq of inquiries) {
+        const stage = inq.pipeline_stage || 'New Lead';
+        if (seen.has(stage)) continue;
+        seen.add(stage);
+        orphans.push(hexToStageConfig(stage));
     }
-    // Fallback to legacy hardcoded stages
-    return [...LEGACY_PIPELINE_STAGES];
+    orphans.sort((a, b) => a.key.localeCompare(b.key));
+    return [...fromTemplate, ...orphans];
 }
 
 type PipelineStageKey = string;
@@ -311,7 +326,9 @@ export default function InquiriesListScreen() {
                     </Typography>
                     {!isLoading && (
                         <Typography variant="body2" color="text.secondary" sx={{ mt: { xs: 0.15, md: 0.5 } }}>
-                            {inquiries.length} total{filteredInquiries.length !== inquiries.length ? ` · ${filteredInquiries.length} shown` : ''}
+                            {filteredInquiries.length === inquiries.length
+                                ? `${inquiries.length} inquiries`
+                                : `${filteredInquiries.length} of ${inquiries.length} inquiries`}
                         </Typography>
                     )}
                 </Box>
@@ -327,36 +344,92 @@ export default function InquiriesListScreen() {
 
             {/* ===== Filter Toolbar ===== */}
             <Box sx={{
-                display: 'flex', flexWrap: 'wrap', alignItems: 'center',
-                gap: { xs: 1, md: 1.5 },
+                display: 'flex',
+                flexWrap: { xs: 'nowrap', md: 'wrap' },
+                alignItems: 'center',
+                gap: { xs: 0.75, md: 1.5 },
                 mb: { xs: 1.25, md: 2.5 },
-                p: { xs: 1.1, md: 2 },
+                p: { xs: 0.85, md: 2 },
                 borderRadius: 2,
                 bgcolor: 'rgba(16, 18, 24, 0.4)',
                 border: '1px solid rgba(52, 58, 68, 0.2)',
             }}>
-                {/* Search */}
+                {/* Search — autocomplete off so mobile browsers don't silently filter the list */}
                 <TextField
                     size="small"
-                    placeholder="Search name, email, venue, package..."
+                    name="inquiry-list-search"
+                    placeholder="Search name, venue..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    autoComplete="off"
+                    inputProps={{ autoCorrect: 'off', spellCheck: false, 'aria-label': 'Search inquiries' }}
                     InputProps={{
                         startAdornment: (
                             <InputAdornment position="start">
                                 <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
                             </InputAdornment>
                         ),
+                        ...(searchQuery ? {
+                            endAdornment: (
+                                <InputAdornment position="end">
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Clear search"
+                                        onClick={() => setSearchQuery('')}
+                                        edge="end"
+                                    >
+                                        <CloseIcon sx={{ fontSize: 16 }} />
+                                    </IconButton>
+                                </InputAdornment>
+                            ),
+                        } : {}),
                     }}
                     sx={{
-                        minWidth: { xs: 0, sm: 220 },
-                        flex: '1 1 180px',
-                        maxWidth: { xs: '100%', md: 400 },
+                        minWidth: 0,
+                        flex: { xs: '1 1 auto', md: '1 1 180px' },
+                        maxWidth: { xs: 'none', md: 400 },
+                        '& .MuiInputBase-input': {
+                            fontSize: { xs: '0.85rem', md: '0.875rem' },
+                            py: { xs: 0.85, md: undefined },
+                        },
                     }}
                 />
 
-                {/* Stage filter chips */}
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', width: { xs: '100%', md: 'auto' } }}>
+                {/* Stage filter — compact select on phone, chips on desktop */}
+                <FormControl
+                    size="small"
+                    sx={{
+                        display: { xs: 'flex', md: 'none' },
+                        minWidth: 72,
+                        flex: '0 1 96px',
+                    }}
+                >
+                    <Select
+                        value={stageFilter}
+                        onChange={(e) => setStageFilter(e.target.value as PipelineStageKey | 'all')}
+                        displayEmpty
+                        inputProps={{ 'aria-label': 'Filter by pipeline stage' }}
+                        sx={{ fontSize: '0.78rem' }}
+                        renderValue={(value) => {
+                            if (value === 'all') return 'All';
+                            const stage = pipelineStages.find((s) => s.key === value);
+                            return stage?.key ?? String(value);
+                        }}
+                    >
+                        <MenuItem value="all">All ({inquiries.length})</MenuItem>
+                        {pipelineStages.map((stage) => {
+                            const count = stageCounts[stage.key] || 0;
+                            if (count === 0) return null;
+                            return (
+                                <MenuItem key={stage.key} value={stage.key}>
+                                    {stage.key} ({count})
+                                </MenuItem>
+                            );
+                        })}
+                    </Select>
+                </FormControl>
+
+                <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, flexWrap: 'wrap' }}>
                     <Chip
                         label={`All (${inquiries.length})`}
                         size="small"
@@ -394,11 +467,28 @@ export default function InquiriesListScreen() {
                 <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
 
                 {/* Sort */}
-                <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, flex: { xs: '1 1 140px', md: '0 0 auto' } }}>
+                <FormControl
+                    size="small"
+                    sx={{
+                        minWidth: { xs: 88, md: 150 },
+                        flex: { xs: '0 0 auto', md: '0 0 auto' },
+                        width: { md: 150 },
+                    }}
+                >
                     <Select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        sx={{ fontSize: '0.8rem' }}
+                        inputProps={{ 'aria-label': 'Sort inquiries' }}
+                        sx={{ fontSize: { xs: '0.78rem', md: '0.8rem' } }}
+                        renderValue={(value) => {
+                            switch (value as SortOption) {
+                                case 'oldest': return 'Oldest';
+                                case 'event_date': return 'Event';
+                                case 'value_high': return 'High £';
+                                case 'value_low': return 'Low £';
+                                default: return 'Newest';
+                            }
+                        }}
                     >
                         <MenuItem value="newest">Newest first</MenuItem>
                         <MenuItem value="oldest">Oldest first</MenuItem>
@@ -434,30 +524,19 @@ export default function InquiriesListScreen() {
                             headerIcon: <PersonIcon />,
                             render: (inquiry) => (
                                 <Box sx={{ minWidth: 0 }}>
-                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                                         {inquiry.contact.full_name}
                                     </Typography>
+                                    {/* Company stays desktop-only; mobile cards keep a single primary line. */}
                                     {inquiry.contact.company_name ? (
-                                        <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                        <Typography
+                                            variant="caption"
+                                            color="text.secondary"
+                                            display={{ xs: 'none', md: 'block' }}
+                                            noWrap
+                                        >
                                             {inquiry.contact.company_name}
                                         </Typography>
-                                    ) : null}
-                                    {/* Email rides in the primary block on mobile; desktop keeps the Email column. */}
-                                    {inquiry.contact.email ? (
-                                        <Box
-                                            sx={{
-                                                display: { xs: 'flex', md: 'none' },
-                                                alignItems: 'center',
-                                                gap: 0.5,
-                                                mt: 0.2,
-                                                minWidth: 0,
-                                            }}
-                                        >
-                                            <EmailIcon sx={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
-                                            <Typography variant="caption" color="text.secondary" noWrap title={inquiry.contact.email}>
-                                                {inquiry.contact.email}
-                                            </Typography>
-                                        </Box>
                                     ) : null}
                                 </Box>
                             ),
@@ -499,7 +578,7 @@ export default function InquiriesListScreen() {
                             key: 'status',
                             label: 'Status',
                             width: 120,
-                            mobileRole: 'status',
+                            hideOnMobile: true,
                             render: (inquiry) => {
                                 const statusLabel = (inquiry.status || 'New').replace(/_/g, ' ');
                                 const stageLabel = inquiry.pipeline_stage || 'New Lead';
@@ -521,7 +600,7 @@ export default function InquiriesListScreen() {
                             label: 'Event Date',
                             width: 130,
                             headerIcon: <EventIcon />,
-                            mobileLabel: 'Event',
+                            mobileLabel: false,
                             render: (inquiry) => {
                                 const dateText = inquiry.event_date
                                     ? new Date(inquiry.event_date).toLocaleDateString()
@@ -536,7 +615,14 @@ export default function InquiriesListScreen() {
                                     >
                                         {dateText}
                                         {typeText ? (
-                                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
+                                            <Box
+                                                component="span"
+                                                sx={{
+                                                    color: 'text.secondary',
+                                                    fontWeight: 400,
+                                                    display: { xs: 'none', md: 'inline' },
+                                                }}
+                                            >
                                                 {` · ${typeText}`}
                                             </Box>
                                         ) : null}
@@ -548,7 +634,7 @@ export default function InquiriesListScreen() {
                             key: 'guests',
                             label: 'Guests',
                             width: 110,
-                            mobileLabel: 'Guests',
+                            hideOnMobile: true,
                             render: (inquiry) => (
                                 <Typography variant="body2" color={inquiry.guest_count ? 'text.primary' : 'text.secondary'}>
                                     {inquiry.guest_count || '-'}
@@ -560,7 +646,7 @@ export default function InquiriesListScreen() {
                             label: 'Package',
                             flex: 1,
                             headerIcon: <PackageIcon />,
-                            mobileLabel: false,
+                            hideOnMobile: true,
                             render: (inquiry) => (
                                 <Typography variant="body2" color={inquiry.selected_package || inquiry.package_contents_snapshot?.package_name ? 'text.primary' : 'text.secondary'} noWrap>
                                     {inquiry.selected_package?.name || inquiry.package_contents_snapshot?.package_name || '-'}
@@ -576,7 +662,12 @@ export default function InquiriesListScreen() {
                             render: (inquiry) => {
                                 const packagePrice = getInquiryPrice(inquiry);
                                 return (
-                                    <Typography variant="body2" color={packagePrice ? 'text.primary' : 'text.secondary'} noWrap>
+                                    <Typography
+                                        variant="body2"
+                                        color={packagePrice ? 'text.primary' : 'text.secondary'}
+                                        noWrap
+                                        sx={{ fontWeight: { xs: 600, md: 400 } }}
+                                    >
                                         {formatCurrency(packagePrice?.amount, packagePrice?.currency) || '-'}
                                     </Typography>
                                 );
@@ -587,7 +678,7 @@ export default function InquiriesListScreen() {
                             label: 'Venue',
                             flex: 1,
                             headerIcon: <PlaceIcon />,
-                            mobileLabel: false,
+                            hideOnMobile: true,
                             render: (inquiry) =>
                                 inquiry.venue_details ? (
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -603,7 +694,7 @@ export default function InquiriesListScreen() {
                             label: 'Lead Producer',
                             width: 140,
                             headerIcon: <PersonIcon />,
-                            mobileLabel: 'Producer',
+                            hideOnMobile: true,
                             render: (inquiry) =>
                                 inquiry.lead_producer_name ? (
                                     <Chip
@@ -625,7 +716,7 @@ export default function InquiriesListScreen() {
                             label: 'Date of Inquiry',
                             width: 120,
                             headerIcon: <AccessTime />,
-                            mobileLabel: 'Inquired',
+                            hideOnMobile: true,
                             render: (inquiry) => (
                                 <Typography variant="body2" noWrap>{new Date(inquiry.created_at).toLocaleDateString()}</Typography>
                             ),

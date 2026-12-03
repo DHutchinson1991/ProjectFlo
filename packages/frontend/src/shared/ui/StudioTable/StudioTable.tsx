@@ -171,22 +171,19 @@ const metaLabelSx = {
 const actionsMobileSx = {
   display: "flex",
   justifyContent: "flex-end",
-  alignItems: "center",
-  flexWrap: "wrap" as const,
-  gap: 0.25,
-  mt: 0.65,
-  pt: 0.5,
-  borderTop: "1px solid rgba(255,255,255,0.06)",
+  alignItems: "flex-start",
+  flexShrink: 0,
+  gap: 0.15,
+  ml: 0.25,
   "& .MuiIconButton-root": {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
   },
   "& > .MuiBox-root": {
     display: "flex",
     alignItems: "center",
     justifyContent: "flex-end",
-    flexWrap: "wrap",
-    gap: 0.25,
+    gap: 0.15,
   },
 } as const;
 
@@ -266,7 +263,6 @@ export function StudioTable<T>({
                 ? getRowAccentColor(row)
                 : sectionColor;
               const hasMeta = metaCols.length > 0;
-              const hasActions = Boolean(actionsCol);
 
               return (
                 <Box
@@ -280,7 +276,7 @@ export function StudioTable<T>({
                   }
                   sx={{
                     px: { xs: 1.1, sm: 1.35 },
-                    py: 0.9,
+                    py: 0.85,
                     borderBottom: "1px solid rgba(255,255,255,0.06)",
                     borderLeft: `3px solid ${accentColor}`,
                     cursor: onRowClick ? "pointer" : "default",
@@ -293,15 +289,15 @@ export function StudioTable<T>({
                     "&:last-child": { borderBottom: "none" },
                   }}
                 >
-                  {/* Header: name + status */}
+                  {/* Header: name + status + actions (one tight row) */}
                   <Box
                     sx={{
                       display: "flex",
                       alignItems: "flex-start",
                       justifyContent: "space-between",
-                      gap: 1,
+                      gap: 0.75,
                       minWidth: 0,
-                      mb: hasMeta || hasActions ? 0.45 : 0,
+                      mb: hasMeta ? 0.4 : 0,
                     }}
                   >
                     {primaryCol ? (
@@ -310,29 +306,47 @@ export function StudioTable<T>({
                       </Box>
                     ) : null}
 
-                    {statusCols.length > 0 ? (
-                      <Box
-                        sx={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "flex-end",
-                          gap: 0.35,
-                          flexShrink: 0,
-                          maxWidth: "46%",
-                          "& .MuiChip-root": {
-                            height: 22,
-                            fontSize: "0.65rem",
-                            maxWidth: "100%",
-                          },
-                        }}
-                      >
-                        {statusCols.map((col) => {
-                          const content = col.render(row, idx);
-                          if (content == null || content === false) return null;
-                          return <Box key={col.key}>{content}</Box>;
-                        })}
-                      </Box>
-                    ) : null}
+                    <Box
+                      sx={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 0.5,
+                        flexShrink: 0,
+                        maxWidth: "48%",
+                      }}
+                    >
+                      {statusCols.length > 0 ? (
+                        <Box
+                          sx={{
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "flex-end",
+                            gap: 0.3,
+                            minWidth: 0,
+                            "& .MuiChip-root": {
+                              height: 22,
+                              fontSize: "0.65rem",
+                              maxWidth: "100%",
+                            },
+                          }}
+                        >
+                          {statusCols.map((col) => {
+                            const content = col.render(row, idx);
+                            if (content == null || content === false) return null;
+                            return <Box key={col.key}>{content}</Box>;
+                          })}
+                        </Box>
+                      ) : null}
+
+                      {actionsCol ? (
+                        <Box
+                          sx={actionsMobileSx}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {actionsCol.render(row, idx)}
+                        </Box>
+                      ) : null}
+                    </Box>
                   </Box>
 
                   {/* Secondary meta — quiet inline labels, denser grid */}
@@ -345,7 +359,7 @@ export function StudioTable<T>({
                             ? "minmax(0, 1fr) minmax(0, 1fr)"
                             : "minmax(0, 1fr)",
                         columnGap: 1,
-                        rowGap: 0.35,
+                        rowGap: 0.3,
                         minWidth: 0,
                       }}
                     >
@@ -370,16 +384,6 @@ export function StudioTable<T>({
                           </Box>
                         );
                       })}
-                    </Box>
-                  ) : null}
-
-                  {/* Actions — trailing row, tap-friendly, not competing with content */}
-                  {actionsCol ? (
-                    <Box
-                      sx={actionsMobileSx}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {actionsCol.render(row, idx)}
                     </Box>
                   ) : null}
                 </Box>

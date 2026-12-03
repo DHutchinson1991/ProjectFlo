@@ -4,6 +4,14 @@ Journey-led product review. Inquiry 298 is a booked wedding on Moonrise Films, t
 
 Do not resume the crew or film recovery tasks below unless a review asks for them. The system picture is [PROJECT_FLO_SYSTEM_REVIEW.md](PROJECT_FLO_SYSTEM_REVIEW.md).
 
+## Done on 3 Dec 2026 — inquiry list mobile toolbar and cards
+
+Phone inquiries list put search, stage chips, and sort on three stacked rows, and each card showed too many fields. Phone toolbar is now one row: search, stage select, sort. Cards show name, stage, delete, event date, and price. Desktop keeps chips and the full table. Walked at 390px on `/inquiries` (36 inquiries).
+
+## Done on 2 Dec 2026 — inquiry list mobile count
+
+Stage filter chips only came from the first inquiry’s pipeline template, so stages outside that template never appeared as chips. Chip totals could read lower than `All (N)` — especially easy to misread on the phone filter row. Chips now include every observed `pipeline_stage`. Phone also gets list bottom padding and a compact task chip instead of the desktop clipboard overlay covering the last rows. Live walk blocked: local Postgres is returning `58P01` missing-block errors on auth/brand queries (Agent 3).
+
 ## Done on 27 Nov 2026 — studio page speed
 
 Opening a studio page was waiting on a fresh compile, a blocking font download, and a full-screen spinner. The dev server now uses Turbopack. Google Fonts and Leaflet CSS no longer block every page. Sidebar pages prefetch their data, list screens keep that cache, and the task drawer no longer reloads its full task list on every navigation.

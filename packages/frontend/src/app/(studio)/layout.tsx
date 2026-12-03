@@ -62,9 +62,13 @@ export default function StudioLayout({ children }: StudioLayoutProps) {
                         <Box
                             sx={{
                                 flexGrow: 1,
-                                // Tighter horizontal inset on phone so StudioTable cards use more width
+                                // Tighter horizontal inset on phone so StudioTable cards use more width.
+                                // Bottom padding clears the fixed GlobalTaskDrawer so the last list rows
+                                // stay reachable on phone (desktop pill is taller than the inquiry chip).
                                 p: isFullBleedStudioPage ? 0 : { xs: 1.5, md: 3 },
-                                pb: 0,
+                                pb: isFullBleedStudioPage || hideGlobalTaskDrawer
+                                    ? 0
+                                    : { xs: "72px", md: "88px" },
                                 overflow: isFullBleedStudioPage ? "hidden" : "visible",
                                 minHeight: "calc(100dvh - 64px)",
                                 height: isFullBleedStudioPage ? "calc(100dvh - 64px)" : "auto",
